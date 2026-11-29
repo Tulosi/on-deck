@@ -24,6 +24,13 @@ import {
 import { refreshAvailability } from '../lib/library'
 import { checkSteamOwned, startSteamLogin, steamReplyParams, unlinkSteam, verifySteam } from '../lib/steam'
 
+/** A typed server address: trims it, drops trailing slashes, and adds https:// when no scheme was typed (blank stays blank). */
+function cleanUrl(raw: string): string {
+  const t = raw.trim().replace(/\/+$/, '')
+  if (!t || /^[a-z][a-z0-9+.-]*:\/\//i.test(t)) return t
+  return `https://${t}`
+}
+
 export function SteamSection() {
   const queryClient = useQueryClient()
   const { user } = useAuth()
@@ -181,7 +188,7 @@ function JellyfinSeerrSection() {
     setBusy(true)
     setMessage(null)
     try {
-      const r = await connectJellyfinSeerr(url.trim().replace(/\/+$/, ''), key.trim())
+      const r = await connectJellyfinSeerr(cleanUrl(url), key.trim())
       setMessage({
         ok: true,
         text: r.matched
@@ -237,7 +244,7 @@ function JellyfinSeerrSection() {
             }}
           >
             <input
-              type="url"
+              type="text"
               inputMode="url"
               name="jellyfin-seerr-url"
               autoComplete="off"
@@ -347,7 +354,7 @@ export function PlexSection() {
   async function saveUrl() {
     setBusy(true)
     setMessage(null)
-    const trimmed = url.trim().replace(/\/+$/, '')
+    const trimmed = cleanUrl(url)
     try {
       if (trimmed) {
         if (!plex.data?.linked) throw new Error('plex_not_linked')
@@ -431,7 +438,7 @@ export function PlexSection() {
         ) : (
           <div className="flex flex-wrap gap-2">
             <input
-              type="url"
+              type="text"
               inputMode="url"
               name="seerr-url"
               autoComplete="off"
@@ -491,7 +498,7 @@ export function JellyfinSection() {
   async function connect() {
     setMessage(null)
     setBusy(true)
-    const base = url.trim().replace(/\/+$/, '')
+    const base = cleanUrl(url)
     abort.current = new AbortController()
     try {
       const start = await startJellyfin(base)
@@ -568,7 +575,7 @@ export function JellyfinSection() {
             }}
           >
             <input
-              type="url"
+              type="text"
               inputMode="url"
               name="jellyfin-url"
               autoComplete="off"

@@ -378,16 +378,31 @@ serve(async (req) => {
     if (wantScreen.length) {
       const { data: avail } = await db
         .from('user_availability')
-        .select('title_id, plex_status, jellyfin_status, streaming, became_available_at')
+        .select('title_id, plex_status, jellyfin_status, streaming, became_available_at, server_ready_at, server_ready_on, server_ready_requested')
         .eq('user_id', userId)
         .eq('available', true)
         .in('title_id', wantScreen.map((i) => i.title_id))
       const { data: integ } = await db.from('user_integrations').select('jellyfin_product').eq('user_id', userId).maybeSingle()
       const jfName = productName(integ?.jellyfin_product)
+      const fresh = (at: string | null) => !!at && (!since || at > since)
       for (const a of (avail ?? []) as Json[]) {
-        if (!a.became_available_at || (since && a.became_available_at <= since)) continue
         const t = titles.get(a.title_id)
         if (!t) continue
+        // Landed on your own server (Plex / Jellyfin / Emby) since the last run: one alert naming that server, and
+        // saying the request is ready when it had been requested. Wins over "available" from the same check.
+        if (fresh(a.server_ready_at)) {
+          const name = a.server_ready_on === 'plex' ? 'Plex' : jfName
+          alerts.push({
+            user_id: userId,
+            title_id: t.id,
+            kind: 'available',
+            message: a.server_ready_requested ? `Your request is ready on ${name}: ${t.title}` : `Now available on ${name}: ${t.title}`,
+            payload: { plex: a.plex_status, jellyfin: a.jellyfin_status, streaming: a.streaming, requested: a.server_ready_requested },
+            dedup_key: `avail:${t.id}:${a.server_ready_at}`,
+          })
+          continue
+        }
+        if (!fresh(a.became_available_at)) continue
         const onPlex = a.plex_status === 'available' || a.plex_status === 'partial'
         const onJellyfin = a.jellyfin_status === 'available'
         const where =

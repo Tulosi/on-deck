@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom'
 import { Link, useLocation } from 'react-router-dom'
 import clsx from 'clsx'
 import { collectionIcon } from './collectionIcon'
-import { Archive, Layers, MoreHorizontal, Settings, SlidersHorizontal, X } from 'lucide-react'
+import { Archive, ChartColumn, Layers, MoreHorizontal, Settings, SlidersHorizontal, X } from 'lucide-react'
 import { useCollectionList } from '../lib/collections'
 import { ordered, useNavLayout } from '../lib/navLayout'
 import { NAV_KEYS, navItem, tabsFrom, type NavItem, type NavKey } from './nav'
@@ -117,9 +117,12 @@ function MoreSheet({ keys, onClose }: { keys: NavKey[]; onClose: () => void }) {
             )
           })}
         </div>
-        <div className="border-t border-line p-2">
+        <div className="space-y-0.5 border-t border-line p-2">
           <Link to="/library?archived=only" onClick={onClose} className={clsx(row, 'text-muted')}>
             <Archive className="size-[18px]" strokeWidth={1.75} /> Archive
+          </Link>
+          <Link to="/stats" onClick={onClose} aria-current={pathname === '/stats' ? 'page' : undefined} className={clsx(row, pathname === '/stats' ? 'bg-raised text-fg' : 'text-muted')}>
+            <ChartColumn className="size-[18px]" strokeWidth={1.75} /> Stats
           </Link>
         </div>
         <div className="space-y-0.5 border-t border-line p-2">

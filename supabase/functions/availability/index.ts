@@ -24,6 +24,23 @@ interface TitleRef {
   source_id: string
 }
 
+const onServer = (s: string | null | undefined) => s === 'available' || s === 'partial'
+const wasRequested = (s: string | null | undefined) => s === 'pending' || s === 'processing' || s === 'requested'
+
+/**
+ * The moment a title lands on one of your own servers (Plex, or Jellyfin / Emby), even when it was already on a
+ * streaming service (so "available" didn't change). When it was requested before, the alert says the request is
+ * ready. Not on the first check (no previous row), so linking a server doesn't announce the whole library.
+ */
+function serverArrival(prev: Json | undefined, plex: string | null, jellyfin: string | null, nowIso: string) {
+  if (!prev) return {}
+  for (const [on, now, before] of [['plex', plex, prev.plex_status], ['jellyfin', jellyfin, prev.jellyfin_status]] as const) {
+    if (onServer(now) && !onServer(before) && before != null)
+      return { server_ready_at: nowIso, server_ready_on: on, server_ready_requested: wasRequested(before) }
+  }
+  return {}
+}
+
 serve(async (req) => {
   if (req.method !== 'POST') throw new HttpError(405, 'method_not_allowed')
   const user = await requireUser(req)
@@ -43,7 +60,7 @@ serve(async (req) => {
 
   const { data: existingRows } = await db
     .from('user_availability')
-    .select('title_id, available, checked_at')
+    .select('title_id, available, checked_at, plex_status, jellyfin_status')
     .eq('user_id', user.id)
   const existing = new Map((existingRows ?? []).map((r) => [r.title_id as string, r]))
 
@@ -170,11 +187,23 @@ serve(async (req) => {
       checked_at: nowIso,
       ...(flipped ? { available_changed_at: nowIso } : {}),
       ...(available && prev && !prev.available ? { became_available_at: nowIso } : {}),
+      ...serverArrival(prev, plexStatus, jellyfinStatus, nowIso),
     })
   }
 
   if (rows.length > 0) {
-    const { error: upsertError } = await db.from('user_availability').upsert(rows, { onConflict: 'user_id,title_id' })
+    // One upsert per set of columns: in a mixed batch, PostgREST sets a column a row leaves out to null, which
+    // would wipe an earlier became_available_at / server_ready_at.
+    const groups = new Map<string, Json[]>()
+    for (const r of rows) {
+      const key = Object.keys(r).sort().join(',')
+      groups.set(key, [...(groups.get(key) ?? []), r])
+    }
+    let upsertError: unknown = null
+    for (const g of groups.values()) {
+      const { error } = await db.from('user_availability').upsert(g, { onConflict: 'user_id,title_id' })
+      if (error) upsertError = error
+    }
     if (upsertError) {
       console.error(upsertError)
       throw new HttpError(500, 'save_failed')

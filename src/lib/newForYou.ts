@@ -117,7 +117,7 @@ export function useNewSince(): { since: string | null; cleared: string | null; d
 
 // ── Building the row ──
 
-const RANK = { released: 60, premiere: 55, available: 50, episode: 40, announced: 20 }
+const RANK = { released: 60, ready: 58, premiere: 55, available: 50, episode: 40, announced: 20 }
 
 function fromNotification(n: Notification): { label: string; rank: number } | null {
   const msg = n.message
@@ -131,6 +131,9 @@ function fromNotification(n: Notification): { label: string; rank: number } | nu
       return { label: 'Released', rank: RANK.released }
     }
     case 'available': {
+      // Something you requested in Seerr arrived: the strongest "you can watch it now".
+      const ready = msg.match(/^Your request is ready on (.+?):/)?.[1]
+      if (ready) return { label: `Request ready · ${ready}`, rank: RANK.ready }
       const where = msg.match(/^Now available on (.+?):/)?.[1]
       return { label: where ? `Now on ${where}` : 'Now available', rank: RANK.available }
     }

@@ -93,6 +93,37 @@
   --od-logo-play: var(--od-accent);
 }
 
+/* Stats charts: one hue per media type, checked for colour-blind separation and ≥ 3:1 against each theme's card surface. */
+:root,
+[data-theme='dark'] {
+  --s-movie: #3987e5;
+  --s-tv: #d95926;
+  --s-game: #199e70;
+  --s-book: #9085e9;
+  --s-pos: #3987e5;
+  --s-neg: #e66767;
+  --s-wait: #857868;
+  --s-grid: #352c23;
+  --s-heat1: #8d8033;
+  --s-heat2: #c1b040;
+}
+[data-theme='light'] {
+  --s-movie: #2a78d6;
+  --s-tv: #eb6834;
+  --s-game: #14917a;
+  --s-book: #6250d6;
+  --s-pos: #2a78d6;
+  --s-neg: #e34948;
+  --s-wait: #968a79;
+  --s-grid: #e6ddd0;
+  --s-heat1: #928753;
+  --s-heat2: #776a29;
+}
+/* Charts take keyboard focus (arrow keys move the tooltip): keep the ring for keyboard, drop it for clicks. */
+.recharts-surface:focus:not(:focus-visible) {
+  outline: none;
+}
+
 html,
 body {
   background: var(--od-bg);
@@ -137,6 +168,10 @@ textarea {
 /* Headings get focus after a page change (useRouteFocus) only so the next Tab starts there: no ring. */
 h1[tabindex='-1']:focus {
   outline: none;
+}
+/* Options inside a box that scrolls or clips (segmented pickers): draw the ring inside, where it can't be cut off. */
+.ring-inset:focus-visible {
+  outline-offset: -2px;
 }
 
 /*

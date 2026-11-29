@@ -9,6 +9,7 @@ import { cheapest, formatPrice, gamePriceFromRow, type PriceRow } from './prices
 import { useAuth } from './auth'
 import { allAiredWatched, isOngoing, seasonsOf } from './seasons'
 import { supabase } from './supabase'
+import { jfName } from './jfName'
 
 // ─── Row shapes (mirror supabase/migrations) ───────────────────────────────
 
@@ -246,7 +247,7 @@ function withAvailability(item: UserItem, a: AvailabilityRow | undefined): UserI
     available: a.available,
     availableVia: [
       ...(a.plex_status === 'available' || a.plex_status === 'partial' ? ['Plex'] : []),
-      ...(a.jellyfin_status === 'available' ? ['Jellyfin'] : []),
+      ...(a.jellyfin_status === 'available' ? [jfName()] : []),
       ...(a.streaming ?? []),
     ],
     becameAvailableAt: a.became_available_at ?? undefined,

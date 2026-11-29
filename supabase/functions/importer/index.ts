@@ -17,7 +17,7 @@
 //           audience score (many Plex setups don't store IMDb ratings)
 import { admin, HttpError, json, requireUser, secret, serve } from '../_shared/http.ts'
 import { igdb, igdbImage } from '../_shared/igdb.ts'
-import { JellyfinError, watchedHistory } from '../_shared/jellyfinApi.ts'
+import { JellyfinError, productName, watchedHistory } from '../_shared/jellyfinApi.ts'
 import { loadIntegration } from '../_shared/plex.ts'
 import { plexGet, servers } from '../_shared/plexServers.ts'
 
@@ -388,13 +388,16 @@ async function plexCandidates(userId: string) {
 async function jellyfinCandidates(userId: string) {
   const { data } = await admin()
     .from('user_integrations')
-    .select('jellyfin_url, jellyfin_token, jellyfin_user_id')
+    .select('jellyfin_url, jellyfin_token, jellyfin_user_id, jellyfin_product')
     .eq('user_id', userId)
     .maybeSingle()
   if (!data?.jellyfin_url || !data.jellyfin_token || !data.jellyfin_user_id) return { candidates: [], note: 'not_linked' as const }
   let history
   try {
-    history = await watchedHistory({ url: data.jellyfin_url, token: data.jellyfin_token, deviceId: `on-deck-${userId}` }, data.jellyfin_user_id)
+    history = await watchedHistory(
+      { url: data.jellyfin_url, token: data.jellyfin_token, deviceId: `on-deck-${userId}`, product: data.jellyfin_product },
+      data.jellyfin_user_id,
+    )
   } catch (e) {
     if (e instanceof JellyfinError) throw new HttpError(e.status, e.code)
     throw e
@@ -411,7 +414,7 @@ async function jellyfinCandidates(userId: string) {
     total: t.total,
     imdbRating: null,
   }))
-  return { candidates: await watchedCandidates(items, 'Jellyfin') }
+  return { candidates: await watchedCandidates(items, productName(data.jellyfin_product)) }
 }
 
 /** Picker candidates for watched movies / shows (Plex or Jellyfin), with the Suggested ones marked. */

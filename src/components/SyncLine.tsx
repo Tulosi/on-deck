@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
 import { useJellyfinStatus, usePlexStatus, useProfile } from '../lib/integrations'
+import { productLabel } from '../lib/jfName'
 
 function ago(iso: string): string {
   const mins = Math.round((Date.now() - Date.parse(iso)) / 60_000)
@@ -23,7 +24,7 @@ export function SyncLine() {
   if (!user || !profile.data) return null
   const services = [
     plex.data?.linked && 'Plex',
-    jellyfin.data?.linked && 'Jellyfin',
+    jellyfin.data?.linked && productLabel(jellyfin.data.product),
     profile.data.seerr_url && 'Seerr',
     profile.data.steam_id && 'Steam',
   ].filter(Boolean) as string[]

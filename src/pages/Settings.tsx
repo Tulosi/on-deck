@@ -13,7 +13,7 @@ import { BackupPanel } from '../components/BackupPanel'
 import { useTheme, type Theme } from '../lib/theme'
 import { useSlidingIndicator } from '../lib/useSlidingIndicator'
 import { inputClass, LoadingRow, Section } from './settingsParts'
-import { JellyfinSection, SteamSection, PlexSection } from './SettingsConnections'
+import { EmbySection, JellyfinSection, SteamSection, PlexSection } from './SettingsConnections'
 import { DefaultCollectionsSection, NotificationsSection } from './SettingsNotifications'
 
 // Regions offered for streaming availability (and, later, game prices).
@@ -303,7 +303,7 @@ const JUMPS: [id: string, label: string][] = [
 
 /** What each part of Settings does once you're signed in, so signed out isn't a blank page. */
 const PREVIEW: [title: string, what: string][] = [
-  ['Connections', 'Link Plex or Jellyfin to see what’s on your server, Seerr to request what isn’t, and Steam for your games.'],
+  ['Connections', 'Link Plex, Jellyfin or Emby to see what’s on your server, Seerr to request what isn’t, and Steam for your games.'],
   ['Region and streaming', 'Choose your country and services, so On Deck flags what’s available where.'],
   ['Notifications', 'Get alerts for releases, new seasons and game price drops.'],
   ['Collections', 'Turn the Waitlist, Early Access and Deals collections on or off.'],
@@ -411,6 +411,7 @@ export function Settings() {
             <div className="space-y-4">
               <PlexSection />
               <JellyfinSection />
+              <EmbySection />
               <SteamSection />
             </div>
           </Section>

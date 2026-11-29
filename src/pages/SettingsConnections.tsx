@@ -24,6 +24,7 @@ import {
   linkPlex,
   connectJellyfinSeerr,
   disconnectJellyfinSeerr,
+  connectEmby,
   startJellyfin,
   testSeerr,
   unlinkJellyfin,
@@ -37,6 +38,7 @@ import {
   waitForJellyfin,
 } from '../lib/integrations'
 import { refreshAvailability } from '../lib/library'
+import { productLabel, setJfProduct, type JfProduct } from '../lib/jfName'
 import { checkSteamOwned, startSteamLogin, steamReplyParams, unlinkSteam, verifySteam } from '../lib/steam'
 import { undoable } from '../lib/toast'
 
@@ -460,17 +462,31 @@ function PlexSeerrRow({ plexLinked }: { plexLinked: boolean }) {
   )
 }
 
-// ─── Jellyfin ──────────────────────────────────────────────────────────────
+// ─── Jellyfin and Emby ─────────────────────────────────────────────────────
+// They share one connection (Jellyfin began as a fork of Emby), so a user links one or the other. Each gets its
+// own box; the one that isn't linked says so while the other is.
 
 /**
  * Jellyfin: the server's address, then Quick Connect. On Deck shows a code, you enter it in Jellyfin (your
  * profile → Quick Connect), and the server signs On Deck in. No password is typed here.
  */
 export function JellyfinSection() {
+  return <MediaServerSection product="jellyfin" />
+}
+
+/** Emby has no Quick Connect: address, username and password. The server keeps only the token Emby returns. */
+export function EmbySection() {
+  return <MediaServerSection product="emby" />
+}
+
+function MediaServerSection({ product }: { product: JfProduct }) {
   const queryClient = useQueryClient()
   const { user } = useAuth()
   const jf = useJellyfinStatus()
+  const name = productLabel(product)
   const [url, setUrl] = useState('')
+  const [username, setUsername] = useState('')
+  const [password, setPassword] = useState('')
   const [pending, setPending] = useState<{ code: string; server: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const [gone, setGone] = useState(false)
@@ -478,25 +494,41 @@ export function JellyfinSection() {
   const field = useFieldError(note)
   const abort = useRef<AbortController | null>(null)
   useEffect(() => () => abort.current?.abort(), [])
-  const linked = !!jf.data?.linked && !gone
+  const anyLinked = !!jf.data?.linked && !gone
+  const linkedProduct: JfProduct = jf.data?.product ?? 'jellyfin'
+  const linked = anyLinked && linkedProduct === product
+  /** The other one is linked: this box can't be used until it's disconnected. */
+  const otherLinked = anyLinked && linkedProduct !== product
+
+  async function linkedNow() {
+    setUrl('')
+    setUsername('')
+    setPassword('')
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['jellyfin', user?.id] }),
+      queryClient.invalidateQueries({ queryKey: ['jellyfin-watch'] }),
+    ])
+    recheckLibrary(queryClient, user?.id)
+  }
 
   async function connect() {
     setNote(null)
     setBusy(true)
     const base = cleanUrl(url)
-    abort.current = new AbortController()
     try {
-      const start = await startJellyfin(base)
-      setPending({ code: start.code, server: start.server })
-      await waitForJellyfin(base, start.secret, abort.current.signal)
-      setUrl('')
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['jellyfin', user?.id] }),
-        queryClient.invalidateQueries({ queryKey: ['jellyfin-watch'] }),
-      ])
-      recheckLibrary(queryClient, user?.id)
+      if (product === 'emby') {
+        await connectEmby(base, username.trim(), password)
+        setJfProduct('emby')
+      } else {
+        abort.current = new AbortController()
+        const start = await startJellyfin(base)
+        setPending({ code: start.code, server: start.server })
+        await waitForJellyfin(base, start.secret, abort.current.signal)
+        setJfProduct('jellyfin')
+      }
+      await linkedNow()
     } catch (err) {
-      if (!isCancel(err)) setNote({ ok: false, text: friendlyError(err) })
+      if (!isCancel(err)) setNote({ ok: false, text: friendlyError(err, name) })
     } finally {
       setPending(null)
       setBusy(false)
@@ -506,8 +538,8 @@ export function JellyfinSection() {
   function disconnect() {
     setNote(null)
     undoable({
-      message: 'Disconnected Jellyfin',
-      failMessage: 'Couldn’t disconnect Jellyfin. Try again.',
+      message: `Disconnected ${name}`,
+      failMessage: `Couldn’t disconnect ${name}. Try again.`,
       hide: () => setGone(true),
       restore: () => setGone(false),
       commit: async () => {
@@ -522,22 +554,24 @@ export function JellyfinSection() {
     })
   }
 
+  const canSubmit = !!url.trim() && (product === 'jellyfin' || !!username.trim())
+
   return (
-    <ServerBox id="jellyfin" title="Jellyfin" description="See what’s on your Jellyfin, sync what you’ve watched, and request what isn’t there.">
-      <ServerRow label="Server">
+    <ServerBox id={product} title={name} description={`See what’s on your ${name}, sync what you’ve watched, and request what isn’t there.`}>
+      <ServerRow label="Server" off={otherLinked ? `You’re connected to ${productLabel(linkedProduct)}. On Deck links one of Jellyfin or Emby at a time.` : undefined}>
         {jf.isLoading ? (
-          <LoadingRow label="Loading Jellyfin" />
+          <LoadingRow label={`Loading ${name}`} />
         ) : linked ? (
           <>
             <ConnectedTo
-              name={jf.data?.server ?? 'Jellyfin'}
+              name={jf.data?.server ?? name}
               details={[jf.data?.username ? `as ${jf.data.username}` : '', jf.data?.url ? hostOf(jf.data.url) : ''].filter(Boolean).join(' · ') || undefined}
             />
             <RowActions>
               <Link to="/import/jellyfin" className={primaryButtonClass}>
-                Import from Jellyfin…
+                Import from {name}…
               </Link>
-              <button type="button" onClick={disconnect} aria-label="Disconnect Jellyfin" className={quietButtonClass}>
+              <button type="button" onClick={disconnect} aria-label={`Disconnect ${name}`} className={quietButtonClass}>
                 Disconnect
               </button>
             </RowActions>
@@ -574,24 +608,58 @@ export function JellyfinSection() {
                 {...urlInputProps}
                 {...field.fieldProps}
                 ref={field.ref}
-                name="jellyfin-url"
-                aria-label="Jellyfin address"
-                placeholder="jellyfin.example.com"
+                name={`${product}-url`}
+                aria-label={`${name} address`}
+                placeholder={`${product}.example.com`}
                 value={url}
                 onChange={(e) => setUrl(e.target.value)}
-                className={`${inputClass} min-w-0 flex-[1_1_100%] sm:flex-[1_1_12rem]`}
+                className={`${inputClass} min-w-0 flex-[1_1_100%] ${product === 'emby' ? '' : 'sm:flex-[1_1_12rem]'}`}
               />
-              <button type="submit" disabled={busy || !url.trim()} className={primaryButtonClass}>
+              {product === 'emby' && (
+                <>
+                  <input
+                    name="emby-username"
+                    autoComplete="username"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    aria-label="Emby username"
+                    placeholder="Username"
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
+                    className={`${inputClass} min-w-0 flex-[1_1_100%] sm:flex-[1_1_8rem]`}
+                  />
+                  <input
+                    type="password"
+                    name="emby-password"
+                    autoComplete="current-password"
+                    aria-label="Emby password"
+                    placeholder="Password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    className={`${inputClass} min-w-0 flex-[1_1_100%] sm:flex-[1_1_8rem]`}
+                  />
+                </>
+              )}
+              <button type="submit" disabled={busy || !canSubmit} className={primaryButtonClass}>
                 {busy && <Loader2 className="size-4 animate-spin" />}
-                Connect Jellyfin
+                Connect {name}
               </button>
             </form>
-            <p className="text-xs text-faint">Needs a public https address, with Quick Connect turned on in Jellyfin.</p>
+            <p className="text-xs text-faint">
+              {product === 'emby'
+                ? 'Needs a public https address. Your password goes to your Emby once; On Deck keeps only the sign-in Emby returns.'
+                : 'Needs a public https address, with Quick Connect turned on in Jellyfin.'}
+            </p>
           </>
         )}
         <RowMessage id={field.msgId} note={note} />
       </ServerRow>
-      <JellyfinSeerrRow serverLinked={linked} />
+      {otherLinked ? (
+        <ServerRow label="Requests" note="Seerr · optional" off={`Connect ${name} first.`} />
+      ) : (
+        <JellyfinSeerrRow serverLinked={linked} name={name} />
+      )}
     </ServerBox>
   )
 }
@@ -600,7 +668,7 @@ export function JellyfinSection() {
  * The Seerr paired with Jellyfin (a different one from Plex's). Signs in with its API key, which stays on the
  * server; requests are made as the Seerr user linked to your Jellyfin account when Seerr has one.
  */
-function JellyfinSeerrRow({ serverLinked }: { serverLinked: boolean }) {
+function JellyfinSeerrRow({ serverLinked, name }: { serverLinked: boolean; name: string }) {
   const queryClient = useQueryClient()
   const { user } = useAuth()
   const info = useJellyfinSeerr()
@@ -625,7 +693,7 @@ function JellyfinSeerrRow({ serverLinked }: { serverLinked: boolean }) {
     try {
       const r = await connectJellyfinSeerr(cleanUrl(url), key.trim())
       // Only worth saying when requests won't go in as you.
-      if (!r.matched) setNote({ ok: true, text: `No Seerr user is linked to your Jellyfin account, so requests go in as ${r.seerrUser ?? 'the key’s owner'}.` })
+      if (!r.matched) setNote({ ok: true, text: `No Seerr user is linked to your ${name} account, so requests go in as ${r.seerrUser ?? 'the key’s owner'}.` })
       setUrl('')
       setKey('')
       setEditing(false)
@@ -640,7 +708,7 @@ function JellyfinSeerrRow({ serverLinked }: { serverLinked: boolean }) {
   function disconnect() {
     setNote(null)
     undoable({
-      message: 'Disconnected Seerr for Jellyfin',
+      message: `Disconnected Seerr for ${name}`,
       failMessage: 'Couldn’t disconnect Seerr. Try again.',
       hide: () => setGone(true),
       restore: () => setGone(false),
@@ -652,7 +720,7 @@ function JellyfinSeerrRow({ serverLinked }: { serverLinked: boolean }) {
     })
   }
 
-  if (!serverLinked && !configured && !info.isLoading) return <ServerRow label="Requests" note="Seerr · optional" off="Connect Jellyfin first." />
+  if (!serverLinked && !configured && !info.isLoading) return <ServerRow label="Requests" note="Seerr · optional" off={`Connect ${name} first.`} />
   return (
     <ServerRow label="Requests" note="Seerr · optional">
       {info.isLoading ? (
@@ -664,10 +732,10 @@ function JellyfinSeerrRow({ serverLinked }: { serverLinked: boolean }) {
             details={info.data?.seerrUser ? `requests as ${info.data.seerrUser}` : undefined}
           />
           <RowActions>
-            <button type="button" onClick={() => setEditing(true)} aria-label="Change Seerr for Jellyfin" className={buttonClass}>
+            <button type="button" onClick={() => setEditing(true)} aria-label={`Change Seerr for ${name}`} className={buttonClass}>
               Change
             </button>
-            <button type="button" onClick={disconnect} aria-label="Disconnect Seerr for Jellyfin" className={quietButtonClass}>
+            <button type="button" onClick={disconnect} aria-label={`Disconnect Seerr for ${name}`} className={quietButtonClass}>
               Disconnect
             </button>
           </RowActions>

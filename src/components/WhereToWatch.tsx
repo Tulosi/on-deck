@@ -18,6 +18,7 @@ import {
 } from '../lib/integrations'
 import { streamLink } from '../lib/streamLinks'
 import type { Title } from '../types'
+import { jfName } from '../lib/jfName'
 
 const serverCopy = (name: string): Record<SeerrStatus, { label: string; tone: string }> => ({
   available: { label: `On your ${name}`, tone: 'text-good' },
@@ -32,7 +33,7 @@ const serverCopy = (name: string): Record<SeerrStatus, { label: string; tone: st
  * `openUrl` overrides the launch link (Jellyfin's own item page, from Jellyfin sync).
  */
 function SeerrRow({ title, server = 'plex', openUrl }: { title: Title; server?: SeerrServer; openUrl?: string }) {
-  const name = server === 'plex' ? 'Plex' : 'Jellyfin'
+  const name = server === 'plex' ? 'Plex' : jfName()
   const seerr = useSeerrStatus(title, server)
   const jellyfin = useJellyfinStatus()
   const request = useRequestOnSeerr(title, server)
@@ -342,7 +343,7 @@ function JellyfinRow({ title }: { title: Title }) {
       <div className={box}>
         {icon}
         <span className="flex items-center gap-2 text-sm text-muted">
-          <Loader2 className="size-4 animate-spin" /> Checking your Jellyfin…
+          <Loader2 className="size-4 animate-spin" /> Checking your {jfName()}…
         </span>
       </div>
     )
@@ -364,12 +365,12 @@ function JellyfinRow({ title }: { title: Title }) {
         {icon}
         <p className={clsx('flex items-center gap-1.5 text-sm font-medium', found ? 'text-good' : 'text-muted')}>
           {found && <Check className="size-4 shrink-0" />}
-          {found ? 'On your Jellyfin' : 'Not on your Jellyfin'}
+          {found ? `On your ${jfName()}` : `Not on your ${jfName()}`}
         </p>
       </div>
       {url && (
         <a href={url} target="_blank" rel="noreferrer" className={`${pill} border border-line text-fg hover:border-accent`}>
-          Open in Jellyfin <ExternalLink className="size-3.5" />
+          Open in {jfName()} <ExternalLink className="size-3.5" />
         </a>
       )}
     </div>

@@ -1,8 +1,11 @@
-// Links a user's Jellyfin server (Quick Connect: the user approves a code in Jellyfin, no password here) and
-// reads their watch history for one movie / show, like plex-watch.
+// Links a user's Jellyfin or Emby server and reads their watch history for one movie / show, like plex-watch.
+// One of the two per user: they share the jellyfin_* columns, with jellyfin_product saying which it is.
+//   Jellyfin (Quick Connect: the user approves a code in Jellyfin, no password here):
 //   POST { action: 'start', url }           → { code, secret, server } — show the code; the user enters it in Jellyfin
 //   POST { action: 'check', url, secret }   → { linked, username?, server? } — poll until linked
-//   POST { action: 'status' }               → { linked, username, server, url }
+//   Emby (no Quick Connect): the password goes to the user's server once, for a token; it isn't stored or logged.
+//   POST { action: 'password', url, username, password } → { linked, username, server }
+//   POST { action: 'status' }               → { linked, username, server, url, product }
 //   POST { action: 'unlink' }               → { linked: false }
 //   POST { action: 'sync', tmdbId, title, mediaType: 'tv' | 'movie' }
 //     → { configured, found, server, itemUrl, lastWatched / watchedCount / episodes (TV), movie (movies) }
@@ -15,6 +18,8 @@ import {
   findByTmdb,
   itemUrl,
   JellyfinError,
+  passwordSignIn,
+  productName,
   publicInfo,
   quickConnectApproved,
   quickConnectSignIn,
@@ -22,13 +27,14 @@ import {
   signOut,
   watchState,
   type JfServer,
+  type Product,
 } from '../_shared/jellyfinApi.ts'
 import { checkPublicUrl } from '../_shared/plex.ts'
 
 // deno-lint-ignore no-explicit-any
 type Json = any
 
-const COLUMNS = 'jellyfin_url, jellyfin_token, jellyfin_user_id, jellyfin_username, jellyfin_server_id, jellyfin_server_name'
+const COLUMNS = 'jellyfin_url, jellyfin_token, jellyfin_user_id, jellyfin_username, jellyfin_server_id, jellyfin_server_name, jellyfin_product'
 const CLEARED = {
   jellyfin_url: null,
   jellyfin_token: null,
@@ -36,6 +42,7 @@ const CLEARED = {
   jellyfin_username: null,
   jellyfin_server_id: null,
   jellyfin_server_name: null,
+  jellyfin_product: 'jellyfin',
 }
 
 async function load(userId: string) {
@@ -55,6 +62,7 @@ serve(async (req) => {
         const url = checkPublicUrl(String(body.url ?? ''), 'jellyfin')
         const s: JfServer = { url, deviceId }
         const info = await publicInfo(s)
+        if (info.product === 'emby') throw new HttpError(400, 'jellyfin_is_emby')
         const { code, secret } = await quickConnectStart(s)
         return json({ code, secret, server: info.serverName })
       }
@@ -77,6 +85,32 @@ serve(async (req) => {
             jellyfin_username: auth.username,
             jellyfin_server_id: auth.serverId || info.serverId,
             jellyfin_server_name: info.serverName,
+            jellyfin_product: 'jellyfin',
+          })
+        if (error) throw new HttpError(500, 'save_failed')
+        return json({ linked: true, username: auth.username, server: info.serverName })
+      }
+
+      case 'password': {
+        const url = checkPublicUrl(String(body.url ?? ''), 'jellyfin')
+        const username = typeof body.username === 'string' ? body.username.trim().slice(0, 200) : ''
+        const password = typeof body.password === 'string' ? body.password.slice(0, 500) : ''
+        if (!username) throw new HttpError(400, 'missing_username')
+        const s: JfServer = { url, deviceId, product: 'emby' }
+        const info = await publicInfo(s)
+        if (info.product !== 'emby') throw new HttpError(400, 'emby_is_jellyfin')
+        const auth = await passwordSignIn(s, username, password)
+        const { error } = await admin()
+          .from('user_integrations')
+          .upsert({
+            user_id: user.id,
+            jellyfin_url: url,
+            jellyfin_token: auth.token,
+            jellyfin_user_id: auth.userId,
+            jellyfin_username: auth.username,
+            jellyfin_server_id: auth.serverId || info.serverId,
+            jellyfin_server_name: info.serverName,
+            jellyfin_product: 'emby',
           })
         if (error) throw new HttpError(500, 'save_failed')
         return json({ linked: true, username: auth.username, server: info.serverName })
@@ -89,12 +123,13 @@ serve(async (req) => {
           username: j?.jellyfin_username ?? null,
           server: j?.jellyfin_server_name ?? null,
           url: j?.jellyfin_url ?? null,
+          product: (j?.jellyfin_product as Product | null) ?? null,
         })
       }
 
       case 'unlink': {
         const j = await load(user.id)
-        if (j) await signOut({ url: j.jellyfin_url, deviceId, token: j.jellyfin_token })
+        if (j) await signOut({ url: j.jellyfin_url, deviceId, token: j.jellyfin_token, product: j.jellyfin_product })
         const { error } = await admin().from('user_integrations').update(CLEARED).eq('user_id', user.id)
         if (error) throw new HttpError(500, 'save_failed')
         return json({ linked: false })
@@ -109,8 +144,8 @@ serve(async (req) => {
 
         const j = await load(user.id)
         if (!j) return json({ configured: false })
-        const s: JfServer = { url: j.jellyfin_url, deviceId, token: j.jellyfin_token }
-        const server = j.jellyfin_server_name ?? 'Jellyfin'
+        const s: JfServer = { url: j.jellyfin_url, deviceId, token: j.jellyfin_token, product: j.jellyfin_product }
+        const server = j.jellyfin_server_name ?? productName(j.jellyfin_product)
         const item = await findByTmdb(s, j.jellyfin_user_id, kind, title, tmdbId)
         if (!item) return json({ configured: true, found: false, reason: 'not_on_server' })
         const w = await watchState(s, j.jellyfin_user_id, kind, item)

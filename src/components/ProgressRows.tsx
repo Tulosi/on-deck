@@ -10,6 +10,7 @@ import { seasonsOf } from '../lib/seasons'
 import { onServer, requestedLabel, serverLabel, serversChecked } from '../lib/servers'
 import { statusLabel } from '../lib/statusLabels'
 import type { MediaType, UserItem } from '../types'
+import { jfName } from '../lib/jfName'
 
 const typeIcon: Record<MediaType, LucideIcon> = { movie: Film, tv: Tv, game: Gamepad2, book: BookOpen }
 
@@ -81,7 +82,7 @@ function plexLine(item: UserItem): string | undefined {
   if (requested) return requested
   // Not on your servers, but on one of your streaming services: say where to watch it.
   const checked = serversChecked(item)
-  const service = item.availableVia?.find((v) => v !== 'Plex' && v !== 'Jellyfin')
+  const service = item.availableVia?.find((v) => v !== 'Plex' && v !== jfName())
   if (checked.length) return service ? `On ${service}` : `Not on ${checked.join(' or ')}`
   return undefined
 }

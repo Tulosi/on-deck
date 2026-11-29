@@ -3,7 +3,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { MediaType, Title } from '../types'
 import { useAuth } from './auth'
 import { functionError, refreshAvailability, refreshPrices } from './library'
-import { pickSource, sourceName, type WatchSource } from '../../supabase/functions/_shared/plexApply.ts'
+import { pickSource, type WatchSource } from '../../supabase/functions/_shared/plexApply.ts'
+import { jfName, setJfProduct, type JfProduct } from './jfName'
 import { supabase } from './supabase'
 
 export async function callFn<T>(name: string, body: Record<string, unknown>, signal?: AbortSignal): Promise<T> {
@@ -13,8 +14,10 @@ export async function callFn<T>(name: string, body: Record<string, unknown>, sig
 }
 
 /** Turns function error codes into something a person can act on. */
-export function friendlyError(err: unknown): string {
+/** `server`: the name for jellyfin_* errors ("Jellyfin" or "Emby"); defaults to the linked one. */
+export function friendlyError(err: unknown, server: string = jfName()): string {
   const code = err instanceof Error ? err.message : String(err)
+  const J = server
   const messages: Record<string, string> = {
     seerr_unreachable: 'Couldn’t reach Seerr. Check the address and that it’s online.',
     seerr_login_denied: 'Seerr refused your Plex sign-in. Check your Plex account can sign in to that Seerr.',
@@ -32,21 +35,25 @@ export function friendlyError(err: unknown): string {
     steam_bad_reply: 'Steam’s sign-in reply looked wrong. Try again.',
     steam_not_verified: 'Steam couldn’t confirm that sign-in. Try again.',
     jellyfin_url_invalid: 'That isn’t a valid address.',
-    jellyfin_url_not_https: 'Jellyfin needs an https:// address.',
-    jellyfin_url_private: 'That’s a home-network address. Use the one you reach Jellyfin at from outside.',
-    jellyfin_unreachable: 'Couldn’t reach Jellyfin. Check the address and that it’s reachable from outside.',
-    jellyfin_not_jellyfin: 'That address didn’t answer like Jellyfin.',
+    jellyfin_url_not_https: `${J} needs an https:// address.`,
+    jellyfin_url_private: `That’s a home-network address. Use the one you reach ${J} at from outside.`,
+    jellyfin_unreachable: `Couldn’t reach ${J}. Check the address and that it’s reachable from outside.`,
+    jellyfin_not_jellyfin: `That address didn’t answer like ${J}.`,
     jellyfin_quick_connect_off: 'Quick Connect is off. Turn it on in Jellyfin: Dashboard → General.',
     jellyfin_code_expired: 'The Quick Connect code expired. Try again.',
-    jellyfin_sign_in_failed: 'Jellyfin didn’t accept the sign-in. Try again.',
-    jellyfin_token_invalid: 'Jellyfin signed On Deck out. Disconnect and connect again.',
+    jellyfin_sign_in_failed: `${J} didn’t accept the sign-in. Try again.`,
+    jellyfin_token_invalid: `${J} signed On Deck out. Disconnect and connect again.`,
+    jellyfin_wrong_password: 'Wrong username or password.',
+    jellyfin_is_emby: 'That’s an Emby server. Connect it under Emby instead.',
+    emby_is_jellyfin: 'That’s a Jellyfin server. Connect it under Jellyfin instead.',
+    missing_username: 'Enter your Emby username.',
   }
   if (messages[code]) return messages[code]
   if (code.startsWith('seerr_redirected:'))
     return `That address redirects to ${code.slice(17)}. Use Seerr’s own address, with no sign-in page in front of it.`
   if (code === 'seerr_redirect_loop') return 'That address redirects in a loop. Check it, and your proxy settings.'
   if (code.startsWith('seerr_')) return `Seerr ran into a problem. Try again in a moment. (${code})`
-  if (code.startsWith('jellyfin_')) return `Jellyfin ran into a problem. Try again in a moment. (${code})`
+  if (code.startsWith('jellyfin_')) return `${J} ran into a problem. Try again in a moment. (${code})`
   if (/^(Failed to fetch|Load failed|NetworkError)/i.test(code)) return 'Couldn’t reach On Deck. Check your connection.'
   return code || 'Something went wrong. Try again.'
 }
@@ -253,6 +260,8 @@ export interface JellyfinStatus {
   username: string | null
   server: string | null
   url: string | null
+  /** Jellyfin or Emby (they share one connection). */
+  product: JfProduct | null
 }
 
 export function useJellyfinStatus() {
@@ -260,9 +269,17 @@ export function useJellyfinStatus() {
   return useQuery({
     queryKey: ['jellyfin', user?.id],
     enabled: !!user && !!supabase,
-    queryFn: () => callFn<JellyfinStatus>('jellyfin', { action: 'status' }),
+    queryFn: async () => {
+      const r = await callFn<JellyfinStatus>('jellyfin', { action: 'status' })
+      if (r.linked) setJfProduct(r.product ?? 'jellyfin')
+      return r
+    },
   })
 }
+
+/** Emby (no Quick Connect): signs in with the Emby username and password. Only the token is kept, server-side. */
+export const connectEmby = (url: string, username: string, password: string) =>
+  callFn<{ linked: boolean; username: string; server: string }>('jellyfin', { action: 'password', url, username, password })
 
 /** Starts Quick Connect: returns the code to enter in Jellyfin (profile → Quick Connect). */
 export const startJellyfin = (url: string) =>
@@ -276,7 +293,7 @@ export async function waitForJellyfin(url: string, secret: string, signal: Abort
     const r = await poll(signal, () =>
       callFn<{ linked: boolean; username?: string; server?: string }>('jellyfin', { action: 'check', url, secret }, signal),
     )
-    if (r.linked) return { linked: true, username: r.username ?? null, server: r.server ?? null, url }
+    if (r.linked) return { linked: true, username: r.username ?? null, server: r.server ?? null, url, product: 'jellyfin' }
   }
   throw new Error('jellyfin_code_expired')
 }
@@ -492,9 +509,11 @@ export function useTrackedWatch(item: { title: Title; watchSource?: WatchSource 
     source,
     // With neither tracking it, name the server that answered (e.g. a Jellyfin-only setup's errors).
     name: source
-      ? sourceName(source)
+      ? source === 'plex'
+        ? 'Plex'
+        : jfName()
       : (jellyfin.data?.configured || jellyfin.error) && !(plex.data?.configured || plex.error)
-        ? 'Jellyfin'
+        ? jfName()
         : 'Plex',
     // Until both linked servers have answered, don't settle on one (the progress would flip between them).
     data: pending ? undefined : source ? q.data : (plex.data ?? jellyfin.data),
@@ -532,7 +551,7 @@ export function useAvailability(title: Title): Availability {
 
   const via: string[] = []
   if (seerr.data?.configured && (seerr.data.status === 'available' || seerr.data.status === 'partial')) via.push('Plex')
-  if (jellyfin.data?.configured && jellyfin.data.found) via.push('Jellyfin')
+  if (jellyfin.data?.configured && jellyfin.data.found) via.push(jfName())
   for (const p of [...(providers.data?.stream ?? []), ...(providers.data?.free ?? [])]) {
     if (mine.has(p.name) && !via.includes(p.name)) via.push(p.name)
   }

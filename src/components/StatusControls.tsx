@@ -16,6 +16,7 @@ import { type MediaType, type Progress, type UserItem } from '../types'
 import { labelClass, Segmented, ArchiveButton, Toggle, Notes, useSaver, SaveState } from './trackingParts'
 import { episodesBetween, latestAired, TvProgressSection, NextUp } from './TvProgress'
 import { MovieProgressSection, AvailabilityBadge } from './MovieProgress'
+import { jfName } from '../lib/jfName'
 
 /**
  * The main action on a title page, placed right under the title: Status, plus how far along you are
@@ -193,7 +194,7 @@ export function StatusControls({ item }: { item: UserItem }) {
           value={plexWatch.source ?? 'plex'}
           options={[
             { value: 'plex', label: 'Plex' },
-            { value: 'jellyfin', label: 'Jellyfin' },
+            { value: 'jellyfin', label: jfName() },
           ]}
           onChange={(v) => void save({ watchSource: v })}
         />

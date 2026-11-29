@@ -1,5 +1,6 @@
-// Talking to a Jellyfin server: the auth header, Quick Connect sign-in, and finding a movie / show by its TMDB
-// id with this user's watch state. Plain fetch, no other imports, so it also runs under Node for local tests
+// Talking to a Jellyfin or Emby server (Jellyfin began as a fork of Emby, so the API is shared): the auth
+// header, sign-in (Quick Connect on Jellyfin, username and password on Emby), and finding a movie / show by its
+// TMDB id with this user's watch state. Plain fetch, no other imports, so it also runs under Node for local tests
 // (scripts/jellyfin-check.ts) against a server on the home network.
 
 // deno-lint-ignore no-explicit-any
@@ -11,7 +12,11 @@ export interface JfServer {
   /** Stable per On Deck user, so Jellyfin lists one "On Deck" device per person. */
   deviceId: string
   token?: string
+  /** Which server it is; the few calls that differ check this. Default jellyfin. */
+  product?: Product
 }
+
+export type Product = 'jellyfin' | 'emby'
 
 /** Error codes the app turns into plain messages (src/lib/integrations.ts friendlyError). */
 export class JellyfinError extends Error {
@@ -63,15 +68,39 @@ export interface PublicInfo {
   serverId: string
   serverName: string
   version: string
+  product: Product
 }
 
-/** The server's public info (no sign-in needed). Also confirms the URL really is a Jellyfin server. */
+/**
+ * The server's public info (no sign-in needed). Also confirms the URL really is Jellyfin or Emby, and says which:
+ * Jellyfin names itself in ProductName ("Jellyfin Server"); Emby's public info has no ProductName.
+ */
 export async function publicInfo(s: JfServer): Promise<PublicInfo> {
   const res = await call(s, '/System/Info/Public')
   if (!res.ok) throw new JellyfinError(res.status === 404 ? 'jellyfin_not_jellyfin' : 'jellyfin_unreachable')
   const info = await res.json().catch(() => null)
-  if (!info?.Id || !/jellyfin/i.test(String(info.ProductName ?? 'Jellyfin'))) throw new JellyfinError('jellyfin_not_jellyfin')
-  return { serverId: String(info.Id), serverName: String(info.ServerName ?? 'Jellyfin'), version: String(info.Version ?? '') }
+  if (!info?.Id) throw new JellyfinError('jellyfin_not_jellyfin')
+  const name = info.ProductName == null ? 'Emby' : String(info.ProductName)
+  const product: Product | null = /jellyfin/i.test(name) ? 'jellyfin' : /emby/i.test(name) ? 'emby' : null
+  if (!product) throw new JellyfinError('jellyfin_not_jellyfin')
+  const fallback = product === 'emby' ? 'Emby' : 'Jellyfin'
+  return { serverId: String(info.Id), serverName: String(info.ServerName ?? fallback), version: String(info.Version ?? ''), product }
+}
+
+// ─── Username and password (Emby, which has no Quick Connect) ─────────────────
+// The password is sent once to the user's own server, which returns an access token; only the token is kept.
+
+export async function passwordSignIn(
+  s: JfServer,
+  username: string,
+  password: string,
+): Promise<{ token: string; userId: string; username: string; serverId: string }> {
+  const res = await call(s, '/Users/AuthenticateByName', { method: 'POST', body: JSON.stringify({ Username: username, Pw: password }) })
+  if (res.status === 401 || res.status === 403) throw new JellyfinError('jellyfin_wrong_password', 400)
+  if (!res.ok) throw new JellyfinError('jellyfin_unreachable')
+  const r = await res.json().catch(() => null)
+  if (!r?.AccessToken || !r?.User?.Id) throw new JellyfinError('jellyfin_sign_in_failed')
+  return { token: r.AccessToken, userId: r.User.Id, username: r.User.Name ?? username, serverId: r.ServerId ?? '' }
 }
 
 // ─── Quick Connect ─────────────────────────────────────────────────────────
@@ -162,7 +191,9 @@ export async function libraryIndex(s: JfServer, userId: string): Promise<Map<str
 /** This user's watch state for one item, in the same shape plex-watch returns (plexApply.ts reads both). */
 export async function watchState(s: JfServer, userId: string, kind: Kind, item: Json): Promise<Json> {
   if (kind === 'movie') {
-    const fresh = await getJson(s, `/Items/${item.Id}?${qs({ userId })}`).catch(() => item)
+    // Emby only has the per-user route; newer Jellyfin only has /Items/{id}?userId.
+    const path = s.product === 'emby' ? `/Users/${userId}/Items/${item.Id}` : `/Items/${item.Id}?${qs({ userId })}`
+    const fresh = await getJson(s, path).catch(() => item)
     const u = fresh?.UserData ?? {}
     const watched = u.Played === true
     const percent = watched ? 100 : Math.min(99, Math.round(Number(u.PlayedPercentage ?? 0)))
@@ -187,9 +218,14 @@ export async function watchState(s: JfServer, userId: string, kind: Kind, item: 
   return { lastWatched: last, watchedCount: watched.length, episodes: episodes.length, lastPlayed: lastPlayed ?? null }
 }
 
-/** The item's page in Jellyfin's web app. */
+/** The item's page in the server's web app. */
 export const itemUrl = (s: JfServer, itemId: string, serverId: string) =>
-  `${s.url}/web/#/details?id=${encodeURIComponent(itemId)}&serverId=${encodeURIComponent(serverId)}`
+  s.product === 'emby'
+    ? `${s.url}/web/index.html#!/item?id=${encodeURIComponent(itemId)}&serverId=${encodeURIComponent(serverId)}`
+    : `${s.url}/web/#/details?id=${encodeURIComponent(itemId)}&serverId=${encodeURIComponent(serverId)}`
+
+/** "Jellyfin" or "Emby", for text shown to the user. */
+export const productName = (p: Product | null | undefined) => (p === 'emby' ? 'Emby' : 'Jellyfin')
 
 export interface WatchedTitle {
   kind: Kind

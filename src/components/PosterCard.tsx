@@ -10,6 +10,7 @@ import { serverLabel, serversChecked } from '../lib/servers'
 import type { MediaType, PlexStatus, UserItem } from '../types'
 import { coverProps } from '../lib/images'
 import { episodeCode } from '../lib/home'
+import { jfName } from '../lib/jfName'
 
 /** Cards are about half the screen on phones (two columns) and 128–200 px wide elsewhere. */
 const POSTER_SIZES = '(max-width: 640px) 45vw, 200px'
@@ -31,7 +32,7 @@ function plexChip(item: UserItem): { label: string; className: string } {
   const servers = serverLabel(item)
   if (servers) return { label: `On ${servers}`, className: plexMeta.available.className }
   if (item.plex === 'requested' || item.jellyfin === 'requested') return plexMeta.requested
-  const service = item.availableVia?.find((v) => v !== 'Plex' && v !== 'Jellyfin')
+  const service = item.availableVia?.find((v) => v !== 'Plex' && v !== jfName())
   if (service) return { label: `On ${service}`, className: plexMeta.available.className }
   return { label: `Not on ${serversChecked(item).join(' or ')}`, className: plexMeta.missing.className }
 }

@@ -19,6 +19,7 @@ import {
 import { cheapest, gamePriceFromRow, type PriceRow } from '../_shared/prices.ts'
 import { pushToUser, type PushMessage } from '../_shared/push.ts'
 import { finalSeasonOf, pickSource, plexPatch, type Progress } from '../_shared/plexApply.ts'
+import { productName } from '../_shared/jellyfinApi.ts'
 
 // deno-lint-ignore no-explicit-any
 type Json = Record<string, any>
@@ -381,6 +382,8 @@ serve(async (req) => {
         .eq('user_id', userId)
         .eq('available', true)
         .in('title_id', wantScreen.map((i) => i.title_id))
+      const { data: integ } = await db.from('user_integrations').select('jellyfin_product').eq('user_id', userId).maybeSingle()
+      const jfName = productName(integ?.jellyfin_product)
       for (const a of (avail ?? []) as Json[]) {
         if (!a.became_available_at || (since && a.became_available_at <= since)) continue
         const t = titles.get(a.title_id)
@@ -389,7 +392,7 @@ serve(async (req) => {
         const onJellyfin = a.jellyfin_status === 'available'
         const where =
           onPlex || onJellyfin
-            ? `on ${[onPlex && 'Plex', onJellyfin && 'Jellyfin'].filter(Boolean).join(' and ')}`
+            ? `on ${[onPlex && 'Plex', onJellyfin && jfName].filter(Boolean).join(' and ')}`
             : (a.streaming as string[]).length
               ? `on ${(a.streaming as string[]).slice(0, 2).join(' and ')}`
               : ''

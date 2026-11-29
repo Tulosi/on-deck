@@ -9,8 +9,9 @@ import { useAuth } from '../lib/auth'
 import { fetchCandidates, fetchSkips, importCandidates, type Candidate, type ImportResult, type ImportSource } from '../lib/importer'
 import { useItems } from '../lib/library'
 import { useSlidingIndicator } from '../lib/useSlidingIndicator'
+import { jfName } from '../lib/jfName'
 
-const SOURCE_NAME: Record<ImportSource, string> = { steam: 'Steam', plex: 'Plex', jellyfin: 'Jellyfin' }
+const sourceName = (s: ImportSource) => (s === 'jellyfin' ? jfName() : s === 'steam' ? 'Steam' : 'Plex')
 const btn = 'flex h-8 items-center gap-1.5 rounded-md border border-line px-3 text-xs text-fg hover:border-accent disabled:opacity-50'
 
 /** Poster tile (grid view). */
@@ -83,7 +84,7 @@ function Row({ c, on, inLib, skipped, onToggle }: { c: Candidate; on: boolean; i
 export function ImportPage() {
   const { source: raw } = useParams()
   const source: ImportSource = raw === 'plex' || raw === 'jellyfin' ? raw : 'steam'
-  usePageTitle(`Import from ${SOURCE_NAME[source]}`)
+  usePageTitle(`Import from ${sourceName(source)}`)
   const { user, loading } = useAuth()
   const { allItems } = useItems()
   const queryClient = useQueryClient()
@@ -175,7 +176,7 @@ export function ImportPage() {
   if (!loading && !user) {
     return (
       <div>
-        <PageHeader title={`Import from ${SOURCE_NAME[source]}`} />
+        <PageHeader title={`Import from ${sourceName(source)}`} />
         <p className="py-16 text-center text-sm text-muted">
           <Link to="/login" className="text-accent-ink hover:underline">
             Sign in
@@ -189,7 +190,7 @@ export function ImportPage() {
   const count = [...sel].filter((k) => !inLibrary.has(k)).length
   return (
     <div className="pb-24">
-      <PageHeader title={`Import from ${SOURCE_NAME[source]}`} meta={cands.data ? `${list.length} found` : undefined} />
+      <PageHeader title={`Import from ${sourceName(source)}`} meta={cands.data ? `${list.length} found` : undefined} />
 
       <div className="mb-5 flex items-start gap-3 rounded-lg border border-accent/50 bg-accent/5 px-4 py-3">
         <Sparkles className="mt-0.5 size-4 shrink-0 text-accent-ink" />
@@ -201,14 +202,14 @@ export function ImportPage() {
 
       {cands.isLoading ? (
         <p className="flex items-center gap-2 py-12 text-sm text-muted">
-          <Loader2 className="size-4 animate-spin" /> Reading your {SOURCE_NAME[source]} {source === 'steam' ? 'library and wishlist' : 'watch history'}…
+          <Loader2 className="size-4 animate-spin" /> Reading your {sourceName(source)} {source === 'steam' ? 'library and wishlist' : 'watch history'}…
           {source !== 'steam' && ' (this can take ~20 seconds)'}
         </p>
       ) : cands.error ? (
-        <p className="py-12 text-sm text-bad">Couldn’t read your {SOURCE_NAME[source]} account. Please try again.</p>
+        <p className="py-12 text-sm text-bad">Couldn’t read your {sourceName(source)} account. Please try again.</p>
       ) : cands.data?.note === 'not_linked' ? (
         <p className="py-12 text-sm text-muted">
-          Link your {SOURCE_NAME[source]} account first in{' '}
+          Link your {sourceName(source)} account first in{' '}
           <Link to="/settings#accounts" className="text-accent-ink hover:underline">
             Settings
           </Link>

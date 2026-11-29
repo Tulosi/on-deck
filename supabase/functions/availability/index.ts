@@ -88,13 +88,13 @@ serve(async (req) => {
   let jellyfin: Map<string, string> | null = null
   const { data: jf } = await db
     .from('user_integrations')
-    .select('jellyfin_url, jellyfin_token, jellyfin_user_id, jellyfin_seerr_url, jellyfin_seerr_key, jellyfin_seerr_user')
+    .select('jellyfin_url, jellyfin_token, jellyfin_user_id, jellyfin_product, jellyfin_seerr_url, jellyfin_seerr_key, jellyfin_seerr_user')
     .eq('user_id', user.id)
     .maybeSingle()
   const jellyfinLinked = !!(jf?.jellyfin_url && jf.jellyfin_token && jf.jellyfin_user_id)
   if (jellyfinLinked) {
     try {
-      jellyfin = await libraryIndex({ url: jf!.jellyfin_url, token: jf!.jellyfin_token, deviceId: `on-deck-${user.id}` }, jf!.jellyfin_user_id)
+      jellyfin = await libraryIndex({ url: jf!.jellyfin_url, token: jf!.jellyfin_token, deviceId: `on-deck-${user.id}`, product: jf!.jellyfin_product }, jf!.jellyfin_user_id)
     } catch (err) {
       console.error('jellyfin library read failed — keeping stored Jellyfin status this run', err)
     }

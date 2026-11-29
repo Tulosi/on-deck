@@ -526,6 +526,26 @@ export function useTrackedWatch(item: { title: Title; watchSource?: WatchSource 
   }
 }
 
+/**
+ * Where a title's Open / Watch button should go: the server that tracks it (the title page's
+ * "Track from" choice), else Plex, else Jellyfin/Emby, whichever has a link. Same order as pickSource.
+ * Plex links come from Seerr; Jellyfin/Emby links from the server itself.
+ */
+export function useServerLink(
+  item: { title: Title; plex?: string | null; jellyfin?: string | null; watchSource?: WatchSource } | null | undefined,
+): { href: string; name: string } | undefined {
+  const onScreen = !!item && (item.title.mediaType === 'tv' || item.title.mediaType === 'movie')
+  const onPlex = onScreen && item!.plex === 'available'
+  const onJf = onScreen && item!.jellyfin === 'available'
+  const seerr = useSeerrStatus(onPlex ? item!.title : null)
+  const jf = useJellyfinWatch(onJf ? item!.title : null)
+  const plexUrl = seerr.data?.configured ? (seerr.data.plexUrl ?? undefined) : undefined
+  const jfUrl = jf.data?.configured && jf.data.found ? jf.data.itemUrl : undefined
+  const plexLink = plexUrl ? { href: plexUrl, name: 'Plex' } : undefined
+  const jfLink = jfUrl ? { href: jfUrl, name: jfName() } : undefined
+  return item?.watchSource === 'jellyfin' ? (jfLink ?? plexLink) : (plexLink ?? jfLink)
+}
+
 export type Availability =
   | { state: 'loading' }
   | { state: 'no-sources' } // no Plex/Seerr and no streaming services picked

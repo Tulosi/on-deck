@@ -9,7 +9,7 @@ import { episodeCode, upNext } from '../lib/home'
 import { coverProps } from '../lib/images'
 import { useUpdateItem } from '../lib/library'
 import { useAuth } from '../lib/auth'
-import { useSeerrStatus } from '../lib/integrations'
+import { useServerLink } from '../lib/integrations'
 import { markWatched } from '../lib/markWatched'
 import { serverLabel } from '../lib/servers'
 import { statusLabel } from '../lib/statusLabels'
@@ -307,8 +307,8 @@ function UpNextCard({ item, lead }: { item: UserItem; lead: boolean }) {
       </div>
       <div className="flex-1" />
       <Facts item={item} />
-      {user && (item.title.mediaType === 'tv' || item.title.mediaType === 'movie') && item.plex === 'available' ? (
-        <ActionsWithPlex item={item} lead={lead} />
+      {user && (item.title.mediaType === 'tv' || item.title.mediaType === 'movie') && (item.plex === 'available' || item.jellyfin === 'available') ? (
+        <ActionsWithServer item={item} lead={lead} />
       ) : item.title.mediaType === 'game' && item.title.steamAppId ? (
         <Actions item={item} lead={lead} open={steamStore(item.title.steamAppId)} launch={steamLaunch(item.title.steamAppId)} />
       ) : (
@@ -349,11 +349,10 @@ function Facts({ item }: { item: UserItem }) {
   )
 }
 
-/** On your Plex: ask Seerr for the Plex link, so the card can open it there. */
-function ActionsWithPlex({ item, lead }: { item: UserItem; lead: boolean }) {
-  const seerr = useSeerrStatus(item.title)
-  const plexUrl = seerr.data?.configured ? (seerr.data.plexUrl ?? undefined) : undefined
-  return <Actions item={item} lead={lead} open={plexUrl ? { label: 'Open in Plex', href: plexUrl } : undefined} />
+/** On your media server: open it on the server that tracks it (Plex, Jellyfin or Emby). */
+function ActionsWithServer({ item, lead }: { item: UserItem; lead: boolean }) {
+  const server = useServerLink(item)
+  return <Actions item={item} lead={lead} open={server ? { label: `Open in ${server.name}`, href: server.href } : undefined} />
 }
 
 const lemon = 'grid h-11 min-w-0 flex-1 place-items-center whitespace-nowrap rounded-md bg-accent px-4 text-sm font-semibold text-accent-fg hover:brightness-105 active:scale-[0.98]'

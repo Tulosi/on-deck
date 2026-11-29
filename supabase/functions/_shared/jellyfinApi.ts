@@ -190,3 +190,85 @@ export async function watchState(s: JfServer, userId: string, kind: Kind, item: 
 /** The item's page in Jellyfin's web app. */
 export const itemUrl = (s: JfServer, itemId: string, serverId: string) =>
   `${s.url}/web/#/details?id=${encodeURIComponent(itemId)}&serverId=${encodeURIComponent(serverId)}`
+
+export interface WatchedTitle {
+  kind: Kind
+  tmdbId: number
+  title: string
+  year: number | null
+  /** Last played, ms (0 when Jellyfin has no date). */
+  last: number
+  /** Plays (movies) or episodes watched (shows). */
+  watched: number
+  /** Episodes in the show on the server (shows). */
+  total: number
+}
+
+const ms = (d: unknown) => (d ? Date.parse(String(d)) || 0 : 0)
+
+/** All pages of an /Items query (Jellyfin answers in pages of `pageSize`). */
+async function allItems(s: JfServer, params: Record<string, string | number | boolean>, pageSize = 1000, maxPages = 20): Promise<Json[]> {
+  const out: Json[] = []
+  for (let page = 0; page < maxPages; page++) {
+    const r = await getJson(s, `/Items?${qs({ ...params, startIndex: page * pageSize, limit: pageSize })}`, undefined, 20000)
+    const rows = (r?.Items ?? []) as Json[]
+    out.push(...rows)
+    if (rows.length < pageSize) break
+  }
+  return out
+}
+
+/**
+ * Movies and shows this user has watched (a show counts once any real episode is played), keyed
+ * "movie:<tmdb>" / "tv:<tmdb>", for the import picker. Titles without a TMDB id are left out.
+ */
+export async function watchedHistory(s: JfServer, userId: string): Promise<Map<string, WatchedTitle>> {
+  const base = { userId, recursive: true, enableImages: false }
+  const [movies, episodes, shows] = await Promise.all([
+    allItems(s, { ...base, includeItemTypes: 'Movie', isPlayed: true, fields: 'ProviderIds' }),
+    allItems(s, { ...base, includeItemTypes: 'Episode', isPlayed: true }),
+    allItems(s, { ...base, includeItemTypes: 'Series', fields: 'ProviderIds' }),
+  ])
+  const out = new Map<string, WatchedTitle>()
+  const add = (key: string, t: WatchedTitle) => {
+    const prev = out.get(key)
+    if (!prev || t.last > prev.last) out.set(key, t)
+  }
+  for (const m of movies) {
+    const id = Number(tmdbOf(m))
+    if (!id) continue
+    add(`movie:${id}`, {
+      kind: 'movie',
+      tmdbId: id,
+      title: String(m.Name ?? ''),
+      year: typeof m.ProductionYear === 'number' ? m.ProductionYear : null,
+      last: ms(m.UserData?.LastPlayedDate),
+      watched: Math.max(1, Number(m.UserData?.PlayCount ?? 1)),
+      total: 0,
+    })
+  }
+  // Watched episodes per show (specials left out, as in watchState).
+  const perShow = new Map<string, { count: number; last: number }>()
+  for (const e of episodes) {
+    if (!e.SeriesId || (e.ParentIndexNumber ?? 0) <= 0) continue
+    const p = perShow.get(e.SeriesId) ?? { count: 0, last: 0 }
+    p.count++
+    p.last = Math.max(p.last, ms(e.UserData?.LastPlayedDate))
+    perShow.set(e.SeriesId, p)
+  }
+  for (const sh of shows) {
+    const p = perShow.get(String(sh.Id))
+    const id = Number(tmdbOf(sh))
+    if (!p || !id) continue
+    add(`tv:${id}`, {
+      kind: 'tv',
+      tmdbId: id,
+      title: String(sh.Name ?? ''),
+      year: typeof sh.ProductionYear === 'number' ? sh.ProductionYear : null,
+      last: p.last,
+      watched: p.count,
+      total: p.count + Math.max(0, Number(sh.UserData?.UnplayedItemCount ?? 0)),
+    })
+  }
+  return out
+}

@@ -1,10 +1,10 @@
-// Steam / Plex import pickers (docs/ROADMAP.md → Group F): candidates come from the `importer` function; adding
+// Steam / Plex / Jellyfin import pickers (docs/ROADMAP.md → Group F): candidates come from the `importer` function; adding
 // goes through each source's normal "add" (so titles are fully fetched), then a library entry with a sensible status.
 import { callFn } from './integrations'
 import { supabase } from './supabase'
 import type { Progress } from '../types'
 
-export type ImportSource = 'steam' | 'plex'
+export type ImportSource = 'steam' | 'plex' | 'jellyfin'
 
 export interface Candidate {
   key: string
@@ -56,7 +56,7 @@ function initialStatus(c: Candidate): { progress: Progress; owned: boolean } {
   if (c.group === 'New on Steam') return { progress: c.sortValue > 0 ? 'in_progress' : 'wanted', owned: true } // sortValue = minutes played
   if (c.mediaType === 'game') return c.group === 'Steam wishlist' ? { progress: 'wanted', owned: false } : { progress: 'in_progress', owned: true }
   if (c.mediaType === 'movie') return { progress: 'completed', owned: false }
-  return { progress: 'in_progress', owned: false } // shows: Plex sync then sets the episode; Caught up / Watched follow
+  return { progress: 'in_progress', owned: false } // shows: Plex / Jellyfin sync then sets the episode; Caught up / Watched follow
 }
 
 export interface ImportResult {

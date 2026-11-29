@@ -545,6 +545,9 @@ export function JellyfinSection() {
               {jf.data.username ? ` as ${jf.data.username}` : ''}
               {jf.data.url ? `, ${hostOf(jf.data.url)}` : ''}
             </span>
+            <Link to="/import/jellyfin" className={primaryButtonClass}>
+              Import from Jellyfin…
+            </Link>
             <button type="button" onClick={() => void disconnect()} className={buttonClass}>
               Disconnect
             </button>

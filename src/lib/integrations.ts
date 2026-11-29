@@ -41,6 +41,9 @@ export function friendlyError(err: unknown): string {
     jellyfin_token_invalid: 'Jellyfin signed On Deck out. Disconnect and connect it again in Settings.',
   }
   if (messages[code]) return messages[code]
+  if (code.startsWith('seerr_redirected:'))
+    return `Your Seerr address sends On Deck on to ${code.slice(17)}. Enter Seerr’s own address, and make sure no sign-in page sits in front of it.`
+  if (code === 'seerr_redirect_loop') return 'Your Seerr address keeps redirecting. Check the address, or your reverse proxy’s settings for it.'
   if (code.startsWith('seerr_')) return `Seerr returned an error (${code}).`
   if (code.startsWith('jellyfin_')) return `Jellyfin returned an error (${code}).`
   return code

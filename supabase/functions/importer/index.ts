@@ -2,6 +2,7 @@
 // the app through the normal add path. Caller must be signed in.
 //   POST { action: 'steam' } → candidates from the linked Steam account: games played + the wishlist
 //   POST { action: 'plex' }  → candidates from the user's Plex watch history: shows and movies they've watched
+//   POST { action: 'jellyfin' } → the same from the user's linked Jellyfin server
 //   POST { action: 'steam_new' } → ongoing Steam sync (Group F2): games newly found in the user's Steam library
 //                                  that haven't been answered yet (only when the user switched sync on)
 //   POST { action: 'steam_seen', appids } → marks Steam games as answered (added or skipped)
@@ -16,6 +17,7 @@
 //           audience score (many Plex setups don't store IMDb ratings)
 import { admin, HttpError, json, requireUser, secret, serve } from '../_shared/http.ts'
 import { igdb, igdbImage } from '../_shared/igdb.ts'
+import { JellyfinError, watchedHistory } from '../_shared/jellyfinApi.ts'
 import { loadIntegration } from '../_shared/plex.ts'
 import { plexGet, servers } from '../_shared/plexServers.ts'
 
@@ -380,10 +382,41 @@ async function plexRecent(userId: string) {
 async function plexCandidates(userId: string) {
   const integ = await loadIntegration(userId)
   if (!integ.plexToken) return { candidates: [], note: 'not_linked' as const }
-  const raw = await plexWatched(userId, integ.plexToken)
+  return { candidates: await watchedCandidates([...(await plexWatched(userId, integ.plexToken)).values()], 'Plex') }
+}
 
+async function jellyfinCandidates(userId: string) {
+  const { data } = await admin()
+    .from('user_integrations')
+    .select('jellyfin_url, jellyfin_token, jellyfin_user_id')
+    .eq('user_id', userId)
+    .maybeSingle()
+  if (!data?.jellyfin_url || !data.jellyfin_token || !data.jellyfin_user_id) return { candidates: [], note: 'not_linked' as const }
+  let history
+  try {
+    history = await watchedHistory({ url: data.jellyfin_url, token: data.jellyfin_token, deviceId: `on-deck-${userId}` }, data.jellyfin_user_id)
+  } catch (e) {
+    if (e instanceof JellyfinError) throw new HttpError(e.status, e.code)
+    throw e
+  }
+  // Jellyfin's community rating usually comes from TMDB anyway, so movies are ranked by TMDB's score, as Plex
+  // titles without an IMDb rating are.
+  const items: PlexRaw[] = [...history.values()].map((t) => ({
+    mediaType: t.kind,
+    tmdbId: t.tmdbId,
+    title: t.title,
+    year: t.year,
+    last: t.last,
+    watched: t.watched,
+    total: t.total,
+    imdbRating: null,
+  }))
+  return { candidates: await watchedCandidates(items, 'Jellyfin') }
+}
+
+/** Picker candidates for watched movies / shows (Plex or Jellyfin), with the Suggested ones marked. */
+async function watchedCandidates(items: PlexRaw[], serverName: string): Promise<Candidate[]> {
   // Posters (and a fallback score) from TMDB.
-  const items = [...raw.values()]
   const basics = await basicsFor(items)
 
   const now = Date.now()
@@ -404,7 +437,7 @@ async function plexCandidates(userId: string) {
       .map((r) => r.tmdbId),
   )
 
-  const candidates: Candidate[] = items.map((r) => ({
+  return items.map((r) => ({
     key: `${r.mediaType}:tmdb:${r.tmdbId}`,
     source: 'tmdb',
     sourceId: String(r.tmdbId),
@@ -412,7 +445,7 @@ async function plexCandidates(userId: string) {
     title: r.title,
     year: r.year,
     poster: basics.get(`${r.mediaType}:${r.tmdbId}`)?.poster ?? null,
-    group: r.mediaType === 'tv' ? 'Shows you’ve watched on Plex' : 'Movies you’ve watched on Plex',
+    group: r.mediaType === 'tv' ? `Shows you’ve watched on ${serverName}` : `Movies you’ve watched on ${serverName}`,
     detail:
       r.mediaType === 'tv'
         ? `${r.watched}${r.total ? ` of ${r.total}` : ''} episodes${r.last ? ` · last ${monthYear(r.last)}` : ''}`
@@ -420,7 +453,6 @@ async function plexCandidates(userId: string) {
     suggested: r.mediaType === 'tv' ? suggestedTv.has(r.tmdbId) : suggestedMovies.has(r.tmdbId),
     sortValue: r.last,
   }))
-  return { candidates }
 }
 
 serve(async (req) => {
@@ -433,6 +465,7 @@ serve(async (req) => {
     return json(await steamCandidates(profile.steam_id))
   }
   if (body?.action === 'plex') return json(await plexCandidates(user.id))
+  if (body?.action === 'jellyfin') return json(await jellyfinCandidates(user.id))
   if (body?.action === 'plex_recent') return json(await plexRecent(user.id))
   if (body?.action === 'steam_new') return json(await steamNew(user.id))
   if (body?.action === 'steam_seen') {

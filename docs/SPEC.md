@@ -179,7 +179,7 @@ Runs alongside Plex; either or both can be linked.
   `jellyfin-disconnect` and `jellyfin-info`. With it set up, the Jellyfin row under Where to watch gets the same
   status, season picker and request button as Plex's, and `availability` stores `jellyfin_status = requested`
   for open requests (poster chip "Requested", "Requested on Jellyfin").
-- Not yet: importing from Jellyfin, and a "Watched on Jellyfin" prompt on Home like the Plex one.
+- Not yet: a "Watched on Jellyfin" prompt on Home like the Plex one.
 - Local check without the public address: `node scripts/jellyfin-check.ts http://<nas>:8096 [tv|movie] [tmdbId] [title]`.
 
 ## Where to watch (Movies + TV)
@@ -314,12 +314,15 @@ For released shows with an announced next episode (TMDB `next_episode_to_air`):
     calls grouped by service and status, rate limits).
   - **Your data:** when alerts, availability and Plex progress were last refreshed.
 
-### Steam / Plex import pickers (Group F1)
-- **Settings → Import from Steam… / Import from Plex…** open `/import/steam` or `/import/plex` (`src/pages/Import.tsx`).
+### Steam / Plex / Jellyfin import pickers (Group F1)
+- **Settings → Import from Steam… / Import from Plex… / Import from Jellyfin…** open `/import/steam`, `/import/plex`
+  or `/import/jellyfin` (`src/pages/Import.tsx`).
 - Candidates come from the `importer` function:
   - **Steam:** owned games (played ones only, with playtime) plus the wishlist, matched to IGDB through Steam app ids.
     Unmatched apps are counted, not shown. A private Steam profile shows a note.
   - **Plex:** every watched movie and show in each library section (newest first), matched to TMDB by Plex guid.
+  - **Jellyfin:** every played movie, and every show with a played episode (specials aside), matched to TMDB by
+    Jellyfin's provider ids. Same groups, Suggested rules (movies ranked by TMDB's score) and statuses as Plex.
 - **Suggested** (pre-ticked): Steam = top 20 by playtime among games played in the last 2 years; shows = top 20 by
   episodes watched in the last 2 years; movies = top 20 watched in the last 2 years by IMDb rating (Plex's IMDb
   rating when present, else TMDB's score). It's a starting point: any title can be ticked or unticked by hand, and

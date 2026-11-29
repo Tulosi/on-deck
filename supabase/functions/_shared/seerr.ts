@@ -19,11 +19,32 @@ export function mapStatus(code: number | undefined): string {
   }
 }
 
+/**
+ * A request to the user's Seerr. Redirects are followed only while they stay on the same address (scheme, host,
+ * port), up to 3; one that leads anywhere else (often a sign-in page in front of Seerr) is reported as
+ * `seerr_redirected:<host>`, so the API key or cookie is never sent to another host.
+ */
 export async function seerrFetch(base: string, path: string, init: RequestInit = {}) {
-  try {
-    return await fetch(base + path, { ...init, redirect: 'manual', signal: AbortSignal.timeout(8000) })
-  } catch {
-    throw new HttpError(502, 'seerr_unreachable')
+  const origin = new URL(base).origin
+  let url = base + path
+  for (let hop = 0; ; hop++) {
+    let res: Response
+    try {
+      res = await fetch(url, { ...init, redirect: 'manual', signal: AbortSignal.timeout(8000) })
+    } catch {
+      throw new HttpError(502, 'seerr_unreachable')
+    }
+    const location = res.status >= 300 && res.status < 400 ? res.headers.get('location') : null
+    if (!location) return res
+    let next: URL
+    try {
+      next = new URL(location, url)
+    } catch {
+      throw new HttpError(502, `seerr_error_${res.status}`)
+    }
+    if (next.origin !== origin) throw new HttpError(502, `seerr_redirected:${next.host}`)
+    if (hop >= 3) throw new HttpError(502, 'seerr_redirect_loop')
+    url = next.href
   }
 }
 

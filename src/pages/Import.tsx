@@ -10,7 +10,7 @@ import { fetchCandidates, fetchSkips, importCandidates, type Candidate, type Imp
 import { useItems } from '../lib/library'
 import { useSlidingIndicator } from '../lib/useSlidingIndicator'
 
-const SOURCE_NAME: Record<ImportSource, string> = { steam: 'Steam', plex: 'Plex' }
+const SOURCE_NAME: Record<ImportSource, string> = { steam: 'Steam', plex: 'Plex', jellyfin: 'Jellyfin' }
 const btn = 'flex h-8 items-center gap-1.5 rounded-md border border-line px-3 text-xs text-fg hover:border-accent disabled:opacity-50'
 
 /** Poster tile (grid view). */
@@ -79,11 +79,11 @@ function Row({ c, on, inLib, skipped, onToggle }: { c: Candidate; on: boolean; i
   )
 }
 
-/** /import/steam and /import/plex: pick which titles to add (Suggested pre-ticked; everything stays editable). */
+/** /import/steam, /import/plex and /import/jellyfin: pick which titles to add (Suggested pre-ticked; everything stays editable). */
 export function ImportPage() {
   const { source: raw } = useParams()
-  const source: ImportSource = raw === 'plex' ? 'plex' : 'steam'
-  usePageTitle(source === 'plex' ? 'Import from Plex' : 'Import from Steam')
+  const source: ImportSource = raw === 'plex' || raw === 'jellyfin' ? raw : 'steam'
+  usePageTitle(`Import from ${SOURCE_NAME[source]}`)
   const { user, loading } = useAuth()
   const { allItems } = useItems()
   const queryClient = useQueryClient()
@@ -202,7 +202,7 @@ export function ImportPage() {
       {cands.isLoading ? (
         <p className="flex items-center gap-2 py-12 text-sm text-muted">
           <Loader2 className="size-4 animate-spin" /> Reading your {SOURCE_NAME[source]} {source === 'steam' ? 'library and wishlist' : 'watch history'}…
-          {source === 'plex' && ' (this can take ~20 seconds)'}
+          {source !== 'steam' && ' (this can take ~20 seconds)'}
         </p>
       ) : cands.error ? (
         <p className="py-12 text-sm text-bad">Couldn’t read your {SOURCE_NAME[source]} account. Please try again.</p>

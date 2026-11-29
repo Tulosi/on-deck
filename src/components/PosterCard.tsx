@@ -6,6 +6,7 @@ import clsx from 'clsx'
 import { BookOpen, CalendarClock, Film, Radio, Gamepad2, Star, ThumbsDown, ThumbsUp, Tv, type LucideIcon } from 'lucide-react'
 import { fullRelease, fullReleaseChip, releaseChip, releaseInfo, releaseLong, tvSchedule, tvScheduleChip, tvScheduleLong } from '../lib/release'
 import { chipVisibility, useChipMode, type ChipMode } from '../lib/chips'
+import { serverLabel, serversChecked } from '../lib/servers'
 import type { MediaType, PlexStatus, UserItem } from '../types'
 import { coverProps } from '../lib/images'
 import { episodeCode } from '../lib/home'
@@ -27,8 +28,12 @@ const plexMeta: Record<PlexStatus, { label: string; className: string }> = {
  * does, it says where to watch instead ("On Netflix") rather than "Not on Plex".
  */
 function plexChip(item: UserItem): { label: string; className: string } {
-  const service = item.plex === 'missing' ? item.availableVia?.find((v) => v !== 'Plex') : undefined
-  return service ? { label: `On ${service}`, className: plexMeta.available.className } : plexMeta[item.plex!]
+  const servers = serverLabel(item)
+  if (servers) return { label: `On ${servers}`, className: plexMeta.available.className }
+  if (item.plex === 'requested') return plexMeta.requested
+  const service = item.availableVia?.find((v) => v !== 'Plex' && v !== 'Jellyfin')
+  if (service) return { label: `On ${service}`, className: plexMeta.available.className }
+  return { label: `Not on ${serversChecked(item).join(' or ')}`, className: plexMeta.missing.className }
 }
 
 function Badge({ icon: Icon, label, className }: { icon: LucideIcon; label: string; className?: string }) {
@@ -117,7 +122,7 @@ export const PosterCard = memo(function PosterCard({
   // shows its release chip instead.)
   const isFree = title.mediaType === 'game' && !!item.gamePrice?.isFree
   const showPrice = title.mediaType === 'game' && (!item.owned || showDeal) && (item.price || isFree)
-  const showPlex = (title.mediaType === 'movie' || title.mediaType === 'tv') && item.plex
+  const showPlex = (title.mediaType === 'movie' || title.mediaType === 'tv') && serversChecked(item).length > 0
   const release = releaseInfo(title)
   const full = showFullRelease ? fullRelease(title) : null
   const schedule = release.preRelease ? null : tvSchedule(title)

@@ -61,7 +61,12 @@ serve(async (req) => {
     }
 
     case 'unlink': {
-      await admin().from('user_integrations').delete().eq('user_id', user.id)
+      // Only the Plex columns: the same row holds the Jellyfin link.
+      const { error } = await admin()
+        .from('user_integrations')
+        .update({ plex_token: null, plex_username: null })
+        .eq('user_id', user.id)
+      if (error) throw new HttpError(500, 'save_failed')
       return json({ linked: false })
     }
   }

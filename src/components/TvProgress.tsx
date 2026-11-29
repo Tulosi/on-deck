@@ -118,7 +118,7 @@ export function SeasonOptions({
         })}
       </ul>
       <p className="border-t border-line py-2 text-[11px] text-faint">
-        Auto follows Progress{item.plexSync !== false ? ' (and Plex sync)' : ''}. Ignored seasons count as done
+        Auto follows Progress{item.plexSync !== false ? ' (and server sync)' : ''}. Ignored seasons count as done
         and show in pale orange on the progress bar.
       </p>
     </details>
@@ -184,8 +184,8 @@ export function WatchedHeading({ item, seasons, checking }: { item: UserItem; se
         Progress
         {/* Inline, so it takes no extra space while Plex is being checked. */}
         {checking && (
-          <span className="flex items-center gap-1" title="Checking your Plex watch history">
-            <Loader2 className="size-3 animate-spin" /> Plex…
+          <span className="flex items-center gap-1" title="Checking your watch history">
+            <Loader2 className="size-3 animate-spin" /> Checking…
           </span>
         )}
       </p>
@@ -273,8 +273,8 @@ export function EpisodePicker({
 
 /**
  * "Watched up to" for TV — one source of truth at a time:
- *  - Plex sync on (show found on the user's Plex, not overridden): read-only, mirrors Plex.
- *  - Overridden, or no Plex: the user's own dropdowns.
+ *  - Sync on (show found on the user's Plex or Jellyfin, not overridden): read-only, mirrors that server.
+ *  - Overridden, or on neither: the user's own dropdowns.
  */
 export function TvProgressSection({
   item,
@@ -283,6 +283,7 @@ export function TvProgressSection({
   loading,
   error,
   onRefresh,
+  sourceName = 'Plex',
   save,
 }: {
   item: UserItem
@@ -291,6 +292,8 @@ export function TvProgressSection({
   loading: boolean
   error: unknown
   onRefresh: () => void
+  /** The server that tracks this title: "Plex" or "Jellyfin". */
+  sourceName?: string
   save: (patch: ItemPatch) => Promise<unknown>
 }) {
   const plexFound = !!(watch?.configured && watch.found)
@@ -301,7 +304,7 @@ export function TvProgressSection({
 
   const syncButton = (
     <button type="button" onClick={onRefresh} disabled={loading} className={pillButton}>
-      <RefreshCw className={clsx('size-3', loading && 'animate-spin')} /> Sync from Plex
+      <RefreshCw className={clsx('size-3', loading && 'animate-spin')} /> Sync from {sourceName}
     </button>
   )
 
@@ -316,13 +319,13 @@ export function TvProgressSection({
           </span>
           <span className="text-xs text-muted">{server}</span>
           <div className="ml-auto flex flex-wrap gap-2">
-            <SyncedPill loading={loading} onRefresh={onRefresh} server={server} />
+            <SyncedPill loading={loading} onRefresh={onRefresh} server={server} source={sourceName} />
             <button type="button" onClick={() => save({ plexSync: false })} className={pillButton}>
               Override
             </button>
           </div>
         </div>
-        {error ? <p className="text-xs text-bad">Plex sync failed: {friendlyError(error)}</p> : null}
+        {error ? <p className="text-xs text-bad">{sourceName} sync failed: {friendlyError(error)}</p> : null}
         {seasons.length > 0 && <SeasonBars item={item} seasons={seasons} min={1} />}
         {seasons.length > 0 && <SeasonOptions item={item} seasons={seasons} save={save} />}
       </div>
@@ -342,25 +345,25 @@ export function TvProgressSection({
         {plexLast && (
           <>
             .{' '}
-            Plex says <span className="font-mono text-fg">{episodeCode(plexLast)}</span>
+            {sourceName} says <span className="font-mono text-fg">{episodeCode(plexLast)}</span>
           </>
         )}
         <button type="button" onClick={() => save({ plexSync: true })} className={pillButton}>
-          <RefreshCw className="size-3" /> Use Plex sync
+          <RefreshCw className="size-3" /> Use {sourceName} sync
         </button>
       </>
     )
   } else if (error) {
     note = (
       <>
-        <span className="text-bad">Plex sync failed: {friendlyError(error)}</span>
+        <span className="text-bad">{sourceName} sync failed: {friendlyError(error)}</span>
         {syncButton}
       </>
     )
   } else if (watch?.configured && !watch.found && watch.reason === 'no_reachable_server') {
     note = <>Couldn’t reach your Plex server {syncButton}</>
   } else if (!showPicker && checkingPlex) {
-    note = 'Checking your Plex watch history…'
+    note = 'Checking your watch history…'
   }
 
   if (!showPicker && !note) return null

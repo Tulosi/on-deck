@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { MediaType, Title } from '../types'
 import { useAuth } from './auth'
 import { functionError, refreshAvailability, refreshPrices } from './library'
+import { pickSource, sourceName, type WatchSource } from '../../supabase/functions/_shared/plexApply.ts'
 import { supabase } from './supabase'
 
 export async function callFn<T>(name: string, body: Record<string, unknown>): Promise<T> {
@@ -27,9 +28,19 @@ export function friendlyError(err: unknown): string {
     pin_expired: 'The Plex sign-in timed out. Try again.',
     steam_bad_reply: 'Steam’s sign-in reply looked wrong. Try connecting again.',
     steam_not_verified: 'Steam couldn’t confirm that sign-in (it may have expired). Try connecting again.',
+    jellyfin_url_invalid: 'That doesn’t look like a valid URL.',
+    jellyfin_url_not_https: 'The Jellyfin URL must start with https://',
+    jellyfin_url_private: 'The Jellyfin URL must be reachable from the internet (not a home-network address like 192.168…).',
+    jellyfin_unreachable: 'Couldn’t reach your Jellyfin. Check the URL and that it’s reachable from outside your network.',
+    jellyfin_not_jellyfin: 'That URL didn’t answer like a Jellyfin server.',
+    jellyfin_quick_connect_off: 'Quick Connect is off on that server. Turn it on in Jellyfin: Dashboard → General → Quick Connect.',
+    jellyfin_code_expired: 'The Quick Connect code expired. Try again.',
+    jellyfin_sign_in_failed: 'Jellyfin didn’t accept the sign-in. Try again.',
+    jellyfin_token_invalid: 'Jellyfin signed On Deck out. Disconnect and connect it again in Settings.',
   }
   if (messages[code]) return messages[code]
   if (code.startsWith('seerr_')) return `Seerr returned an error (${code}).`
+  if (code.startsWith('jellyfin_')) return `Jellyfin returned an error (${code}).`
   return code
 }
 
@@ -150,6 +161,42 @@ export async function linkPlex(signal: AbortSignal): Promise<PlexStatus> {
 
 export const unlinkPlex = () => callFn<PlexStatus>('plex-link', { action: 'unlink' })
 
+// ─── Jellyfin ──────────────────────────────────────────────────────────────
+
+export interface JellyfinStatus {
+  linked: boolean
+  username: string | null
+  server: string | null
+  url: string | null
+}
+
+export function useJellyfinStatus() {
+  const { user } = useAuth()
+  return useQuery({
+    queryKey: ['jellyfin', user?.id],
+    enabled: !!user && !!supabase,
+    queryFn: () => callFn<JellyfinStatus>('jellyfin', { action: 'status' }),
+  })
+}
+
+/** Starts Quick Connect: returns the code to enter in Jellyfin (profile → Quick Connect). */
+export const startJellyfin = (url: string) =>
+  callFn<{ code: string; secret: string; server: string }>('jellyfin', { action: 'start', url })
+
+/** Polls until the code is approved, `signal` aborts (Cancel), or 5 minutes pass. */
+export async function waitForJellyfin(url: string, secret: string, signal: AbortSignal): Promise<JellyfinStatus> {
+  const deadline = Date.now() + 5 * 60_000
+  while (Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, 2500))
+    if (signal.aborted) throw new Error('cancelled')
+    const r = await callFn<{ linked: boolean; username?: string; server?: string }>('jellyfin', { action: 'check', url, secret })
+    if (r.linked) return { linked: true, username: r.username ?? null, server: r.server ?? null, url }
+  }
+  throw new Error('jellyfin_code_expired')
+}
+
+export const unlinkJellyfin = () => callFn<JellyfinStatus>('jellyfin', { action: 'unlink' })
+
 export const testSeerr = (seerrUrl: string) =>
   callFn<{ ok: boolean; seerrUser: string | null }>('seerr', { action: 'test', seerrUrl })
 
@@ -262,11 +309,13 @@ export const supportsWhereToWatch = (mediaType: MediaType) => mediaType === 'mov
 
 export type PlexWatch =
   | { configured: false }
-  | { configured: true; found: false; reason: 'not_on_plex' | 'no_reachable_server' }
+  | { configured: true; found: false; reason: 'not_on_plex' | 'not_on_server' | 'no_reachable_server' }
   | {
       configured: true
       found: true
       server: string
+      /** Jellyfin: the item's page in Jellyfin's web app. */
+      itemUrl?: string
       /** TV */
       lastWatched?: { season: number; episode: number } | null
       watchedCount?: number
@@ -295,6 +344,51 @@ export function usePlexWatch(title: Title) {
   })
 }
 
+/** The same read from the user's Jellyfin (same result shape). Only runs once Jellyfin is linked. */
+export function useJellyfinWatch(title: Title | null | undefined) {
+  const { user } = useAuth()
+  const jf = useJellyfinStatus()
+  const ref = title ? tmdbRef(title) : null
+  return useQuery({
+    queryKey: ['jellyfin-watch', user?.id, ref?.mediaType, ref?.tmdbId],
+    enabled: !!user && !!ref && !!jf.data?.linked,
+    staleTime: 10 * 60_000,
+    retry: false,
+    queryFn: () =>
+      callFn<PlexWatch>('jellyfin', { action: 'sync', tmdbId: ref!.tmdbId, title: title!.title, mediaType: ref!.mediaType }),
+  })
+}
+
+/**
+ * The watch history that tracks this title: from the server the user picked for it, else Plex, else Jellyfin
+ * (whichever has it). `both`: it's on Plex and Jellyfin, so the title page offers the choice.
+ */
+export function useTrackedWatch(item: { title: Title; watchSource?: WatchSource }) {
+  const plex = usePlexWatch(item.title)
+  const jellyfin = useJellyfinWatch(item.title)
+  const source = pickSource(item.watchSource, plex.data, jellyfin.data)
+  const q = source === 'jellyfin' ? jellyfin : plex
+  const pending = (plex.isFetching && !plex.data) || (jellyfin.isFetching && !jellyfin.data)
+  const found = (w: PlexWatch | undefined) => !!(w?.configured && w.found)
+  return {
+    source,
+    // With neither tracking it, name the server that answered (e.g. a Jellyfin-only setup's errors).
+    name: source
+      ? sourceName(source)
+      : (jellyfin.data?.configured || jellyfin.error) && !(plex.data?.configured || plex.error)
+        ? 'Jellyfin'
+        : 'Plex',
+    // Until both linked servers have answered, don't settle on one (the progress would flip between them).
+    data: pending ? undefined : source ? q.data : (plex.data ?? jellyfin.data),
+    isFetching: plex.isFetching || jellyfin.isFetching,
+    error: source === 'jellyfin' ? jellyfin.error : source === 'plex' ? plex.error : (plex.error ?? jellyfin.error),
+    refetch: () => Promise.all([plex.refetch(), jellyfin.refetch()]),
+    both: found(plex.data) && found(jellyfin.data),
+    plex,
+    jellyfin,
+  }
+}
+
 export type Availability =
   | { state: 'loading' }
   | { state: 'no-sources' } // no Plex/Seerr and no streaming services picked
@@ -308,16 +402,19 @@ export type Availability =
  */
 export function useAvailability(title: Title): Availability {
   const seerr = useSeerrStatus(title)
+  const jellyfin = useJellyfinWatch(title)
   const providers = useProviders(title)
   const profile = useProfile()
 
   const mine = new Set(profile.data?.streaming_services ?? [])
   const plexConfigured = !!seerr.data?.configured
-  if (profile.isLoading || seerr.isLoading || (mine.size > 0 && providers.isLoading)) return { state: 'loading' }
-  if (!plexConfigured && mine.size === 0) return { state: 'no-sources' }
+  const jellyfinConfigured = !!jellyfin.data?.configured
+  if (profile.isLoading || seerr.isLoading || jellyfin.isLoading || (mine.size > 0 && providers.isLoading)) return { state: 'loading' }
+  if (!plexConfigured && !jellyfinConfigured && mine.size === 0) return { state: 'no-sources' }
 
   const via: string[] = []
   if (seerr.data?.configured && (seerr.data.status === 'available' || seerr.data.status === 'partial')) via.push('Plex')
+  if (jellyfin.data?.configured && jellyfin.data.found) via.push('Jellyfin')
   for (const p of [...(providers.data?.stream ?? []), ...(providers.data?.free ?? [])]) {
     if (mine.has(p.name) && !via.includes(p.name)) via.push(p.name)
   }

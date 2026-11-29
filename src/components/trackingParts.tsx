@@ -164,18 +164,28 @@ export const selectClass =
 export const pillButton =
   'hit flex h-8 items-center gap-1.5 rounded-md border border-line px-2.5 text-xs text-muted hover:border-accent hover:text-fg disabled:opacity-60'
 
-/** Shown while a title is actively synced from Plex: a green status (tap to check Plex again). */
-export function SyncedPill({ loading, onRefresh, server }: { loading: boolean; onRefresh: () => void; server?: string | null }) {
+/** Shown while a title is actively synced from Plex / Jellyfin: a green status (tap to check again). */
+export function SyncedPill({
+  loading,
+  onRefresh,
+  server,
+  source = 'Plex',
+}: {
+  loading: boolean
+  onRefresh: () => void
+  server?: string | null
+  source?: string
+}) {
   return (
     <button
       type="button"
       onClick={onRefresh}
       disabled={loading}
-      title={`Synced from Plex${server ? ` (${server})` : ''}. Tap to check again.`}
+      title={`Synced from ${source}${server ? ` (${server})` : ''}. Tap to check again.`}
       className="hit group flex h-8 items-center gap-1.5 rounded-md px-1 text-xs text-muted hover:text-fg disabled:opacity-80"
     >
       {loading ? <RefreshCw className="size-3 animate-spin" /> : <span className="size-1.5 rounded-full bg-good" aria-hidden="true" />}
-      {loading ? 'Syncing…' : 'Synced from Plex'}
+      {loading ? 'Syncing…' : `Synced from ${source}`}
       {!loading && <RefreshCw className="size-3 opacity-50 group-hover:opacity-100" aria-hidden="true" />}
     </button>
   )

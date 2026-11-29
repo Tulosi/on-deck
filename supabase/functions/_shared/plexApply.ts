@@ -63,3 +63,26 @@ export function finalSeasonOf(details: Record<string, unknown> | null | undefine
     : []
   return seasons.length ? seasons[seasons.length - 1] : null
 }
+
+// ─── Plex and Jellyfin ─────────────────────────────────────────────────────
+// Jellyfin's sync result has the same shape, so plexPatch applies either. When a title is on both servers, one
+// tracks it: the user's choice for that title (user_items.watch_source), else Plex, else Jellyfin.
+
+export type WatchSource = 'plex' | 'jellyfin'
+
+const found = (w: PlexWatchResult | null | undefined) => !!(w && w.configured && w.found)
+
+/** Which server's history tracks this title, or null when neither has it. */
+export function pickSource(
+  chosen: WatchSource | null | undefined,
+  plex: PlexWatchResult | null | undefined,
+  jellyfin: PlexWatchResult | null | undefined,
+): WatchSource | null {
+  const has = { plex: found(plex), jellyfin: found(jellyfin) }
+  if (chosen && has[chosen]) return chosen
+  if (has.plex) return 'plex'
+  if (has.jellyfin) return 'jellyfin'
+  return null
+}
+
+export const sourceName = (s: WatchSource) => (s === 'plex' ? 'Plex' : 'Jellyfin')

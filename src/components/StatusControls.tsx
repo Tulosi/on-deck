@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import clsx from 'clsx'
 import { PriorityScale } from './PriorityScale'
 import { Check, Library, RotateCcw, Star, ThumbsDown, ThumbsUp } from 'lucide-react'
-import { usePlexWatch } from '../lib/integrations'
+import { useTrackedWatch } from '../lib/integrations'
 import type { ItemPatch } from '../lib/library'
 import { statusesFor, statusLabel } from '../lib/statusLabels'
 import { plexPatch } from '../../supabase/functions/_shared/plexApply.ts'
@@ -46,11 +46,12 @@ export function StatusControls({ item }: { item: UserItem }) {
   const shownProgress: Progress =
     type === 'tv' && (item.progress === 'caught_up' || item.progress === 'completed') ? doneValue : item.progress
   const seasons = seasonsOf(item)
-  // ── Plex watch history → "Watched up to" (TV) ──
-  // While sync is on for this show, Watched up to mirrors Plex exactly (forwards or backwards).
+  // ── Plex / Jellyfin watch history → "Watched up to" (TV) ──
+  // One server tracks each title (the one picked below when it's on both). While sync is on for this show,
+  // Watched up to mirrors that server exactly (forwards or backwards).
   // Progress: Wanted → In Progress once anything is watched; Watched once the final episode of an
   // ended/cancelled show is watched. A Dropped show is never changed.
-  const plexWatch = usePlexWatch(item.title)
+  const plexWatch = useTrackedWatch(item)
   const plexSyncActive = !!(plexWatch.data?.configured && plexWatch.data.found && item.plexSync !== false)
   const lastApplied = useRef<string | null>(null)
   useEffect(() => {
@@ -63,7 +64,7 @@ export function StatusControls({ item }: { item: UserItem }) {
     // Keyed on target *and* the current value: guards against re-sending while a save is in flight, but
     // a fresh mismatch (e.g. the user cleared it, then turned sync back on) is always applied.
     const fmt = (p: { season: number; episode: number } | null) => (p ? `${p.season}:${p.episode}` : 'none')
-    const key = `${item.id}:${fmt(target)}<-${fmt(cur)}`
+    const key = `${item.id}:${plexWatch.source}:${fmt(target)}<-${fmt(cur)}`
     if (lastApplied.current === key) return
     lastApplied.current = key
 
@@ -80,7 +81,7 @@ export function StatusControls({ item }: { item: UserItem }) {
     if (type !== 'movie' || !w || !w.configured || !w.found || !w.movie || item.plexSync === false) return
     const next = plexPatch(plexStateOf(item), w)?.progress ?? null
     if (!next) return
-    const key = `${item.id}:${w.movie.state}<-${item.progress}`
+    const key = `${item.id}:${plexWatch.source}:${w.movie.state}<-${item.progress}`
     if (lastApplied.current === key) return
     lastApplied.current = key
     void save({ progress: next, fromPlex: true })
@@ -170,7 +171,7 @@ export function StatusControls({ item }: { item: UserItem }) {
         numberKeys
         onChange={setProgress}
       />
-      <AgainLine item={item} plexSyncActive={plexSyncActive} save={save} />
+      <AgainLine item={item} plexSyncActive={plexSyncActive} sourceName={plexWatch.name} save={save} />
       {type === 'game' && item.steamPlaytimeMinutes != null && (
         <p className="-mt-2 text-xs text-muted">
           Steam:{' '}
@@ -185,6 +186,19 @@ export function StatusControls({ item }: { item: UserItem }) {
         </p>
       )}
 
+      {plexWatch.both && (
+        <Segmented
+          label="Track from"
+          fit
+          value={plexWatch.source ?? 'plex'}
+          options={[
+            { value: 'plex', label: 'Plex' },
+            { value: 'jellyfin', label: 'Jellyfin' },
+          ]}
+          onChange={(v) => void save({ watchSource: v })}
+        />
+      )}
+
       {type === 'movie' && (
         <MovieProgressSection
           item={item}
@@ -192,6 +206,7 @@ export function StatusControls({ item }: { item: UserItem }) {
           loading={plexWatch.isFetching}
           error={plexWatch.error}
           onRefresh={() => void plexWatch.refetch()}
+          sourceName={plexWatch.name}
           save={save}
         />
       )}
@@ -206,6 +221,7 @@ export function StatusControls({ item }: { item: UserItem }) {
           loading={plexWatch.isFetching}
           error={plexWatch.error}
           onRefresh={() => void plexWatch.refetch()}
+          sourceName={plexWatch.name}
           save={save}
         />
       )}
@@ -270,15 +286,17 @@ const monthYear = (iso: string) => new Date(iso).toLocaleDateString(undefined, {
 /**
  * Times through, and Start again: a finished title can be watched / played / read again without losing that it was
  * finished, and when. Its finish date moves to past_completions, it goes back to in progress from the start (shows:
- * back to before episode 1), and Plex stops updating it, since Plex would mark it finished again straight away.
+ * back to before episode 1), and Plex / Jellyfin stops updating it, since it would mark it finished again straight away.
  */
 function AgainLine({
   item,
   plexSyncActive,
+  sourceName,
   save,
 }: {
   item: UserItem
   plexSyncActive: boolean
+  sourceName: string
   save: (patch: ItemPatch, onSaved?: () => void) => Promise<boolean>
 }) {
   const type = item.title.mediaType
@@ -308,7 +326,7 @@ function AgainLine({
       },
       () =>
         toast({
-          message: `${words.doing} “${item.title.title}”${plexSyncActive ? '. Plex won’t update it until you turn its sync back on' : ''}.`,
+          message: `${words.doing} “${item.title.title}”${plexSyncActive ? `. ${sourceName} won’t update it until you turn its sync back on` : ''}.`,
           key: item.id,
           duration: 10_000,
           action: { label: 'Undo', onClick: () => void save(before) },

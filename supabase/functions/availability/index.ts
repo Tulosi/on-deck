@@ -1,11 +1,12 @@
-// Stored availability for the user's movies/TV: on their Plex (via their Seerr) and on the streaming
-// services they opted in to (TMDB watch providers, their region). Results go into `user_availability`.
+// Stored availability for the user's movies/TV: on their Plex (via their Seerr), on their Jellyfin, and on the
+// streaming services they opted in to (TMDB watch providers, their region). Results go into `user_availability`.
 //   POST { action: 'refresh', titleIds?: string[], before?: ISO timestamp }
 //     → { checked, remaining, rows: [...] }
 // Without titleIds it picks the user's due titles, oldest-checked first, up to BATCH per call; the app calls
 // again while `remaining` > 0. Due = not checked in the last 12 h, or — when `before` is given (e.g. after
 // the user changed region / services / Seerr) — checked before that moment. Caller must be signed in.
 import { admin, HttpError, json, requireUser, serve } from '../_shared/http.ts'
+import { libraryIndex } from '../_shared/jellyfinApi.ts'
 import { checkSeerrUrl, loadIntegration } from '../_shared/plex.ts'
 import { watchProviders } from '../_shared/providers.ts'
 import { details, login, mapStatus } from '../_shared/seerr.ts'
@@ -83,6 +84,22 @@ serve(async (req) => {
     }
   }
 
+  // Jellyfin: one read of the whole library (TMDB ids) covers the batch. Null = not linked or unreachable.
+  let jellyfin: Map<string, string> | null = null
+  const { data: jf } = await db
+    .from('user_integrations')
+    .select('jellyfin_url, jellyfin_token, jellyfin_user_id')
+    .eq('user_id', user.id)
+    .maybeSingle()
+  const jellyfinLinked = !!(jf?.jellyfin_url && jf.jellyfin_token && jf.jellyfin_user_id)
+  if (jellyfinLinked) {
+    try {
+      jellyfin = await libraryIndex({ url: jf!.jellyfin_url, token: jf!.jellyfin_token, deviceId: `on-deck-${user.id}` }, jf!.jellyfin_user_id)
+    } catch (err) {
+      console.error('jellyfin library read failed — keeping stored Jellyfin status this run', err)
+    }
+  }
+
   const rows: Json[] = []
   for (const t of batch) {
     const tmdbId = Number(t.source_id)
@@ -117,15 +134,18 @@ serve(async (req) => {
     }
 
     // If a lookup failed, don't overwrite the stored value with "unknown".
-    if ((seerr && !plexChecked) || !streamingChecked) continue
+    if ((seerr && !plexChecked) || !streamingChecked || (jellyfinLinked && !jellyfin)) continue
 
-    const available = plexStatus === 'available' || plexStatus === 'partial' || streaming.length > 0
+    const jellyfinStatus = jellyfin ? (jellyfin.has(`${t.media_type}:${tmdbId}`) ? 'available' : 'missing') : null
+    const available =
+      plexStatus === 'available' || plexStatus === 'partial' || jellyfinStatus === 'available' || streaming.length > 0
     const flipped = !prev || prev.available !== available
     const nowIso = new Date().toISOString()
     rows.push({
       user_id: user.id,
       title_id: t.id,
       plex_status: plexStatus,
+      jellyfin_status: jellyfinStatus,
       streaming,
       country,
       available,

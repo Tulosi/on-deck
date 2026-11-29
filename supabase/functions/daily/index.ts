@@ -18,7 +18,7 @@ import {
 } from '../_shared/releases.ts'
 import { cheapest, gamePriceFromRow, type PriceRow } from '../_shared/prices.ts'
 import { pushToUser, type PushMessage } from '../_shared/push.ts'
-import { finalSeasonOf, plexPatch, type Progress } from '../_shared/plexApply.ts'
+import { finalSeasonOf, pickSource, plexPatch, type Progress } from '../_shared/plexApply.ts'
 
 // deno-lint-ignore no-explicit-any
 type Json = Record<string, any>
@@ -149,18 +149,18 @@ async function inChunks<T>(ids: string[], size: number, load: (chunk: string[]) 
   return out
 }
 
-/** Plex titles checked per user per run (each read takes a few seconds). */
+/** Titles checked against Plex / Jellyfin per user per run (each read takes a few seconds). */
 const PLEX_PER_RUN = 6
 
 /**
- * Reads Plex watch history for a user's movies / shows that Plex can still move along (Wanted / In Progress /
+ * Reads Plex / Jellyfin watch history for a user's movies / shows that they can still move along (Wanted / In Progress /
  * Caught up, sync not switched off), oldest-checked first, and saves the resulting changes. Returns how many
  * were checked.
  */
 async function syncPlex(db: ReturnType<typeof admin>, userId: string, hasTime: () => boolean): Promise<number> {
   const { data } = await db
     .from('user_items')
-    .select('id, progress, current_season, current_episode, plex_sync, title:titles(title, media_type, source, source_id, metadata)')
+    .select('id, progress, current_season, current_episode, plex_sync, watch_source, title:titles(title, media_type, source, source_id, metadata)')
     .eq('user_id', userId)
     .neq('plex_sync', false)
     .is('archived_at', null)
@@ -176,15 +176,18 @@ async function syncPlex(db: ReturnType<typeof admin>, userId: string, hasTime: (
   for (const r of rows.slice(0, PLEX_PER_RUN)) {
     if (!hasTime()) break
     const t = r.title
-    const w = await callFn('plex-watch', { action: 'sync', tmdbId: Number(t.source_id), title: t.title, mediaType: t.media_type }, userId)
+    const args = { action: 'sync', tmdbId: Number(t.source_id), title: t.title, mediaType: t.media_type }
+    const [plexW, jellyW] = await Promise.all([callFn('plex-watch', args, userId), callFn('jellyfin', args, userId)])
     n++
     const nowIso = new Date().toISOString()
     const row: Json = { plex_checked_at: nowIso }
-    if (w && w.configured === false) {
-      // Plex isn't linked for this user: nothing to check.
+    if (plexW?.configured === false && jellyW?.configured === false) {
+      // Neither Plex nor Jellyfin is linked for this user: nothing to check.
       await db.from('user_items').update(row).eq('id', r.id)
       break
     }
+    const source = pickSource(r.watch_source, plexW, jellyW)
+    const w = source === 'jellyfin' ? jellyW : source === 'plex' ? plexW : null
     const patch = plexPatch(
       {
         mediaType: t.media_type,
@@ -310,7 +313,7 @@ serve(async (req) => {
       if (!r || !r.remaining) break
     }
 
-    // Plex watch history → Watched-up-to and status, for the titles checked longest ago (same rules as the app).
+    // Plex / Jellyfin watch history → Watched-up-to and status, for the titles checked longest ago (same rules as the app).
     plexChecked += await syncPlex(db, userId, () => elapsed() < BUDGET_MS)
 
     // Releases: changes found above, plus one-week and release-day reminders.
@@ -374,7 +377,7 @@ serve(async (req) => {
     if (wantScreen.length) {
       const { data: avail } = await db
         .from('user_availability')
-        .select('title_id, plex_status, streaming, became_available_at')
+        .select('title_id, plex_status, jellyfin_status, streaming, became_available_at')
         .eq('user_id', userId)
         .eq('available', true)
         .in('title_id', wantScreen.map((i) => i.title_id))
@@ -382,9 +385,11 @@ serve(async (req) => {
         if (!a.became_available_at || (since && a.became_available_at <= since)) continue
         const t = titles.get(a.title_id)
         if (!t) continue
+        const onPlex = a.plex_status === 'available' || a.plex_status === 'partial'
+        const onJellyfin = a.jellyfin_status === 'available'
         const where =
-          a.plex_status === 'available' || a.plex_status === 'partial'
-            ? 'on Plex'
+          onPlex || onJellyfin
+            ? `on ${[onPlex && 'Plex', onJellyfin && 'Jellyfin'].filter(Boolean).join(' and ')}`
             : (a.streaming as string[]).length
               ? `on ${(a.streaming as string[]).slice(0, 2).join(' and ')}`
               : ''
@@ -393,7 +398,7 @@ serve(async (req) => {
           title_id: t.id,
           kind: 'available',
           message: where ? `Now available ${where}: ${t.title}` : `Now available: ${t.title}`,
-          payload: { plex: a.plex_status, streaming: a.streaming },
+          payload: { plex: a.plex_status, jellyfin: a.jellyfin_status, streaming: a.streaming },
           dedup_key: `avail:${t.id}:${a.became_available_at}`,
         })
       }

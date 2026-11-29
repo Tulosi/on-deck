@@ -12,7 +12,7 @@ import { BackupPanel } from '../components/BackupPanel'
 import { useTheme, type Theme } from '../lib/theme'
 import { useSlidingIndicator } from '../lib/useSlidingIndicator'
 import { inputClass, Section } from './settingsParts'
-import { SteamSection, PlexSection } from './SettingsConnections'
+import { JellyfinSection, SteamSection, PlexSection } from './SettingsConnections'
 import { DefaultCollectionsSection, NotificationsSection } from './SettingsNotifications'
 
 // Regions offered for streaming availability (and, later, game prices).
@@ -368,6 +368,7 @@ export function Settings() {
           </nav>
           <Section id="accounts" title="Connections" description="Link the services On Deck checks for you. Each one is optional.">
             <PlexSection />
+            <JellyfinSection />
             <SteamSection />
           </Section>
           <RegionSection />

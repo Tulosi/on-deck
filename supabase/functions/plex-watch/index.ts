@@ -9,7 +9,8 @@
 // Caller must be signed in. The Plex token never leaves the server.
 // Side effect: when Plex has a later "last watched" time than the library entry's last_activity_at, it's saved,
 // so Home's Continue reflects when you actually watched (not when the sync ran).
-import { admin, HttpError, json, requireUser, serve } from '../_shared/http.ts'
+import { HttpError, json, requireUser, serve } from '../_shared/http.ts'
+import { saveActivity } from '../_shared/activity.ts'
 import { loadIntegration } from '../_shared/plex.ts'
 import { plexGet, servers } from '../_shared/plexServers.ts'
 
@@ -44,23 +45,6 @@ async function findItem(
     if (hasTmdb(full?.MediaContainer?.Metadata?.[0], tmdbId)) return show
   }
   return null
-}
-
-/** Moves the user's library entry's last_activity_at forward to `iso` (never backwards). Best effort. */
-async function saveActivity(userId: string, tmdbId: number, mediaType: 'movie' | 'tv', iso: string) {
-  try {
-    const db = admin()
-    const { data: t } = await db.from('titles').select('id').eq('source', 'tmdb').eq('media_type', mediaType).eq('source_id', String(tmdbId)).maybeSingle()
-    if (!t) return
-    await db
-      .from('user_items')
-      .update({ last_activity_at: iso })
-      .eq('user_id', userId)
-      .eq('title_id', t.id)
-      .or(`last_activity_at.is.null,last_activity_at.lt."${iso}"`)
-  } catch {
-    // not worth failing the sync over
-  }
 }
 
 serve(async (req) => {

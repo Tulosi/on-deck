@@ -148,6 +148,32 @@ one media type, or one collection, and revoke it later.
   **Available on Plex / Requested / Not available**, and can submit a request.
 - The Plex token is stored server-side only, never returned to the browser.
 
+## Jellyfin integration (Movies + TV)
+
+Runs alongside Plex; either or both can be linked.
+
+- **Linking** (Settings → Connections → Jellyfin): the user enters their server's public **https** address
+  (home-network addresses are refused: the Edge Functions run in the cloud and can't reach them). On Deck starts
+  **Quick Connect** and shows a six-character code; the user enters it in Jellyfin (profile → Quick Connect) and
+  the server signs On Deck in. No password is typed into On Deck. The access token, server URL, Jellyfin user
+  id and server name are stored in `user_integrations` (server-side only). Disconnect ends the session on the
+  server. The `jellyfin` Edge Function does all of it (`start`, `check`, `status`, `unlink`, `sync`).
+- **Watch sync**: `jellyfin` `sync` finds the movie / show by TMDB id (title search, then the whole library of
+  that type when the search misses), reads this user's played state per episode, and answers in the same shape
+  as `plex-watch`, so the same rules (`_shared/plexApply.ts`) apply on the title page, in the app's background
+  sync and in the `daily` job. Its last-played time moves `last_activity_at` forward, like Plex's.
+- **On both servers**: one tracks it. `user_items.watch_source` (`plex` | `jellyfin`, null = automatic: Plex
+  first, then Jellyfin, whichever has it). The title page shows a **Track from: Plex / Jellyfin** switch only
+  when both have the title; the Progress rows name the tracking server ("Synced from Jellyfin"). The
+  per-title sync switch (`plex_sync`, Override / Use … sync) applies to whichever server tracks it.
+- **Availability**: the `availability` function reads the user's Jellyfin library once per batch and stores
+  `user_availability.jellyfin_status` (available | missing; null = not linked). It counts toward `available`,
+  poster chips ("On Plex and Jellyfin"), Ready to start, and Now available alerts ("Now available on Jellyfin").
+- **Where to watch**: a Jellyfin row under Plex: On / Not on your Jellyfin, with **Open in Jellyfin** (the item's
+  page in Jellyfin's web app). On both servers, both rows show with both launch buttons.
+- Not yet: importing from Jellyfin, and a "Watched on Jellyfin" prompt on Home like the Plex one.
+- Local check without the public address: `node scripts/jellyfin-check.ts http://<nas>:8096 [tv|movie] [tmdbId] [title]`.
+
 ## Where to watch (Movies + TV)
 
 A **Where to watch** section on the title page, in this order:

@@ -4,6 +4,8 @@ import clsx from 'clsx'
 import { Check, ExternalLink, Loader2, Plus, Server } from 'lucide-react'
 import {
   friendlyError,
+  useJellyfinStatus,
+  useJellyfinWatch,
   useProfile,
   useProviders,
   useRequestOnSeerr,
@@ -25,6 +27,7 @@ const plexCopy: Record<SeerrStatus, { label: string; tone: string }> = {
 
 function PlexRow({ title }: { title: Title }) {
   const seerr = useSeerrStatus(title)
+  const jellyfin = useJellyfinStatus()
   const request = useRequestOnSeerr(title)
   const [requesting, setRequesting] = useState(false)
   const [picking, setPicking] = useState(false)
@@ -44,8 +47,9 @@ function PlexRow({ title }: { title: Title }) {
     )
   }
 
-  // Not set up: a quiet prompt rather than an error.
+  // Not set up: a quiet prompt rather than an error (none when Jellyfin is your server).
   if (seerr.data && !seerr.data.configured) {
+    if (jellyfin.data?.linked || jellyfin.isLoading) return null
     return (
       <div className={box}>
         {icon}
@@ -307,7 +311,58 @@ function ProviderList({ label, providers, title, fallback }: { label: string; pr
   )
 }
 
-/** Title page section: Plex first (via the user's Seerr), then the streaming services they opted in to. */
+/**
+ * On the user's Jellyfin, with Open in Jellyfin. Same read as Jellyfin sync (cached), so it costs nothing extra.
+ * Hidden when Jellyfin isn't linked.
+ */
+function JellyfinRow({ title }: { title: Title }) {
+  const w = useJellyfinWatch(title)
+  const status = useJellyfinStatus()
+  if (!status.data?.linked) return null
+  const box = 'flex flex-wrap items-center gap-3 rounded-lg border border-line bg-surface px-4 py-3'
+  const icon = <Server className="size-5 shrink-0 text-accent-ink" strokeWidth={1.75} />
+  const pill = 'flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-3 text-xs'
+
+  if (w.isLoading)
+    return (
+      <div className={box}>
+        {icon}
+        <span className="flex items-center gap-2 text-sm text-muted">
+          <Loader2 className="size-4 animate-spin" /> Checking your Jellyfin…
+        </span>
+      </div>
+    )
+  if (w.error || !w.data)
+    return (
+      <div className={box}>
+        {icon}
+        <span className="text-sm text-bad">{friendlyError(w.error)}</span>
+        <button type="button" onClick={() => w.refetch()} className="text-sm text-muted hover:text-fg">
+          Retry
+        </button>
+      </div>
+    )
+  const found = w.data.configured && w.data.found
+  const url = w.data.configured && w.data.found ? w.data.itemUrl : undefined
+  return (
+    <div className={box}>
+      <div className="flex min-w-[12rem] flex-1 items-center gap-3">
+        {icon}
+        <p className={clsx('flex items-center gap-1.5 text-sm font-medium', found ? 'text-good' : 'text-muted')}>
+          {found && <Check className="size-4 shrink-0" />}
+          {found ? 'On your Jellyfin' : 'Not on your Jellyfin'}
+        </p>
+      </div>
+      {url && (
+        <a href={url} target="_blank" rel="noreferrer" className={`${pill} border border-line text-fg hover:border-accent`}>
+          Open in Jellyfin <ExternalLink className="size-3.5" />
+        </a>
+      )}
+    </div>
+  )
+}
+
+/** Title page section: Plex first (via the user's Seerr), Jellyfin, then the streaming services they opted in to. */
 export function WhereToWatch({ title }: { title: Title }) {
   const providers = useProviders(title)
   const profile = useProfile()
@@ -320,6 +375,7 @@ export function WhereToWatch({ title }: { title: Title }) {
     <section className="space-y-4">
       <h2 className="text-lg font-semibold tracking-tight text-fg">Where to watch</h2>
       <PlexRow title={title} />
+      <JellyfinRow title={title} />
 
       {mine.size === 0 && profile.isSuccess ? (
         <p className="text-sm text-muted">

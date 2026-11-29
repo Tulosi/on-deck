@@ -9,8 +9,8 @@ import { useAuth } from '../lib/auth'
 import { type UserItem } from '../types'
 
 /**
- * Movies: a Progress row once Plex knows the movie — how far you got, from Plex, with Sync / Override.
- * Sync moves Status forward only (see the effect in StatusControls). Hidden when the movie isn't on Plex.
+ * Movies: a Progress row once Plex / Jellyfin knows the movie — how far you got, from that server, with Sync /
+ * Override. Sync moves Status forward only (see the effect in StatusControls). Hidden when it's on neither.
  */
 export function MovieProgressSection({
   item,
@@ -18,6 +18,7 @@ export function MovieProgressSection({
   loading,
   error,
   onRefresh,
+  sourceName = 'Plex',
   save,
 }: {
   item: UserItem
@@ -25,14 +26,16 @@ export function MovieProgressSection({
   loading: boolean
   error: unknown
   onRefresh: () => void
+  /** The server that tracks this title: "Plex" or "Jellyfin". */
+  sourceName?: string
   save: (patch: ItemPatch) => Promise<unknown>
 }) {
   if (error) {
     return (
       <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
-        <span className="text-bad">Plex sync failed: {friendlyError(error)}</span>
+        <span className="text-bad">{sourceName} sync failed: {friendlyError(error)}</span>
         <button type="button" onClick={onRefresh} disabled={loading} className={pillButton}>
-          <RefreshCw className={clsx('size-3', loading && 'animate-spin')} /> Sync from Plex
+          <RefreshCw className={clsx('size-3', loading && 'animate-spin')} /> Sync from {sourceName}
         </button>
       </div>
     )
@@ -47,7 +50,7 @@ export function MovieProgressSection({
     <div className="space-y-1.5">
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <p className={labelClass}>Progress</p>
-        <div className="flex items-center gap-2" title={`${percent}% watched on Plex`}>
+        <div className="flex items-center gap-2" title={`${percent}% watched on ${sourceName}`}>
           <div
             role="progressbar"
             aria-label="Movie watched"
@@ -69,14 +72,14 @@ export function MovieProgressSection({
           {label}
         </span>
         <span className="text-xs text-muted">
-          {syncOn ? watch.server : `Manual override. Plex says ${label.toLowerCase()}`}
+          {syncOn ? watch.server : `Manual override. ${sourceName} says ${label.toLowerCase()}`}
         </span>
         <div className="ml-auto flex flex-wrap gap-2">
           {syncOn ? (
-            <SyncedPill loading={loading} onRefresh={onRefresh} server={watch.server} />
+            <SyncedPill loading={loading} onRefresh={onRefresh} server={watch.server} source={sourceName} />
           ) : (
             <button type="button" onClick={onRefresh} disabled={loading} className={pillButton}>
-              <RefreshCw className={clsx('size-3', loading && 'animate-spin')} /> Sync from Plex
+              <RefreshCw className={clsx('size-3', loading && 'animate-spin')} /> Sync from {sourceName}
             </button>
           )}
           {syncOn ? (
@@ -85,7 +88,7 @@ export function MovieProgressSection({
             </button>
           ) : (
             <button type="button" onClick={() => save({ plexSync: true })} className={pillButton}>
-              Use Plex sync
+              Use {sourceName} sync
             </button>
           )}
         </div>

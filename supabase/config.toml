@@ -442,6 +442,9 @@ verify_jwt = false
 [functions.plex-watch]
 verify_jwt = false
 
+[functions.jellyfin]
+verify_jwt = false
+
 [functions.availability]
 verify_jwt = false
 

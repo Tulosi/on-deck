@@ -48,6 +48,7 @@ interface ItemRow {
   current_season: number | null
   current_episode: number | null
   plex_sync: boolean
+  watch_source: 'plex' | 'jellyfin' | null
   notify: boolean | null
   rating_skipped: string[] | null
   stalled_at: string | null
@@ -110,6 +111,7 @@ function toUserItem(row: ItemRow): UserItem {
     priority: row.priority ?? undefined,
     notes: row.notes ?? undefined,
     plexSync: row.plex_sync ?? true,
+    watchSource: row.watch_source ?? undefined,
     notify: row.notify ?? true,
     ratingSkipped: row.rating_skipped ?? [],
     stalledAt: row.stalled_at ?? undefined,
@@ -188,6 +190,7 @@ export function previewItem(t: TitleRow): UserItem {
     current_season: null,
     current_episode: null,
     plex_sync: true,
+    watch_source: null,
     notify: true,
     rating_skipped: null,
     stalled_at: null,
@@ -218,6 +221,7 @@ export const libraryKey = (userId: string | undefined) => ['library', userId]
 interface AvailabilityRow {
   title_id: string
   plex_status: string | null
+  jellyfin_status: string | null
   streaming: string[]
   available: boolean
   became_available_at: string | null
@@ -238,9 +242,11 @@ function withAvailability(item: UserItem, a: AvailabilityRow | undefined): UserI
   return {
     ...item,
     plex: a.plex_status ? PLEX_DOT[a.plex_status] : undefined,
+    jellyfin: a.jellyfin_status ? a.jellyfin_status === 'available' : undefined,
     available: a.available,
     availableVia: [
       ...(a.plex_status === 'available' || a.plex_status === 'partial' ? ['Plex'] : []),
+      ...(a.jellyfin_status === 'available' ? ['Jellyfin'] : []),
       ...(a.streaming ?? []),
     ],
     becameAvailableAt: a.became_available_at ?? undefined,
@@ -275,12 +281,12 @@ export function useItems() {
       const itemsReq = supabase!
         .from('user_items')
         .select(
-          'id, owned, progress, verdict, favourite, priority, notes, current_season, current_episode, plex_sync, notify, rating_skipped, stalled_at, archived_at, completed_at, started_at, created_at, updated_at, last_activity_at, snoozed_until, past_completions, season_overrides, steam_playtime_minutes, steam_last_played, title:titles(*)',
+          'id, owned, progress, verdict, favourite, priority, notes, current_season, current_episode, plex_sync, watch_source, notify, rating_skipped, stalled_at, archived_at, completed_at, started_at, created_at, updated_at, last_activity_at, snoozed_until, past_completions, season_overrides, steam_playtime_minutes, steam_last_played, title:titles(*)',
         )
         .order('created_at', { ascending: false })
       const availReq = supabase!
         .from('user_availability')
-        .select('title_id, plex_status, streaming, available, became_available_at, checked_at')
+        .select('title_id, plex_status, jellyfin_status, streaming, available, became_available_at, checked_at')
       const pricesReq = supabase!
         .from('profiles')
         .select('country_code')
@@ -558,6 +564,8 @@ export interface ItemPatch {
   tvProgress?: { season: number; episode: number } | null
   /** TV: true = Watched-up-to mirrors Plex; false = manual override for this show. */
   plexSync?: boolean
+  /** On both Plex and Jellyfin: which one tracks it (null = automatic). */
+  watchSource?: 'plex' | 'jellyfin' | null
   /** TV: per-season completion overrides; omitted seasons are auto. */
   seasonOverrides?: Record<string, SeasonOverride>
   /** Release, availability and price alerts for this title. */
@@ -596,6 +604,7 @@ export function useUpdateItem() {
     if (patch.priority !== undefined) row.priority = patch.priority
     if (patch.notes !== undefined) row.notes = patch.notes?.trim() ? patch.notes : null
     if (patch.plexSync !== undefined) row.plex_sync = patch.plexSync
+    if (patch.watchSource !== undefined) row.watch_source = patch.watchSource
     if (patch.notify !== undefined) row.notify = patch.notify
     if (patch.ratingSkipped !== undefined) row.rating_skipped = patch.ratingSkipped
     if (patch.archived !== undefined) row.archived_at = patch.archived ? new Date().toISOString() : null
@@ -650,6 +659,7 @@ export function useUpdateItem() {
               ...(patch.notes !== undefined && { notes: patch.notes ?? undefined }),
               ...(patch.tvProgress !== undefined && { tvProgress: patch.tvProgress ?? undefined }),
               ...(patch.plexSync !== undefined && { plexSync: patch.plexSync }),
+              ...(patch.watchSource !== undefined && { watchSource: patch.watchSource ?? undefined }),
               ...(patch.notify !== undefined && { notify: patch.notify }),
               ...(patch.ratingSkipped !== undefined && { ratingSkipped: patch.ratingSkipped }),
               ...(patch.archived !== undefined && { archivedAt: patch.archived ? new Date().toISOString() : undefined }),

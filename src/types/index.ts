@@ -56,6 +56,8 @@ export interface UserItem {
   tvProgress?: { season: number; episode: number }
   /** TV: Watched-up-to mirrors Plex (default) unless the user overrode it for this show. */
   plexSync?: boolean
+  /** On both Plex and Jellyfin: which server's watch history tracks it. Unset = Plex first, then Jellyfin. */
+  watchSource?: 'plex' | 'jellyfin'
   /** "Notify me": release, availability and price alerts for this title (default on). */
   notify?: boolean
   /** Home rating prompts dismissed with "Not now" ("title", "s2" …). */
@@ -88,9 +90,11 @@ export interface UserItem {
   gamePrice?: GamePrice
   /** Movies/TV only — from the user's Seerr instance. */
   plex?: PlexStatus
+  /** Movies/TV only — on the user's Jellyfin (undefined = Jellyfin not linked / not checked yet). */
+  jellyfin?: boolean
   /** Movies/TV: on Plex or one of the user's streaming services (stored; undefined = not checked yet). */
   available?: boolean
-  /** Movies/TV: where — "Plex" and/or service names. */
+  /** Movies/TV: where — "Plex", "Jellyfin" and/or service names. */
   availableVia?: string[]
   /** When it last became available (for Home's "Now available"). */
   becameAvailableAt?: string

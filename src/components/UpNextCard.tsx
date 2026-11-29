@@ -11,6 +11,7 @@ import { useUpdateItem } from '../lib/library'
 import { useAuth } from '../lib/auth'
 import { useSeerrStatus } from '../lib/integrations'
 import { markWatched } from '../lib/markWatched'
+import { serverLabel } from '../lib/servers'
 import { statusLabel } from '../lib/statusLabels'
 import type { MediaType } from '../types'
 import { SteamIcon } from './SteamIcon'
@@ -325,7 +326,7 @@ function Facts({ item }: { item: UserItem }) {
   const type = item.title.mediaType
   if (type !== 'tv' && type !== 'movie') return null
   const last = d.last_episode_to_air as { air_date?: string | null } | null | undefined
-  const where = item.plex === 'available' ? 'Plex' : item.availableVia?.[0]
+  const where = serverLabel(item) ?? item.availableVia?.[0]
   const facts: { k: string; v?: string; mono?: boolean }[] =
     type === 'tv'
       ? [

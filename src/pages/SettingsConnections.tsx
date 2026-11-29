@@ -1,11 +1,24 @@
-// Settings → Connections — Steam, Plex and Seerr.
+// Settings → Connections — Steam, Plex, Seerr and Jellyfin.
 import { Section, buttonClass, primaryButtonClass, Toggle, inputClass } from './settingsParts'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, Loader2, X } from 'lucide-react'
 import { useAuth } from '../lib/auth'
-import { friendlyError, linkPlex, testSeerr, unlinkPlex, usePlexStatus, useProfile, useUpdateProfile } from '../lib/integrations'
+import {
+  friendlyError,
+  linkPlex,
+  startJellyfin,
+  testSeerr,
+  unlinkJellyfin,
+  unlinkPlex,
+  useJellyfinStatus,
+  usePlexStatus,
+  useProfile,
+  useUpdateProfile,
+  waitForJellyfin,
+} from '../lib/integrations'
+import { refreshAvailability } from '../lib/library'
 import { checkSteamOwned, startSteamLogin, steamReplyParams, unlinkSteam, verifySteam } from '../lib/steam'
 
 export function SteamSection() {
@@ -326,5 +339,131 @@ export function PlexSection() {
       {message?.on === 'seerr' && <p className={`text-sm ${message.ok ? 'text-good' : 'text-bad'}`}>{message.text}</p>}
     </Section>
     </>
+  )
+}
+
+/**
+ * Jellyfin: your server's address, then Quick Connect. On Deck shows a code, you enter it in Jellyfin (your
+ * profile → Quick Connect), and the server signs On Deck in. No password is typed here.
+ */
+export function JellyfinSection() {
+  const queryClient = useQueryClient()
+  const { user } = useAuth()
+  const jf = useJellyfinStatus()
+  const [url, setUrl] = useState('')
+  const [pending, setPending] = useState<{ code: string; server: string } | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null)
+  const abort = useRef<AbortController | null>(null)
+  useEffect(() => () => abort.current?.abort(), [])
+
+  const refresh = () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['jellyfin', user?.id] }),
+      queryClient.invalidateQueries({ queryKey: ['jellyfin-watch'] }),
+    ])
+
+  async function connect() {
+    setMessage(null)
+    setBusy(true)
+    const base = url.trim().replace(/\/+$/, '')
+    abort.current = new AbortController()
+    try {
+      const start = await startJellyfin(base)
+      setPending({ code: start.code, server: start.server })
+      const result = await waitForJellyfin(base, start.secret, abort.current.signal)
+      setMessage({ ok: true, text: `Connected to ${result.server ?? 'Jellyfin'}${result.username ? ` as ${result.username}` : ''}.` })
+      setUrl('')
+      // Re-check where everything is now that there's a second server.
+      void (async () => {
+        const before = new Date().toISOString()
+        let left = await refreshAvailability({ before })
+        for (let i = 0; i < 10 && left > 0; i++) left = await refreshAvailability({ before })
+        await queryClient.invalidateQueries({ queryKey: ['library', user?.id] })
+      })()
+    } catch (err) {
+      if (!(err instanceof Error && err.message === 'cancelled')) setMessage({ ok: false, text: friendlyError(err) })
+    } finally {
+      setPending(null)
+      setBusy(false)
+      await refresh()
+    }
+  }
+
+  async function disconnect() {
+    setMessage(null)
+    try {
+      await unlinkJellyfin()
+    } catch (err) {
+      setMessage({ ok: false, text: friendlyError(err) })
+    }
+    await refresh()
+  }
+
+  return (
+    <Section sub title="Jellyfin" description="See whether a movie or show is on your Jellyfin, open it there, and sync what you’ve watched.">
+      <div className="space-y-2">
+        {jf.isLoading ? (
+          <Loader2 className="size-4 animate-spin text-muted" />
+        ) : jf.data?.linked ? (
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="flex items-center gap-1.5 text-sm text-good">
+              <Check className="size-4" /> Connected to {jf.data.server ?? 'Jellyfin'}
+              {jf.data.username ? ` as ${jf.data.username}` : ''}
+              {jf.data.url ? `, ${hostOf(jf.data.url)}` : ''}
+            </span>
+            <button type="button" onClick={() => void disconnect()} className={buttonClass}>
+              Disconnect
+            </button>
+          </div>
+        ) : pending ? (
+          <div className="space-y-2">
+            <p className="text-sm text-fg">
+              In {pending.server}, open your profile, choose <span className="font-medium">Quick Connect</span>, and enter:
+            </p>
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="rounded-md border border-line bg-bg px-3 py-1.5 font-mono text-lg tracking-[0.2em] text-fg" aria-label={`Code ${pending.code.split('').join(' ')}`}>
+                {pending.code}
+              </span>
+              <span className="flex items-center gap-1.5 text-sm text-muted">
+                <Loader2 className="size-4 animate-spin" /> Waiting for approval…
+              </span>
+              <button type="button" onClick={() => abort.current?.abort()} className={buttonClass}>
+                Cancel
+              </button>
+            </div>
+          </div>
+        ) : (
+          <form
+            className="flex flex-wrap gap-2"
+            onSubmit={(e) => {
+              e.preventDefault()
+              void connect()
+            }}
+          >
+            <input
+              type="url"
+              inputMode="url"
+              name="jellyfin-url"
+              autoComplete="off"
+              aria-label="Jellyfin address"
+              placeholder="https://jellyfin.example.com…"
+              value={url}
+              onChange={(e) => setUrl(e.target.value)}
+              className={`${inputClass} min-w-0 flex-1`}
+            />
+            <button type="submit" disabled={busy || !url.trim()} className={primaryButtonClass}>
+              {busy && <Loader2 className="size-4 animate-spin" />}
+              Connect Jellyfin
+            </button>
+          </form>
+        )}
+        <p className="text-xs text-faint">
+          It must be reachable over https from outside your home network. You approve On Deck in Jellyfin with Quick
+          Connect, so On Deck never sees your password.
+        </p>
+      </div>
+      {message && <p className={`text-sm ${message.ok ? 'text-good' : 'text-bad'}`}>{message.text}</p>}
+    </Section>
   )
 }

@@ -185,7 +185,7 @@ export function StatusPanel() {
           <dd className="text-fg">{fresh.isLoading ? '…' : ago(fresh.data?.daily)}</dd>
           <dt className="text-muted">Where to watch / Plex availability</dt>
           <dd className="text-fg">{fresh.isLoading ? '…' : ago(fresh.data?.availability)}</dd>
-          <dt className="text-muted">Plex watch progress</dt>
+          <dt className="text-muted">Plex / Jellyfin watch progress</dt>
           <dd className="text-fg">{fresh.isLoading ? '…' : ago(fresh.data?.plex)}</dd>
           <dt className="text-muted">Price region</dt>
           <dd className="text-fg">{profile.data?.country_code ?? '…'}</dd>

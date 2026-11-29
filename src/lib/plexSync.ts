@@ -1,11 +1,11 @@
-// Background Plex sync: brings Plex watch progress into your library without opening each title's page.
+// Background Plex / Jellyfin sync: brings watch progress into your library without opening each title's page.
 // Same rules as the show page (supabase/functions/_shared/plexApply.ts); the `daily` job does this too,
 // server-side, every few hours.
 import { useEffect, useRef } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { finalSeasonOf, plexPatch, type PlexItemState } from '../../supabase/functions/_shared/plexApply.ts'
+import { finalSeasonOf, pickSource, plexPatch, type PlexItemState } from '../../supabase/functions/_shared/plexApply.ts'
 import { useAuth } from './auth'
-import { callFn, tmdbRef, usePlexStatus, type PlexWatch } from './integrations'
+import { callFn, tmdbRef, useJellyfinStatus, usePlexStatus, type PlexWatch } from './integrations'
 import { useItems, useUpdateItem } from './library'
 import type { UserItem } from '../types'
 
@@ -42,12 +42,16 @@ export function usePlexBackgroundSync() {
   const { user } = useAuth()
   const { items, isSample, isLoading } = useItems()
   const plex = usePlexStatus()
+  const jellyfin = useJellyfinStatus()
+  const linked = { plex: !!plex.data?.linked, jellyfin: !!jellyfin.data?.linked }
   const update = useUpdateItem()
   const queryClient = useQueryClient()
   const running = useRef(false)
 
   useEffect(() => {
-    if (!user || isSample || isLoading || !plex.data?.linked || running.current) return
+    // Wait for both link states, so a show tracked from Jellyfin isn't read from Plex in the meantime.
+    if (plex.isLoading || jellyfin.isLoading) return
+    if (!user || isSample || isLoading || (!linked.plex && !linked.jellyfin) || running.current) return
     const now = Date.now()
     const rank = (i: UserItem) =>
       i.addedAt && now - Date.parse(i.addedAt) < NEW_MS ? 0 : i.progress === 'in_progress' || i.progress === 'caught_up' ? 1 : 2
@@ -63,16 +67,23 @@ export function usePlexBackgroundSync() {
       try {
         for (const item of batch) {
           const ref = tmdbRef(item.title)!
-          // Same cache entry the title page uses, so opening it right after doesn't ask Plex again.
-          const w = await queryClient
-            .fetchQuery({
-              queryKey: ['plex-watch', user.id, ref.mediaType, ref.tmdbId],
-              staleTime: 10 * 60_000,
-              queryFn: () =>
-                callFn<PlexWatch>('plex-watch', { action: 'sync', tmdbId: ref.tmdbId, title: item.title.title, mediaType: ref.mediaType }),
-            })
-            .catch(() => null)
-          const patch = plexPatch(plexStateOf(item), w as Parameters<typeof plexPatch>[1])
+          // Same cache entries the title page uses, so opening it right after doesn't ask the servers again.
+          const read = (fn: 'plex-watch' | 'jellyfin', key: string) =>
+            queryClient
+              .fetchQuery({
+                queryKey: [key, user.id, ref.mediaType, ref.tmdbId],
+                staleTime: 10 * 60_000,
+                queryFn: () =>
+                  callFn<PlexWatch>(fn, { action: 'sync', tmdbId: ref.tmdbId, title: item.title.title, mediaType: ref.mediaType }),
+              })
+              .catch(() => null)
+          const [p, j] = await Promise.all([
+            linked.plex ? read('plex-watch', 'plex-watch') : null,
+            linked.jellyfin ? read('jellyfin', 'jellyfin-watch') : null,
+          ])
+          const source = pickSource(item.watchSource, p, j)
+          const w = source === 'jellyfin' ? j : source === 'plex' ? p : null
+          const patch = plexPatch(plexStateOf(item), w)
           if (patch) await update(item, { ...patch, fromPlex: true }).catch(() => undefined)
         }
       } finally {
@@ -80,5 +91,5 @@ export function usePlexBackgroundSync() {
       }
     })()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [items, user, isSample, isLoading, plex.data?.linked])
+  }, [items, user, isSample, isLoading, linked.plex, linked.jellyfin, plex.isLoading, jellyfin.isLoading])
 }

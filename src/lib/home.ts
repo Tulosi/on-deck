@@ -2,6 +2,7 @@
 // computed from data the app already has. "New for you", stored availability and Deals come later.
 import { hoursToBeat, isAvailable } from './filters'
 import { cheapest } from './prices'
+import { onServer } from './servers'
 import { episodeCode, releaseInfo, todayIso, tvSchedule } from './release'
 import { episodeAirDate, firstUnaired, nextIsStale, overrideOf, seasonsOf, watchedIn } from './seasons'
 import type { UserItem } from '../types'
@@ -55,7 +56,7 @@ function airState(item: UserItem, ep: { season: number; episode: number }): { ou
  */
 export function nextWatchable(item: UserItem): { season: number; episode: number } | null {
   if (item.title.mediaType !== 'tv' || seasonsOf(item).length === 0) return null
-  if (item.plexSync !== false && item.plex === 'available') return null
+  if (item.plexSync !== false && onServer(item)) return null
   const ep = nextEpisode(item)
   return ep && airState(item, ep).out ? ep : null
 }

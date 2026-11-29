@@ -7,6 +7,7 @@ import { markWatched } from '../lib/markWatched'
 import { useUpdateItem } from '../lib/library'
 import { episodeCode, releaseInfo, releaseLong } from '../lib/release'
 import { seasonsOf } from '../lib/seasons'
+import { serverLabel, serversChecked, onServer } from '../lib/servers'
 import { statusLabel } from '../lib/statusLabels'
 import type { MediaType, UserItem } from '../types'
 
@@ -51,7 +52,7 @@ function lineFor(item: UserItem): Line {
     return {
       where: n ? `${n} season${n === 1 ? '' : 's'}` : undefined,
       next: plexLine(item),
-      ready: item.plex === 'available',
+      ready: onServer(item),
     }
   }
   if (title.mediaType === 'movie') {
@@ -59,7 +60,7 @@ function lineFor(item: UserItem): Line {
     return {
       where: runtime ? `${Math.floor(runtime / 60)}h ${runtime % 60}m` : undefined,
       next: progress === 'wanted' ? plexLine(item) : undefined,
-      ready: progress === 'wanted' && item.plex === 'available',
+      ready: progress === 'wanted' && onServer(item),
     }
   }
   if (title.mediaType === 'game') {
@@ -74,11 +75,13 @@ function lineFor(item: UserItem): Line {
 }
 
 function plexLine(item: UserItem): string | undefined {
-  if (item.plex === 'available') return 'On Plex'
+  const servers = serverLabel(item)
+  if (servers) return `On ${servers}`
   if (item.plex === 'requested') return 'Requested on Plex'
-  // Not on Plex, but on one of your streaming services: say where to watch it.
-  const service = item.availableVia?.find((v) => v !== 'Plex')
-  if (item.plex === 'missing') return service ? `On ${service}` : 'Not on Plex'
+  // Not on your servers, but on one of your streaming services: say where to watch it.
+  const checked = serversChecked(item)
+  const service = item.availableVia?.find((v) => v !== 'Plex' && v !== 'Jellyfin')
+  if (checked.length) return service ? `On ${service}` : `Not on ${checked.join(' or ')}`
   return undefined
 }
 

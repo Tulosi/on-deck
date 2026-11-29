@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
-import { usePlexStatus, useProfile } from '../lib/integrations'
+import { useJellyfinStatus, usePlexStatus, useProfile } from '../lib/integrations'
 
 function ago(iso: string): string {
   const mins = Math.round((Date.now() - Date.parse(iso)) / 60_000)
@@ -19,9 +19,11 @@ export function SyncLine() {
   const { user } = useAuth()
   const profile = useProfile()
   const plex = usePlexStatus()
+  const jellyfin = useJellyfinStatus()
   if (!user || !profile.data) return null
   const services = [
     plex.data?.linked && 'Plex',
+    jellyfin.data?.linked && 'Jellyfin',
     profile.data.seerr_url && 'Seerr',
     profile.data.steam_id && 'Steam',
   ].filter(Boolean) as string[]

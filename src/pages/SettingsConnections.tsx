@@ -1,5 +1,5 @@
 // Settings → Connections — Steam, Plex, Seerr and Jellyfin.
-import { Section, buttonClass, primaryButtonClass, Toggle, inputClass } from './settingsParts'
+import { ConnectedTo, ServerBox, ServerRow, buttonClass, primaryButtonClass, Toggle, inputClass } from './settingsParts'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -16,6 +16,7 @@ import {
   unlinkPlex,
   useJellyfinSeerr,
   useJellyfinStatus,
+  usePlexServers,
   usePlexStatus,
   useProfile,
   useUpdateProfile,
@@ -102,11 +103,12 @@ export function SteamSection() {
 
   const linked = !!profile.data?.steam_id
   return (
-    <Section
-      sub
+    <ServerBox
+      id="steam"
       title="Steam"
       description="Connect Steam so games you own are marked In your library, and games you’ve played move to In progress."
     >
+      <ServerRow label="Account">
       {profile.isLoading ? (
         <Loader2 className="size-4 animate-spin text-muted" />
       ) : linked ? (
@@ -160,7 +162,8 @@ export function SteamSection() {
         Game details must be Public. Anything you change yourself (In your library or Status) is never changed by the check.
       </p>
       {message && <p className={`text-sm ${message.ok ? 'text-good' : 'text-bad'}`}>{message.text}</p>}
-    </Section>
+      </ServerRow>
+    </ServerBox>
   )
 }
 
@@ -168,7 +171,7 @@ export function SteamSection() {
  * The Seerr paired with Jellyfin (a different one from Plex's). Signs in with its API key, which stays on the
  * server; requests are made as the Seerr user linked to your Jellyfin account when Seerr has one.
  */
-function JellyfinSeerrSection() {
+function JellyfinSeerrRow({ serverLinked }: { serverLinked: boolean }) {
   const queryClient = useQueryClient()
   const { user } = useAuth()
   const info = useJellyfinSeerr()
@@ -218,71 +221,74 @@ function JellyfinSeerrSection() {
 
   const connected = info.data?.configured && !editing
   return (
-    <Section sub title="Seerr for Jellyfin" description="Request movies and shows that aren’t on your Jellyfin yet, from the Seerr paired with it.">
-      <div className="space-y-2">
-        {info.isLoading ? (
-          <Loader2 className="size-4 animate-spin text-muted" />
-        ) : connected ? (
-          <div className="flex flex-wrap items-center gap-3">
-            <span className="flex items-center gap-1.5 text-sm text-good">
-              <Check className="size-4" /> Connected{info.data?.seerrUser ? ` as ${info.data.seerrUser}` : ''}
-              {info.data?.url ? `, ${hostOf(info.data.url)}` : ''}
-            </span>
-            <button type="button" onClick={() => setEditing(true)} className={buttonClass}>
-              Change
+    <ServerRow
+      label="Requests"
+      note="Seerr · optional"
+      disabled={!serverLinked && !info.data?.configured}
+      disabledHint="Connect Jellyfin in the row above first."
+    >
+      {info.isLoading ? (
+        <Loader2 className="size-4 animate-spin text-muted" />
+      ) : connected ? (
+        <div className="flex flex-wrap items-center gap-3">
+          <ConnectedTo
+            name={info.data?.url ? hostOf(info.data.url) : 'Seerr'}
+            details={info.data?.seerrUser ? `Requests are made as ${info.data.seerrUser}` : undefined}
+          />
+          <button type="button" onClick={() => setEditing(true)} className={buttonClass}>
+            Change
+          </button>
+          <button type="button" onClick={() => void disconnect()} className={buttonClass}>
+            Disconnect
+          </button>
+        </div>
+      ) : (
+        <form
+          className="flex flex-wrap gap-2"
+          onSubmit={(e) => {
+            e.preventDefault()
+            void save()
+          }}
+        >
+          <input
+            type="text"
+            inputMode="url"
+            name="jellyfin-seerr-url"
+            autoComplete="off"
+            aria-label="Seerr address"
+            placeholder="https://requests.example.com…"
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+            className={`${inputClass} min-w-0 flex-[2_1_12rem]`}
+          />
+          <input
+            type="password"
+            name="jellyfin-seerr-key"
+            autoComplete="off"
+            spellCheck={false}
+            aria-label="Seerr API key"
+            placeholder="API key…"
+            value={key}
+            onChange={(e) => setKey(e.target.value)}
+            className={`${inputClass} min-w-0 flex-[1_1_8rem]`}
+          />
+          <button type="submit" disabled={busy || !url.trim() || !key.trim()} className={buttonClass}>
+            {busy && <Loader2 className="size-4 animate-spin" />}
+            Save &amp; test
+          </button>
+          {info.data?.configured && (
+            <button type="button" onClick={() => setEditing(false)} className={buttonClass}>
+              Cancel
             </button>
-            <button type="button" onClick={() => void disconnect()} className={buttonClass}>
-              Disconnect
-            </button>
-          </div>
-        ) : (
-          <form
-            className="flex flex-wrap gap-2"
-            onSubmit={(e) => {
-              e.preventDefault()
-              void save()
-            }}
-          >
-            <input
-              type="text"
-              inputMode="url"
-              name="jellyfin-seerr-url"
-              autoComplete="off"
-              aria-label="Seerr address"
-              placeholder="https://requests.example.com…"
-              value={url}
-              onChange={(e) => setUrl(e.target.value)}
-              className={`${inputClass} min-w-0 flex-1`}
-            />
-            <input
-              type="password"
-              name="jellyfin-seerr-key"
-              autoComplete="off"
-              spellCheck={false}
-              aria-label="Seerr API key"
-              placeholder="API key…"
-              value={key}
-              onChange={(e) => setKey(e.target.value)}
-              className={`${inputClass} min-w-0 flex-1`}
-            />
-            <button type="submit" disabled={busy || !url.trim() || !key.trim()} className={buttonClass}>
-              {busy && <Loader2 className="size-4 animate-spin" />}
-              Save &amp; test
-            </button>
-            {info.data?.configured && (
-              <button type="button" onClick={() => setEditing(false)} className={buttonClass}>
-                Cancel
-              </button>
-            )}
-          </form>
-        )}
-        <p className="text-xs text-faint">
-          The API key is under Seerr → Settings → General. It’s kept on On Deck’s server and never shown again. Seerr
-          must be reachable over https.
-        </p>
-      </div>
+          )}
+        </form>
+      )}
+      <p className="text-xs text-faint">
+        Request movies and shows that aren’t on your Jellyfin yet, from the Seerr paired with it. The API key is under
+        Seerr → Settings → General; it’s kept on On Deck’s server and never shown again. Seerr must be reachable over https.
+      </p>
       {message && <p className={`text-sm ${message.ok ? 'text-good' : 'text-bad'}`}>{message.text}</p>}
-    </Section>
+    </ServerRow>
   )
 }
 
@@ -298,6 +304,7 @@ export function PlexSection() {
   const queryClient = useQueryClient()
   const { user } = useAuth()
   const plex = usePlexStatus()
+  const servers = usePlexServers(!!plex.data?.linked)
   const profile = useProfile()
   const update = useUpdateProfile()
   const [linking, setLinking] = useState(false)
@@ -349,6 +356,7 @@ export function PlexSection() {
     await unlinkPlex()
     await refreshPlex()
     await queryClient.invalidateQueries({ queryKey: ['seerr'] })
+    await queryClient.invalidateQueries({ queryKey: ['plex-servers'] })
   }
 
   async function saveUrl() {
@@ -374,17 +382,15 @@ export function PlexSection() {
     }
   }
 
+  const plexLinked = !!plex.data?.linked
   return (
-    <>
-    <Section sub title="Plex" description="See whether a movie or show is already on your Plex server.">
-      <div className="space-y-2">
+    <ServerBox id="plex" title="Plex" description="See whether a movie or show is already on your Plex server, sync what you’ve watched, and request what isn’t there.">
+      <ServerRow label="Server">
         {plex.isLoading ? (
           <Loader2 className="size-4 animate-spin text-muted" />
-        ) : plex.data?.linked ? (
+        ) : plexLinked ? (
           <div className="flex flex-wrap items-center gap-3">
-            <span className="flex items-center gap-1.5 text-sm text-good">
-              <Check className="size-4" /> Connected{plex.data.username ? ` as ${plex.data.username}` : ''}
-            </span>
+            <ConnectedTo name={plexServerLabel(servers.data?.servers)} details={plexDetails(plex.data?.username ?? null, servers.data?.servers)} />
             <Link to="/import/plex" className={primaryButtonClass}>
               Import from Plex…
             </Link>
@@ -405,24 +411,28 @@ export function PlexSection() {
           </button>
         )}
         <p className="text-xs text-faint">You sign in on plex.tv, so On Deck never sees your Plex password.</p>
-      </div>
-      {message?.on === 'plex' && <p className={`text-sm ${message.ok ? 'text-good' : 'text-bad'}`}>{message.text}</p>}
-    </Section>
+        {message?.on === 'plex' && <p className={`text-sm ${message.ok ? 'text-good' : 'text-bad'}`}>{message.text}</p>}
+      </ServerRow>
 
-    <Section sub title="Seerr for Plex" description="Request movies and shows that aren’t on your Plex yet. Needs Plex connected.">
-      <div className="space-y-2">
+      <ServerRow
+        label="Requests"
+        note="Seerr · optional"
+        disabled={!plexLinked && !savedUrl}
+        disabledHint="Connect Plex in the row above first."
+      >
         {savedUrl && !editingUrl ? (
           <div className="flex flex-wrap items-center gap-3">
-            {!plex.data?.linked ? (
+            {!plexLinked ? (
               <span className="text-sm text-muted">Saved ({savedHost}). Connect Plex to use it.</span>
             ) : seerrCheck.isLoading ? (
               <span className="flex items-center gap-1.5 text-sm text-muted">
                 <Loader2 className="size-4 animate-spin" /> Checking {savedHost}…
               </span>
             ) : seerrCheck.data?.ok ? (
-              <span className="flex items-center gap-1.5 text-sm text-good">
-                <Check className="size-4" /> Connected{seerrCheck.data.seerrUser ? ` as ${seerrCheck.data.seerrUser}` : ''}, {savedHost}
-              </span>
+              <ConnectedTo
+                name={savedHost}
+                details={seerrCheck.data.seerrUser ? `Requests are made as ${seerrCheck.data.seerrUser}` : undefined}
+              />
             ) : (
               <span className="flex items-center gap-1.5 text-sm text-bad">
                 <X className="size-4" /> {seerrCheck.error ? friendlyError(seerrCheck.error) : 'Couldn’t connect to Seerr.'}
@@ -436,7 +446,13 @@ export function PlexSection() {
             </button>
           </div>
         ) : (
-          <div className="flex flex-wrap gap-2">
+          <form
+            className="flex flex-wrap gap-2"
+            onSubmit={(e) => {
+              e.preventDefault()
+              void saveUrl()
+            }}
+          >
             <input
               type="text"
               inputMode="url"
@@ -448,7 +464,7 @@ export function PlexSection() {
               onChange={(e) => setUrl(e.target.value)}
               className={`${inputClass} min-w-0 flex-1`}
             />
-            <button type="button" onClick={saveUrl} disabled={busy || profile.isLoading} className={buttonClass}>
+            <button type="submit" disabled={busy || profile.isLoading} className={buttonClass}>
               {busy && <Loader2 className="size-4 animate-spin" />}
               Save &amp; test
             </button>
@@ -464,14 +480,27 @@ export function PlexSection() {
                 Cancel
               </button>
             )}
-          </div>
+          </form>
         )}
-        <p className="text-xs text-faint">Overseerr, Jellyseerr or Seerr. It must be reachable over https.</p>
-      </div>
-      {message?.on === 'seerr' && <p className={`text-sm ${message.ok ? 'text-good' : 'text-bad'}`}>{message.text}</p>}
-    </Section>
-    </>
+        <p className="text-xs text-faint">Request movies and shows that aren’t on your Plex yet. Overseerr, Jellyseerr or Seerr, reachable over https.</p>
+        {message?.on === 'seerr' && <p className={`text-sm ${message.ok ? 'text-good' : 'text-bad'}`}>{message.text}</p>}
+      </ServerRow>
+    </ServerBox>
   )
+}
+
+/** "TulosNAS", "TulosNAS and Basement", or a shared server's name when you own none. */
+function plexServerLabel(servers: { name: string; owned: boolean }[] | undefined): string {
+  if (!servers?.length) return 'Plex'
+  const owned = servers.filter((x) => x.owned).map((x) => x.name)
+  const names = owned.length ? owned : servers.map((x) => x.name)
+  return names.length <= 2 ? names.join(' and ') : `${names[0]} and ${names.length - 1} more`
+}
+
+function plexDetails(username: string | null, servers: { name: string; owned: boolean }[] | undefined): string | undefined {
+  const shared = servers?.some((x) => x.owned) ? servers.filter((x) => !x.owned).length : 0
+  const parts = [username ? `as ${username}` : '', shared ? `plus ${shared} server${shared === 1 ? '' : 's'} shared with you` : '']
+  return parts.filter(Boolean).join(' · ') || undefined
 }
 
 /**
@@ -533,18 +562,16 @@ export function JellyfinSection() {
   }
 
   return (
-    <>
-    <Section sub title="Jellyfin" description="See whether a movie or show is on your Jellyfin, open it there, and sync what you’ve watched.">
-      <div className="space-y-2">
+    <ServerBox id="jellyfin" title="Jellyfin" description="See whether a movie or show is on your Jellyfin, open it there, sync what you’ve watched, and request what isn’t there.">
+      <ServerRow label="Server">
         {jf.isLoading ? (
           <Loader2 className="size-4 animate-spin text-muted" />
         ) : jf.data?.linked ? (
           <div className="flex flex-wrap items-center gap-3">
-            <span className="flex items-center gap-1.5 text-sm text-good">
-              <Check className="size-4" /> Connected to {jf.data.server ?? 'Jellyfin'}
-              {jf.data.username ? ` as ${jf.data.username}` : ''}
-              {jf.data.url ? `, ${hostOf(jf.data.url)}` : ''}
-            </span>
+            <ConnectedTo
+              name={jf.data.server ?? 'Jellyfin'}
+              details={[jf.data.username ? `as ${jf.data.username}` : '', jf.data.url ? hostOf(jf.data.url) : ''].filter(Boolean).join(' · ') || undefined}
+            />
             <Link to="/import/jellyfin" className={primaryButtonClass}>
               Import from Jellyfin…
             </Link>
@@ -598,10 +625,9 @@ export function JellyfinSection() {
           It must be reachable over https from outside your home network. You approve On Deck in Jellyfin with Quick
           Connect, so On Deck never sees your password.
         </p>
-      </div>
-      {message && <p className={`text-sm ${message.ok ? 'text-good' : 'text-bad'}`}>{message.text}</p>}
-    </Section>
-    {jf.data?.linked && <JellyfinSeerrSection />}
-    </>
+        {message && <p className={`text-sm ${message.ok ? 'text-good' : 'text-bad'}`}>{message.text}</p>}
+      </ServerRow>
+      <JellyfinSeerrRow serverLinked={!!jf.data?.linked} />
+    </ServerBox>
   )
 }

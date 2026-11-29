@@ -2,6 +2,7 @@
 //   POST { action: 'start' }        → { pinId, authUrl }  — open authUrl in a new window
 //   POST { action: 'check', pinId } → { linked, username } — poll until linked
 //   POST { action: 'status' }       → { linked, username }
+//   POST { action: 'servers' }      → { servers: [{ name, owned }] } — the Plex servers this account can use (for Settings)
 //   POST { action: 'unlink' }       → { linked: false }
 // Caller must be signed in. The Plex token is stored server-side only (user_integrations).
 import { admin, HttpError, json, requireUser, serve } from '../_shared/http.ts'
@@ -58,6 +59,22 @@ serve(async (req) => {
         .eq('user_id', user.id)
         .maybeSingle()
       return json({ linked: !!data?.plex_token, username: data?.plex_username ?? null })
+    }
+
+    case 'servers': {
+      const { data } = await admin().from('user_integrations').select('plex_token').eq('user_id', user.id).maybeSingle()
+      if (!data?.plex_token) return json({ servers: [] })
+      const res = await fetch('https://plex.tv/api/v2/resources', {
+        headers: plexHeaders(clientId, data.plex_token),
+        signal: AbortSignal.timeout(8000),
+      }).catch(() => null)
+      if (res?.status === 401) throw new HttpError(401, 'plex_token_invalid')
+      if (!res?.ok) throw new HttpError(502, 'plex_unreachable')
+      const list = (await res.json()) as Record<string, unknown>[]
+      const servers = list
+        .filter((r) => String(r.provides ?? '').includes('server'))
+        .map((r) => ({ name: String(r.name ?? 'Plex'), owned: r.owned === true }))
+      return json({ servers })
     }
 
     case 'unlink': {

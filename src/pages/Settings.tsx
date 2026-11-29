@@ -367,9 +367,11 @@ export function Settings() {
             </ul>
           </nav>
           <Section id="accounts" title="Connections" description="Link the services On Deck checks for you. Each one is optional.">
-            <PlexSection />
-            <JellyfinSection />
-            <SteamSection />
+            <div className="space-y-4">
+              <PlexSection />
+              <JellyfinSection />
+              <SteamSection />
+            </div>
           </Section>
           <RegionSection />
           <StreamingSection />

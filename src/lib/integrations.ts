@@ -126,6 +126,18 @@ export interface PlexStatus {
   username: string | null
 }
 
+/** The Plex servers the linked account can use: yours (owned) and ones shared with you. */
+export function usePlexServers(enabled: boolean) {
+  const { user } = useAuth()
+  return useQuery({
+    queryKey: ['plex-servers', user?.id],
+    enabled: !!user && !!supabase && enabled,
+    staleTime: 30 * 60_000,
+    retry: false,
+    queryFn: () => callFn<{ servers: { name: string; owned: boolean }[] }>('plex-link', { action: 'servers' }),
+  })
+}
+
 export function usePlexStatus() {
   const { user } = useAuth()
   return useQuery({

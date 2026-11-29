@@ -1,8 +1,7 @@
 // Settings → Notifications — push, price alerts and default collections.
-import { Toggle, buttonClass, Section } from './settingsParts'
+import { LoadingRow, Toggle, buttonClass, Section } from './settingsParts'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import clsx from 'clsx'
-import { Loader2 } from 'lucide-react'
 import { friendlyError, useProfile, useUpdateProfile } from '../lib/integrations'
 import { BUILTIN_COLLECTIONS } from '../lib/collections'
 import { useNavLayout } from '../lib/navLayout'
@@ -27,6 +26,15 @@ export function DealThreshold({ value, disabled, onSave }: { value: number; disa
     }, 600)
     return () => clearTimeout(t)
   }, [pct, onSave])
+  // Leaving the page within the save delay still saves the last position.
+  const latest = useRef({ pct, onSave })
+  latest.current = { pct, onSave }
+  useEffect(
+    () => () => {
+      if (latest.current.pct !== saved.current) latest.current.onSave(latest.current.pct)
+    },
+    [],
+  )
   return (
     <div className={clsx('ml-7 space-y-1.5', disabled && 'opacity-50')}>
       <div className="flex max-w-sm items-baseline justify-between gap-3">
@@ -76,18 +84,16 @@ export function PushControls() {
       <p className="text-xs font-medium text-muted">Push notifications</p>
       {push.support === 'ios-needs-home-screen' ? (
         <p className="text-sm text-muted">
-          On iPhone and iPad, push works from the home-screen app: in Safari tap Share → <b>Add to Home Screen</b>, open
-          On Deck from there, then turn this on. (iOS 16.4 or later.)
+          On iPhone and iPad: Share → <b>Add to Home Screen</b>, then turn this on from the home-screen app.
         </p>
       ) : push.support === 'unsupported' ? (
-        <p className="text-sm text-muted">This browser doesn’t support push notifications. Alerts still appear under the bell.</p>
+        <p className="text-sm text-muted">Not supported in this browser.</p>
       ) : (
         <>
           <Toggle
             checked={push.enabled}
             onChange={(v) => void (v ? push.enable() : push.disable())}
             label="Push to this device"
-            hint="Alerts also pop up on this phone or computer, even when On Deck is closed."
           />
           {push.enabled && (
             <div className="ml-7 flex flex-wrap items-center gap-3">
@@ -102,10 +108,16 @@ export function PushControls() {
               >
                 Send a test
               </button>
-              {tested && <span className="text-xs text-muted">{tested}</span>}
+              <span role="status" className="text-xs text-muted empty:hidden">
+                {tested ?? ''}
+              </span>
             </div>
           )}
-          {push.busy && <Loader2 className="ml-7 size-4 animate-spin text-muted" />}
+          {push.busy && (
+            <div className="ml-7">
+              <LoadingRow label="Updating push" />
+            </div>
+          )}
         </>
       )}
       {others.length > 0 && (
@@ -120,7 +132,7 @@ export function PushControls() {
                   <p className="mt-0.5 text-xs text-muted">
                     {d.ip
                       ? [d.city, d.region ?? d.country].filter(Boolean).concat(d.ip).join(', ')
-                      : 'Location shows the next time this device opens On Deck.'}
+                      : 'Location shows next time it opens On Deck.'}
                   </p>
                 </div>
                 <button
@@ -142,7 +154,9 @@ export function PushControls() {
           </ul>
         </div>
       )}
-      {push.error && <p className="text-sm text-bad">{push.error}</p>}
+      <p role="alert" className="text-sm text-bad empty:hidden">
+        {push.error ?? ''}
+      </p>
       {push.error && push.detail && <p className="font-mono text-[11px] text-faint">{push.detail}</p>}
     </div>
   )
@@ -153,7 +167,7 @@ export function DefaultCollectionsSection() {
   const [layout, save] = useNavLayout()
   const hidden = new Set(layout.hidden ?? [])
   return (
-    <Section id="collections" title="Default collections" description="Collections that fill themselves. Hide any you don’t want; you can bring them back here.">
+    <Section id="collections" title="Default collections" description="These fill themselves. Hide any you don’t use.">
       <div className="space-y-3">
         {BUILTIN_COLLECTIONS.map((c) => (
           <Toggle
@@ -166,7 +180,6 @@ export function DefaultCollectionsSection() {
               save('hidden', [...next])
             }}
             label={c.name}
-            hint={c.description ?? ''}
           />
         ))}
       </div>
@@ -195,35 +208,35 @@ export function NotificationsSection() {
     <Section
       id="notifications"
       title="Notifications"
-      description="Alerts appear under the bell in the top bar, checked every few hours. Turn them off for a single title on its page."
+      description="Shown under the bell. Mute a single title from its page."
     >
       {profile.isLoading ? (
-        <Loader2 className="size-4 animate-spin text-muted" />
+        <LoadingRow label="Loading notifications" />
       ) : (
         <div className="space-y-3">
           <p className="text-xs text-muted">
-            Always on: release days, one week before, date changes, new seasons, and when something you want lands
-            on Plex or your services.
+            Always on: releases, date changes, new seasons, and arrivals on Plex, Jellyfin or your services.
           </p>
-          <p className="text-xs font-medium text-muted">Game prices (games you want and don’t own)</p>
+          <p className="text-xs font-medium text-muted">Prices of games you want</p>
           <Toggle
             checked={settings.price_low !== false}
             onChange={(v) => set({ price_low: v })}
             label="Lowest price ever"
-            hint="When a game hits its all-time low."
           />
           <Toggle
             checked={settings.deep_discount !== false}
             onChange={(v) => set({ deep_discount: v })}
             label="Deep discounts"
-            hint="When a game is on a big sale, measured against Steam’s full price. Once per sale, or again if it drops further."
+            hint="Against Steam’s full price."
           />
           <DealThreshold
             value={settings.deep_discount_pct ?? DEFAULT_DEAL_PCT}
             disabled={settings.deep_discount === false}
             onSave={saveDealPct}
           />
-          {error && <p className="text-sm text-bad">{error}</p>}
+          <p role="alert" className="text-sm text-bad empty:hidden">
+            {error ?? ''}
+          </p>
           <PushControls />
         </div>
       )}

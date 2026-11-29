@@ -107,7 +107,7 @@ export function StatusPanel() {
         </div>
         {check.error && <p className="text-sm text-bad">Couldn’t run the checks. Please try again.</p>}
         {!check.data && !check.isPending && (
-          <p className="text-xs text-muted">Tests each service On Deck uses: keys, tokens, rate limits and your linked accounts.</p>
+          <p className="text-xs text-muted">Tests keys, tokens, rate limits and connections.</p>
         )}
         {check.data && (
           <ul className="divide-y divide-line rounded-lg border border-line">

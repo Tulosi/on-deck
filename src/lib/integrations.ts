@@ -6,8 +6,8 @@ import { functionError, refreshAvailability, refreshPrices } from './library'
 import { pickSource, sourceName, type WatchSource } from '../../supabase/functions/_shared/plexApply.ts'
 import { supabase } from './supabase'
 
-export async function callFn<T>(name: string, body: Record<string, unknown>): Promise<T> {
-  const { data, error } = await supabase!.functions.invoke(name, { body })
+export async function callFn<T>(name: string, body: Record<string, unknown>, signal?: AbortSignal): Promise<T> {
+  const { data, error } = await supabase!.functions.invoke(name, { body, signal })
   if (error) throw await functionError(error)
   return data as T
 }
@@ -16,37 +16,67 @@ export async function callFn<T>(name: string, body: Record<string, unknown>): Pr
 export function friendlyError(err: unknown): string {
   const code = err instanceof Error ? err.message : String(err)
   const messages: Record<string, string> = {
-    seerr_unreachable: 'Couldn’t reach your Seerr. Check the URL and that it’s online.',
-    seerr_login_denied: 'Seerr refused the Plex sign-in. Make sure your Plex account can sign in to that Seerr.',
-    seerr_no_session: 'Seerr didn’t start a session. Is that URL really a Seerr / Overseerr / Jellyseerr?',
-    seerr_url_invalid: 'That doesn’t look like a valid URL.',
-    seerr_url_not_https: 'The Seerr URL must start with https://',
-    seerr_url_private: 'The Seerr URL must be reachable from the internet (not a local address).',
+    seerr_unreachable: 'Couldn’t reach Seerr. Check the address and that it’s online.',
+    seerr_login_denied: 'Seerr refused your Plex sign-in. Check your Plex account can sign in to that Seerr.',
+    seerr_no_session: 'That address didn’t answer like Seerr.',
+    seerr_url_invalid: 'That isn’t a valid address.',
+    seerr_url_not_https: 'Seerr needs an https:// address.',
+    seerr_url_private: 'That’s a home-network address. Use the one you reach Seerr at from outside.',
     seerr_request_not_allowed: 'Your Seerr account isn’t allowed to make requests.',
-    seerr_key_denied: 'Seerr didn’t accept that API key. Copy it again from Seerr → Settings → General.',
+    seerr_key_denied: 'Seerr rejected that API key.',
     seerr_key_missing: 'Paste your Seerr API key.',
-    plex_not_linked: 'Connect your Plex account first.',
+    plex_not_linked: 'Connect Plex first.',
     plex_unreachable: 'Couldn’t reach Plex. Try again in a moment.',
+    plex_token_invalid: 'Plex signed On Deck out. Disconnect and connect again.',
     pin_expired: 'The Plex sign-in timed out. Try again.',
-    steam_bad_reply: 'Steam’s sign-in reply looked wrong. Try connecting again.',
-    steam_not_verified: 'Steam couldn’t confirm that sign-in (it may have expired). Try connecting again.',
-    jellyfin_url_invalid: 'That doesn’t look like a valid URL.',
-    jellyfin_url_not_https: 'The Jellyfin URL must start with https://',
-    jellyfin_url_private: 'The Jellyfin URL must be reachable from the internet (not a home-network address like 192.168…).',
-    jellyfin_unreachable: 'Couldn’t reach your Jellyfin. Check the URL and that it’s reachable from outside your network.',
-    jellyfin_not_jellyfin: 'That URL didn’t answer like a Jellyfin server.',
-    jellyfin_quick_connect_off: 'Quick Connect is off on that server. Turn it on in Jellyfin: Dashboard → General → Quick Connect.',
+    steam_bad_reply: 'Steam’s sign-in reply looked wrong. Try again.',
+    steam_not_verified: 'Steam couldn’t confirm that sign-in. Try again.',
+    jellyfin_url_invalid: 'That isn’t a valid address.',
+    jellyfin_url_not_https: 'Jellyfin needs an https:// address.',
+    jellyfin_url_private: 'That’s a home-network address. Use the one you reach Jellyfin at from outside.',
+    jellyfin_unreachable: 'Couldn’t reach Jellyfin. Check the address and that it’s reachable from outside.',
+    jellyfin_not_jellyfin: 'That address didn’t answer like Jellyfin.',
+    jellyfin_quick_connect_off: 'Quick Connect is off. Turn it on in Jellyfin: Dashboard → General.',
     jellyfin_code_expired: 'The Quick Connect code expired. Try again.',
     jellyfin_sign_in_failed: 'Jellyfin didn’t accept the sign-in. Try again.',
-    jellyfin_token_invalid: 'Jellyfin signed On Deck out. Disconnect and connect it again in Settings.',
+    jellyfin_token_invalid: 'Jellyfin signed On Deck out. Disconnect and connect again.',
   }
   if (messages[code]) return messages[code]
   if (code.startsWith('seerr_redirected:'))
-    return `Your Seerr address sends On Deck on to ${code.slice(17)}. Enter Seerr’s own address, and make sure no sign-in page sits in front of it.`
-  if (code === 'seerr_redirect_loop') return 'Your Seerr address keeps redirecting. Check the address, or your reverse proxy’s settings for it.'
-  if (code.startsWith('seerr_')) return `Seerr returned an error (${code}).`
-  if (code.startsWith('jellyfin_')) return `Jellyfin returned an error (${code}).`
-  return code
+    return `That address redirects to ${code.slice(17)}. Use Seerr’s own address, with no sign-in page in front of it.`
+  if (code === 'seerr_redirect_loop') return 'That address redirects in a loop. Check it, and your proxy settings.'
+  if (code.startsWith('seerr_')) return `Seerr ran into a problem. Try again in a moment. (${code})`
+  if (code.startsWith('jellyfin_')) return `Jellyfin ran into a problem. Try again in a moment. (${code})`
+  if (/^(Failed to fetch|Load failed|NetworkError)/i.test(code)) return 'Couldn’t reach On Deck. Check your connection.'
+  return code || 'Something went wrong. Try again.'
+}
+
+/** Waits `ms`, or rejects with "cancelled" as soon as `signal` aborts. */
+function sleep(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) return reject(new Error('cancelled'))
+    const t = setTimeout(() => {
+      signal.removeEventListener('abort', onAbort)
+      resolve()
+    }, ms)
+    const onAbort = () => {
+      clearTimeout(t)
+      reject(new Error('cancelled'))
+    }
+    signal.addEventListener('abort', onAbort, { once: true })
+  })
+}
+
+/** A cancelled poll's in-flight request comes back as an abort error; report it as "cancelled". */
+async function poll<T>(signal: AbortSignal, call: () => Promise<T>): Promise<T> {
+  try {
+    const r = await call()
+    if (signal.aborted) throw new Error('cancelled')
+    return r
+  } catch (err) {
+    if (signal.aborted) throw new Error('cancelled')
+    throw err
+  }
 }
 
 // ─── Profile ───────────────────────────────────────────────────────────────
@@ -91,30 +121,69 @@ export function useProfile() {
   })
 }
 
+// Profile writes go one at a time, so two quick changes can't land out of order and undo each other.
+let profileWrites: Promise<unknown> = Promise.resolve()
+// Re-checking availability after region / services / Seerr changes: one run at a time, started once the
+// changes stop for a moment (ticking four services starts one re-check, not four).
+let recheckTimer: ReturnType<typeof setTimeout> | undefined
+let recheckPrices = false
+let recheckRunning: Promise<void> | null = null
+
+function scheduleRecheck(prices: boolean, done: () => void) {
+  recheckPrices ||= prices
+  clearTimeout(recheckTimer)
+  recheckTimer = setTimeout(async () => {
+    await recheckRunning
+    const withPrices = recheckPrices
+    recheckPrices = false
+    recheckRunning = (async () => {
+      try {
+        const before = new Date().toISOString()
+        let remaining = await refreshAvailability({ before })
+        for (let i = 0; i < 10 && remaining > 0; i++) remaining = await refreshAvailability({ before })
+        if (withPrices) {
+          let left = await refreshPrices({ before })
+          for (let i = 0; i < 5 && left > 0; i++) left = await refreshPrices({ before })
+        }
+      } catch {
+        // best effort; the daily job catches up
+      } finally {
+        done()
+        recheckRunning = null
+      }
+    })()
+  }, 1500)
+}
+
+/**
+ * Saves profile fields. The change shows at once (the cached profile is updated before the write); if the
+ * write fails, the profile is re-read so the screen shows what's really saved, and the error is thrown.
+ */
 export function useUpdateProfile() {
   const { user } = useAuth()
   const queryClient = useQueryClient()
   return async (patch: Partial<Profile>) => {
-    const { error } = await supabase!.from('profiles').update(patch).eq('user_id', user!.id)
-    if (error) throw error
-    await queryClient.invalidateQueries({ queryKey: ['profile', user?.id] })
-    await queryClient.invalidateQueries({ queryKey: ['providers'] })
-    await queryClient.invalidateQueries({ queryKey: ['seerr'] })
-    // Region, services or Seerr changed → stored availability is out of date; re-check everything.
+    const key = ['profile', user?.id]
+    queryClient.setQueryData<Profile>(key, (p) => (p ? { ...p, ...patch } : p))
+    const write = profileWrites.then(async () => {
+      const { error } = await supabase!.from('profiles').update(patch).eq('user_id', user!.id)
+      if (error) throw error
+    })
+    profileWrites = write.catch(() => undefined)
+    try {
+      await write
+    } catch (err) {
+      await queryClient.invalidateQueries({ queryKey: key })
+      throw err
+    }
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: key }),
+      'country_code' in patch ? queryClient.invalidateQueries({ queryKey: ['providers'] }) : null,
+      'seerr_url' in patch ? queryClient.invalidateQueries({ queryKey: ['seerr'] }) : null,
+    ])
+    // Region, services or Seerr changed → stored availability is out of date; re-check it.
     if ('country_code' in patch || 'streaming_services' in patch || 'seerr_url' in patch) {
-      void (async () => {
-        try {
-          const before = new Date().toISOString()
-          let remaining = await refreshAvailability({ before })
-          for (let i = 0; i < 10 && remaining > 0; i++) remaining = await refreshAvailability({ before })
-          if ('country_code' in patch) {
-            let left = await refreshPrices({ before })
-            for (let i = 0; i < 5 && left > 0; i++) left = await refreshPrices({ before })
-          }
-        } finally {
-          await queryClient.invalidateQueries({ queryKey: ['library', user?.id] })
-        }
-      })()
+      scheduleRecheck('country_code' in patch, () => void queryClient.invalidateQueries({ queryKey: ['library', user?.id] }))
     }
   }
 }
@@ -161,9 +230,8 @@ export async function linkPlex(signal: AbortSignal): Promise<PlexStatus> {
 
     const deadline = Date.now() + 3 * 60_000
     while (Date.now() < deadline) {
-      await new Promise((r) => setTimeout(r, 2000))
-      if (signal.aborted) throw new Error('cancelled')
-      const result = await callFn<PlexStatus>('plex-link', { action: 'check', pinId })
+      await sleep(2000, signal)
+      const result = await poll(signal, () => callFn<PlexStatus>('plex-link', { action: 'check', pinId }, signal))
       if (result.linked) return result
     }
     throw new Error('pin_expired')
@@ -204,9 +272,10 @@ export const startJellyfin = (url: string) =>
 export async function waitForJellyfin(url: string, secret: string, signal: AbortSignal): Promise<JellyfinStatus> {
   const deadline = Date.now() + 5 * 60_000
   while (Date.now() < deadline) {
-    await new Promise((r) => setTimeout(r, 2500))
-    if (signal.aborted) throw new Error('cancelled')
-    const r = await callFn<{ linked: boolean; username?: string; server?: string }>('jellyfin', { action: 'check', url, secret })
+    await sleep(2500, signal)
+    const r = await poll(signal, () =>
+      callFn<{ linked: boolean; username?: string; server?: string }>('jellyfin', { action: 'check', url, secret }, signal),
+    )
     if (r.linked) return { linked: true, username: r.username ?? null, server: r.server ?? null, url }
   }
   throw new Error('jellyfin_code_expired')

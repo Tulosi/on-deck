@@ -1,9 +1,23 @@
-// Settings → Connections — Steam, Plex, Seerr and Jellyfin.
-import { ConnectedTo, ServerBox, ServerRow, buttonClass, primaryButtonClass, Toggle, inputClass } from './settingsParts'
-import { useEffect, useRef, useState } from 'react'
+// Settings → Connections: Plex, Jellyfin (each with its own optional Seerr) and Steam.
+import {
+  ConnectedTo,
+  LoadingRow,
+  RowActions,
+  RowMessage,
+  ServerBox,
+  ServerRow,
+  Toggle,
+  buttonClass,
+  inputClass,
+  primaryButtonClass,
+  quietButtonClass,
+  urlInputProps,
+  type Note,
+} from './settingsParts'
+import { useEffect, useId, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check, Loader2, X } from 'lucide-react'
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { Loader2, X } from 'lucide-react'
 import { useAuth } from '../lib/auth'
 import {
   friendlyError,
@@ -24,6 +38,7 @@ import {
 } from '../lib/integrations'
 import { refreshAvailability } from '../lib/library'
 import { checkSteamOwned, startSteamLogin, steamReplyParams, unlinkSteam, verifySteam } from '../lib/steam'
+import { undoable } from '../lib/toast'
 
 /** A typed server address: trims it, drops trailing slashes, and adds https:// when no scheme was typed (blank stays blank). */
 function cleanUrl(raw: string): string {
@@ -32,6 +47,42 @@ function cleanUrl(raw: string): string {
   return `https://${t}`
 }
 
+export const hostOf = (u: string) => {
+  try {
+    return new URL(u).host
+  } catch {
+    return u
+  }
+}
+
+const isCancel = (err: unknown) => err instanceof Error && err.message === 'cancelled'
+
+/** After linking a media server: re-check where everything is, then refresh the library. */
+function recheckLibrary(queryClient: QueryClient, userId: string | undefined) {
+  void (async () => {
+    try {
+      const before = new Date().toISOString()
+      let left = await refreshAvailability({ before })
+      for (let i = 0; i < 10 && left > 0; i++) left = await refreshAvailability({ before })
+    } finally {
+      await queryClient.invalidateQueries({ queryKey: ['library', userId] })
+    }
+  })()
+}
+
+/** The field shows the error and gets focus when its row's last action failed. */
+function useFieldError(note: Note) {
+  const ref = useRef<HTMLInputElement>(null)
+  const id = useId()
+  const failed = !!note && !note.ok
+  useEffect(() => {
+    if (failed) ref.current?.focus()
+  }, [failed, note])
+  return { ref, msgId: id, fieldProps: { 'aria-invalid': failed || undefined, 'aria-describedby': failed ? id : undefined } }
+}
+
+// ─── Steam ─────────────────────────────────────────────────────────────────
+
 export function SteamSection() {
   const queryClient = useQueryClient()
   const { user } = useAuth()
@@ -39,8 +90,11 @@ export function SteamSection() {
   const updateProfile = useUpdateProfile()
   const location = useLocation()
   const navigate = useNavigate()
-  const [busy, setBusy] = useState(false)
-  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null)
+  const [verifying, setVerifying] = useState(false)
+  const [checking, setChecking] = useState(false)
+  const [gone, setGone] = useState(false)
+  const [note, setNote] = useState<Note>(null)
+  const [libraryNote, setLibraryNote] = useState<Note>(null)
   const handled = useRef(false)
 
   const refresh = () =>
@@ -50,24 +104,29 @@ export function SteamSection() {
     ])
 
   async function checkLibrary() {
-    const r = await checkSteamOwned()
-    await refresh()
-    if (r.private) {
-      setMessage({
-        ok: false,
-        text: 'Your Steam game details are private, so On Deck can’t see your library. Set Steam → Profile → Edit Profile → Privacy → Game details to Public.',
-      })
-    } else {
-      setMessage({
-        ok: true,
-        text:
-          [
-            r.newlyOwned ? `Marked ${r.newlyOwned} game${r.newlyOwned === 1 ? '' : 's'} as In your library.` : '',
-            r.newlyStarted ? `Moved ${r.newlyStarted} to In progress (played on Steam).` : '',
-          ]
-            .filter(Boolean)
-            .join(' ') || 'Library checked. Nothing new to mark.',
-      })
+    setChecking(true)
+    setLibraryNote(null)
+    try {
+      const r = await checkSteamOwned()
+      await refresh()
+      setLibraryNote(
+        r.private
+          ? { ok: false, text: 'Your Steam game details are private. Set them to Public in Steam’s privacy settings.' }
+          : {
+              ok: true,
+              text:
+                [
+                  r.newlyOwned ? `${r.newlyOwned} newly owned.` : '',
+                  r.newlyStarted ? `${r.newlyStarted} moved to In progress.` : '',
+                ]
+                  .filter(Boolean)
+                  .join(' ') || 'Nothing new.',
+            },
+      )
+    } catch (err) {
+      setLibraryNote({ ok: false, text: friendlyError(err) })
+    } finally {
+      setChecking(false)
     }
   }
 
@@ -77,92 +136,462 @@ export function SteamSection() {
     if (!params || handled.current) return
     handled.current = true
     navigate('/settings', { replace: true })
-    setBusy(true)
+    setVerifying(true)
     verifySteam(params)
-      .then(async (r) => {
+      .then(async () => {
         await refresh()
-        setMessage({ ok: true, text: `Connected to Steam as ${r.name ?? r.steamId}.` })
         await checkLibrary()
       })
-      .catch((err) => setMessage({ ok: false, text: friendlyError(err) }))
-      .finally(() => setBusy(false))
+      .catch((err) => setNote({ ok: false, text: friendlyError(err) }))
+      .finally(() => setVerifying(false))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.search])
 
-  async function run(fn: () => Promise<unknown>) {
-    setBusy(true)
-    setMessage(null)
+  function disconnect() {
+    setNote(null)
+    setLibraryNote(null)
+    undoable({
+      message: 'Disconnected Steam',
+      failMessage: 'Couldn’t disconnect Steam. Try again.',
+      hide: () => setGone(true),
+      restore: () => setGone(false),
+      commit: async () => {
+        await unlinkSteam()
+        await refresh()
+        setGone(false)
+      },
+    })
+  }
+
+  const linked = !!profile.data?.steam_id && !gone
+  return (
+    <ServerBox id="steam" title="Steam" description="Owned games and playtime.">
+      <ServerRow label="Account">
+        {profile.isLoading ? (
+          <LoadingRow label="Loading Steam" />
+        ) : linked ? (
+          <>
+            <ConnectedTo name={profile.data?.steam_name ?? profile.data?.steam_id ?? 'Steam'} />
+            <RowActions>
+              <Link to="/import/steam" className={primaryButtonClass}>
+                Import from Steam…
+              </Link>
+              <button type="button" onClick={disconnect} aria-label="Disconnect Steam" className={quietButtonClass}>
+                Disconnect
+              </button>
+            </RowActions>
+          </>
+        ) : verifying ? (
+          <p role="status" className="flex items-center gap-2 text-sm text-muted sm:min-h-9">
+            <Loader2 className="size-4 animate-spin" /> Verifying with Steam…
+          </p>
+        ) : (
+          <>
+            <button type="button" onClick={startSteamLogin} className={primaryButtonClass}>
+              Connect Steam
+            </button>
+            <p className="text-xs text-faint">Your profile’s game details must be Public.</p>
+          </>
+        )}
+        <RowMessage note={note} />
+      </ServerRow>
+      {linked && (
+        <ServerRow label="Library">
+          <RowActions>
+            <button type="button" onClick={() => void checkLibrary()} disabled={checking} className={buttonClass}>
+              {checking && <Loader2 className="size-4 animate-spin" />}
+              Check library now
+            </button>
+          </RowActions>
+          <RowMessage note={libraryNote} />
+        </ServerRow>
+      )}
+      {linked && (
+        <ServerRow label="New games">
+          <div className="sm:pt-2">
+            <Toggle
+              checked={!!profile.data?.steam_sync}
+              onChange={async (on) => {
+                setNote(null)
+                try {
+                  // Switching on takes a fresh baseline: only games bought from now on are offered.
+                  await updateProfile({ steam_sync: on, ...(on ? { steam_seen_appids: null } : {}) })
+                  await queryClient.invalidateQueries({ queryKey: ['steam-new'] })
+                } catch (err) {
+                  setNote({ ok: false, text: friendlyError(err) })
+                }
+              }}
+              label="Offer new purchases on Home"
+            />
+          </div>
+        </ServerRow>
+      )}
+    </ServerBox>
+  )
+}
+
+// ─── Plex ──────────────────────────────────────────────────────────────────
+
+/** "TulosNAS", "TulosNAS and Basement", or a shared server's name when you own none. */
+function plexServerLabel(servers: { name: string; owned: boolean }[] | undefined): string {
+  if (!servers?.length) return 'Plex'
+  const owned = servers.filter((x) => x.owned).map((x) => x.name)
+  const names = owned.length ? owned : servers.map((x) => x.name)
+  return names.length <= 2 ? names.join(' and ') : `${names[0]} and ${names.length - 1} more`
+}
+
+function plexDetails(username: string | null, servers: { name: string; owned: boolean }[] | undefined): string | undefined {
+  const shared = servers?.some((x) => x.owned) ? servers.filter((x) => !x.owned).length : 0
+  const parts = [username ? `as ${username}` : '', shared ? `plus ${shared} shared server${shared === 1 ? '' : 's'}` : '']
+  return parts.filter(Boolean).join(' · ') || undefined
+}
+
+export function PlexSection() {
+  const queryClient = useQueryClient()
+  const { user } = useAuth()
+  const plex = usePlexStatus()
+  const [gone, setGone] = useState(false)
+  const plexLinked = !!plex.data?.linked && !gone
+  const servers = usePlexServers(plexLinked)
+  const [linking, setLinking] = useState(false)
+  const [note, setNote] = useState<Note>(null)
+  const abort = useRef<AbortController | null>(null)
+  useEffect(() => () => abort.current?.abort(), [])
+
+  async function connect() {
+    setNote(null)
+    setLinking(true)
+    abort.current = new AbortController()
     try {
-      await fn()
+      await linkPlex(abort.current.signal)
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['plex', user?.id] }),
+        queryClient.invalidateQueries({ queryKey: ['plex-servers'] }),
+        queryClient.invalidateQueries({ queryKey: ['seerr'] }),
+        queryClient.invalidateQueries({ queryKey: ['seerr-test'] }),
+      ])
+      recheckLibrary(queryClient, user?.id)
     } catch (err) {
-      setMessage({ ok: false, text: friendlyError(err) })
+      if (!isCancel(err)) setNote({ ok: false, text: friendlyError(err) })
+    } finally {
+      setLinking(false)
+    }
+  }
+
+  function disconnect() {
+    setNote(null)
+    undoable({
+      message: 'Disconnected Plex',
+      failMessage: 'Couldn’t disconnect Plex. Try again.',
+      hide: () => setGone(true),
+      restore: () => setGone(false),
+      commit: async () => {
+        await unlinkPlex()
+        // Watch progress and Seerr answers cached from Plex no longer apply.
+        queryClient.removeQueries({ queryKey: ['plex-watch'] })
+        queryClient.removeQueries({ queryKey: ['seerr-test'] })
+        queryClient.removeQueries({ queryKey: ['plex-servers'] })
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: ['plex', user?.id] }),
+          queryClient.invalidateQueries({ queryKey: ['seerr'] }),
+          queryClient.invalidateQueries({ queryKey: ['library', user?.id] }),
+        ])
+        setGone(false)
+      },
+    })
+  }
+
+  return (
+    <ServerBox id="plex" title="Plex" description="Availability, watch progress and requests.">
+      <ServerRow label="Server">
+        {plex.isLoading || (plexLinked && servers.isLoading) ? (
+          <LoadingRow label="Loading Plex" />
+        ) : plexLinked ? (
+          <>
+            <ConnectedTo name={plexServerLabel(servers.data?.servers)} details={plexDetails(plex.data?.username ?? null, servers.data?.servers)} />
+            <RowActions>
+              <Link to="/import/plex" className={primaryButtonClass}>
+                Import from Plex…
+              </Link>
+              <button type="button" onClick={disconnect} aria-label="Disconnect Plex" className={quietButtonClass}>
+                Disconnect
+              </button>
+            </RowActions>
+          </>
+        ) : linking ? (
+          <div role="status" className="space-y-2">
+            <p className="flex items-center gap-2 text-sm text-muted sm:min-h-9">
+              <Loader2 className="size-4 shrink-0 animate-spin" />
+              <span>Approve On Deck in the Plex window…</span>
+            </p>
+            {/* Focus moves here: the Connect button that had it is gone. */}
+            <button type="button" autoFocus onClick={() => abort.current?.abort()} className={buttonClass}>
+              Cancel
+            </button>
+          </div>
+        ) : (
+          <button type="button" onClick={() => void connect()} className={primaryButtonClass}>
+            Connect Plex
+          </button>
+        )}
+        <RowMessage note={note} />
+      </ServerRow>
+      <PlexSeerrRow plexLinked={plexLinked} />
+    </ServerBox>
+  )
+}
+
+/** The Seerr paired with Plex. Signs in with the Plex account, so only its address is needed. */
+function PlexSeerrRow({ plexLinked }: { plexLinked: boolean }) {
+  const queryClient = useQueryClient()
+  const { user } = useAuth()
+  const profile = useProfile()
+  const update = useUpdateProfile()
+  const [url, setUrl] = useState('')
+  const [editing, setEditing] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [gone, setGone] = useState(false)
+  const [note, setNote] = useState<Note>(null)
+  const field = useFieldError(note)
+  const savedUrl = gone ? null : (profile.data?.seerr_url ?? null)
+  const savedHost = savedUrl ? hostOf(savedUrl) : ''
+  // Live check of the saved Seerr, so it shows Connected like the servers do.
+  const check = useQuery({
+    queryKey: ['seerr-test', user?.id, savedUrl],
+    enabled: !!savedUrl && plexLinked,
+    staleTime: 10 * 60_000,
+    retry: false,
+    queryFn: () => testSeerr(savedUrl!),
+  })
+
+  async function save() {
+    const next = cleanUrl(url)
+    if (!next) return
+    setBusy(true)
+    setNote(null)
+    try {
+      const result = await testSeerr(next)
+      queryClient.setQueryData(['seerr-test', user?.id, next], result)
+      await update({ seerr_url: next })
+      setUrl('')
+      setEditing(false)
+    } catch (err) {
+      setNote({ ok: false, text: friendlyError(err) })
     } finally {
       setBusy(false)
     }
   }
 
-  const linked = !!profile.data?.steam_id
+  function disconnect() {
+    setNote(null)
+    undoable({
+      message: 'Disconnected Seerr for Plex',
+      failMessage: 'Couldn’t disconnect Seerr. Try again.',
+      hide: () => setGone(true),
+      restore: () => setGone(false),
+      commit: async () => {
+        await update({ seerr_url: null })
+        queryClient.removeQueries({ queryKey: ['seerr-test'] })
+        setGone(false)
+      },
+    })
+  }
+
+  if (!plexLinked && !savedUrl) return <ServerRow label="Requests" note="Seerr · optional" off="Connect Plex first." />
   return (
-    <ServerBox
-      id="steam"
-      title="Steam"
-      description="Connect Steam so games you own are marked In your library, and games you’ve played move to In progress."
-    >
-      <ServerRow label="Account">
+    <ServerRow label="Requests" note="Seerr · optional">
       {profile.isLoading ? (
-        <Loader2 className="size-4 animate-spin text-muted" />
-      ) : linked ? (
-        <div className="flex flex-wrap items-center gap-3">
-          <span className="flex items-center gap-1.5 text-sm text-good">
-            <Check className="size-4" /> Connected as {profile.data?.steam_name ?? profile.data?.steam_id}
-          </span>
-          <button type="button" onClick={() => run(checkLibrary)} disabled={busy} className={buttonClass}>
-            {busy && <Loader2 className="size-4 animate-spin" />}
-            Check Steam library
-          </button>
-          <Link to="/import/steam" className={primaryButtonClass}>
-            Import from Steam…
-          </Link>
-          <button
-            type="button"
-            onClick={() =>
-              run(async () => {
-                await unlinkSteam()
-                await refresh()
-              })
-            }
-            disabled={busy}
-            className={buttonClass}
-          >
-            Disconnect
-          </button>
-        </div>
+        <LoadingRow label="Loading Seerr" />
+      ) : savedUrl && !editing ? (
+        <>
+          {!plexLinked ? (
+            <p className="text-sm text-muted sm:min-h-9 sm:pt-2">Saved ({savedHost}). Connect Plex to use it.</p>
+          ) : check.isLoading ? (
+            <LoadingRow label={`Checking ${savedHost}`} />
+          ) : check.data?.ok ? (
+            <ConnectedTo name={savedHost} details={check.data.seerrUser ? `requests as ${check.data.seerrUser}` : undefined} />
+          ) : (
+            <p role="alert" className="flex items-start gap-1.5 text-sm text-bad sm:min-h-9 sm:pt-2">
+              <X className="mt-0.5 size-4 shrink-0" /> {savedHost}: {check.error ? friendlyError(check.error) : 'couldn’t connect.'}
+            </p>
+          )}
+          <RowActions>
+            <button type="button" onClick={() => setEditing(true)} aria-label="Change Seerr address for Plex" className={buttonClass}>
+              Change
+            </button>
+            <button type="button" onClick={disconnect} aria-label="Disconnect Seerr for Plex" className={quietButtonClass}>
+              Disconnect
+            </button>
+          </RowActions>
+        </>
       ) : (
-        <button type="button" onClick={startSteamLogin} disabled={busy} className={primaryButtonClass}>
-          {busy && <Loader2 className="size-4 animate-spin" />}
-          Connect Steam
-        </button>
+        <form
+          className="flex flex-wrap gap-2"
+          onSubmit={(e) => {
+            e.preventDefault()
+            void save()
+          }}
+        >
+          <input
+            {...urlInputProps}
+            {...field.fieldProps}
+            ref={field.ref}
+            name="seerr-url"
+            aria-label="Seerr address"
+            placeholder={savedHost || 'requests.example.com'}
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+            className={`${inputClass} min-w-0 flex-[1_1_100%] sm:flex-[1_1_12rem]`}
+          />
+          <button type="submit" disabled={busy || !url.trim()} className={buttonClass}>
+            {busy && <Loader2 className="size-4 animate-spin" />}
+            Connect Seerr
+          </button>
+          {savedUrl && (
+            <button type="button" onClick={() => setEditing(false)} className={quietButtonClass}>
+              Cancel
+            </button>
+          )}
+        </form>
       )}
-      {linked && (
-        <Toggle
-          checked={!!profile.data?.steam_sync}
-          onChange={(on) =>
-            run(async () => {
-              // Switching on takes a fresh baseline: only games bought from now on are offered.
-              await updateProfile({ steam_sync: on, ...(on ? { steam_seen_appids: null } : {}) })
-              await queryClient.invalidateQueries({ queryKey: ['steam-new'] })
-            })
-          }
-          label="Ask about new Steam games"
-          hint="When a game you didn’t have before shows up in your Steam library, Home asks whether to add it to On Deck."
-        />
-      )}
-      <p className="text-xs text-faint">
-        You sign in on steamcommunity.com, so On Deck never sees your Steam password. Your Steam profile’s
-        Game details must be Public. Anything you change yourself (In your library or Status) is never changed by the check.
-      </p>
-      {message && <p className={`text-sm ${message.ok ? 'text-good' : 'text-bad'}`}>{message.text}</p>}
+      <RowMessage id={field.msgId} note={note} />
+      {!savedUrl && <p className="text-xs text-faint">Signs in with your Plex account; no API key needed.</p>}
+    </ServerRow>
+  )
+}
+
+// ─── Jellyfin ──────────────────────────────────────────────────────────────
+
+/**
+ * Jellyfin: the server's address, then Quick Connect. On Deck shows a code, you enter it in Jellyfin (your
+ * profile → Quick Connect), and the server signs On Deck in. No password is typed here.
+ */
+export function JellyfinSection() {
+  const queryClient = useQueryClient()
+  const { user } = useAuth()
+  const jf = useJellyfinStatus()
+  const [url, setUrl] = useState('')
+  const [pending, setPending] = useState<{ code: string; server: string } | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [gone, setGone] = useState(false)
+  const [note, setNote] = useState<Note>(null)
+  const field = useFieldError(note)
+  const abort = useRef<AbortController | null>(null)
+  useEffect(() => () => abort.current?.abort(), [])
+  const linked = !!jf.data?.linked && !gone
+
+  async function connect() {
+    setNote(null)
+    setBusy(true)
+    const base = cleanUrl(url)
+    abort.current = new AbortController()
+    try {
+      const start = await startJellyfin(base)
+      setPending({ code: start.code, server: start.server })
+      await waitForJellyfin(base, start.secret, abort.current.signal)
+      setUrl('')
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['jellyfin', user?.id] }),
+        queryClient.invalidateQueries({ queryKey: ['jellyfin-watch'] }),
+      ])
+      recheckLibrary(queryClient, user?.id)
+    } catch (err) {
+      if (!isCancel(err)) setNote({ ok: false, text: friendlyError(err) })
+    } finally {
+      setPending(null)
+      setBusy(false)
+    }
+  }
+
+  function disconnect() {
+    setNote(null)
+    undoable({
+      message: 'Disconnected Jellyfin',
+      failMessage: 'Couldn’t disconnect Jellyfin. Try again.',
+      hide: () => setGone(true),
+      restore: () => setGone(false),
+      commit: async () => {
+        await unlinkJellyfin()
+        queryClient.removeQueries({ queryKey: ['jellyfin-watch'] })
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: ['jellyfin', user?.id] }),
+          queryClient.invalidateQueries({ queryKey: ['library', user?.id] }),
+        ])
+        setGone(false)
+      },
+    })
+  }
+
+  return (
+    <ServerBox id="jellyfin" title="Jellyfin" description="Availability, watch progress and requests.">
+      <ServerRow label="Server">
+        {jf.isLoading ? (
+          <LoadingRow label="Loading Jellyfin" />
+        ) : linked ? (
+          <>
+            <ConnectedTo
+              name={jf.data?.server ?? 'Jellyfin'}
+              details={[jf.data?.username ? `as ${jf.data.username}` : '', jf.data?.url ? hostOf(jf.data.url) : ''].filter(Boolean).join(' · ') || undefined}
+            />
+            <RowActions>
+              <Link to="/import/jellyfin" className={primaryButtonClass}>
+                Import from Jellyfin…
+              </Link>
+              <button type="button" onClick={disconnect} aria-label="Disconnect Jellyfin" className={quietButtonClass}>
+                Disconnect
+              </button>
+            </RowActions>
+          </>
+        ) : pending ? (
+          <div role="status" className="space-y-2">
+            <p className="text-sm text-fg">
+              In {pending.server}: your profile → <span className="font-medium">Quick Connect</span>, enter
+            </p>
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="rounded-md border border-line bg-bg px-3 py-1.5 font-mono text-lg tracking-[0.2em] text-fg">
+                <span aria-hidden="true">{pending.code}</span>
+                <span className="sr-only">the code {pending.code.split('').join(' ')}</span>
+              </span>
+              <span className="flex items-center gap-1.5 text-sm text-muted">
+                <Loader2 className="size-4 animate-spin" /> Waiting…
+              </span>
+            </div>
+            {/* Focus moves here: the Connect button that had it is gone. */}
+            <button type="button" autoFocus onClick={() => abort.current?.abort()} className={buttonClass}>
+              Cancel
+            </button>
+          </div>
+        ) : (
+          <>
+            <form
+              className="flex flex-wrap gap-2"
+              onSubmit={(e) => {
+                e.preventDefault()
+                void connect()
+              }}
+            >
+              <input
+                {...urlInputProps}
+                {...field.fieldProps}
+                ref={field.ref}
+                name="jellyfin-url"
+                aria-label="Jellyfin address"
+                placeholder="jellyfin.example.com"
+                value={url}
+                onChange={(e) => setUrl(e.target.value)}
+                className={`${inputClass} min-w-0 flex-[1_1_100%] sm:flex-[1_1_12rem]`}
+              />
+              <button type="submit" disabled={busy || !url.trim()} className={primaryButtonClass}>
+                {busy && <Loader2 className="size-4 animate-spin" />}
+                Connect Jellyfin
+              </button>
+            </form>
+            <p className="text-xs text-faint">Needs a public https address and Quick Connect turned on.</p>
+          </>
+        )}
+        <RowMessage id={field.msgId} note={note} />
       </ServerRow>
+      <JellyfinSeerrRow serverLinked={linked} />
     </ServerBox>
   )
 }
@@ -179,7 +608,10 @@ function JellyfinSeerrRow({ serverLinked }: { serverLinked: boolean }) {
   const [key, setKey] = useState('')
   const [editing, setEditing] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null)
+  const [gone, setGone] = useState(false)
+  const [note, setNote] = useState<Note>(null)
+  const field = useFieldError(note)
+  const configured = !!info.data?.configured && !gone
 
   const refresh = () =>
     Promise.all([
@@ -189,445 +621,104 @@ function JellyfinSeerrRow({ serverLinked }: { serverLinked: boolean }) {
 
   async function save() {
     setBusy(true)
-    setMessage(null)
+    setNote(null)
     try {
       const r = await connectJellyfinSeerr(cleanUrl(url), key.trim())
-      setMessage({
-        ok: true,
-        text: r.matched
-          ? `Connected. Requests are made as ${r.seerrUser ?? 'your Seerr user'}.`
-          : `Connected. No Seerr user is linked to your Jellyfin account, so requests are made as ${r.seerrUser ?? 'the API key’s owner'}.`,
-      })
+      // Only worth saying when requests won't go in as you.
+      if (!r.matched) setNote({ ok: true, text: `No Seerr user is linked to your Jellyfin account, so requests go in as ${r.seerrUser ?? 'the key’s owner'}.` })
       setUrl('')
       setKey('')
       setEditing(false)
+      await refresh()
     } catch (err) {
-      setMessage({ ok: false, text: friendlyError(err) })
+      setNote({ ok: false, text: friendlyError(err) })
     } finally {
       setBusy(false)
-      await refresh()
     }
   }
 
-  async function disconnect() {
-    setMessage(null)
-    try {
-      await disconnectJellyfinSeerr()
-    } catch (err) {
-      setMessage({ ok: false, text: friendlyError(err) })
-    }
-    await refresh()
+  function disconnect() {
+    setNote(null)
+    undoable({
+      message: 'Disconnected Seerr for Jellyfin',
+      failMessage: 'Couldn’t disconnect Seerr. Try again.',
+      hide: () => setGone(true),
+      restore: () => setGone(false),
+      commit: async () => {
+        await disconnectJellyfinSeerr()
+        await refresh()
+        setGone(false)
+      },
+    })
   }
 
-  const connected = info.data?.configured && !editing
+  if (!serverLinked && !configured && !info.isLoading) return <ServerRow label="Requests" note="Seerr · optional" off="Connect Jellyfin first." />
   return (
-    <ServerRow
-      label="Requests"
-      note="Seerr · optional"
-      disabled={!serverLinked && !info.data?.configured}
-      disabledHint="Connect Jellyfin in the row above first."
-    >
+    <ServerRow label="Requests" note="Seerr · optional">
       {info.isLoading ? (
-        <Loader2 className="size-4 animate-spin text-muted" />
-      ) : connected ? (
-        <div className="flex flex-wrap items-center gap-3">
+        <LoadingRow label="Loading Seerr" />
+      ) : configured && !editing ? (
+        <>
           <ConnectedTo
             name={info.data?.url ? hostOf(info.data.url) : 'Seerr'}
-            details={info.data?.seerrUser ? `Requests are made as ${info.data.seerrUser}` : undefined}
+            details={info.data?.seerrUser ? `requests as ${info.data.seerrUser}` : undefined}
           />
-          <button type="button" onClick={() => setEditing(true)} className={buttonClass}>
-            Change
-          </button>
-          <button type="button" onClick={() => void disconnect()} className={buttonClass}>
-            Disconnect
-          </button>
-        </div>
-      ) : (
-        <form
-          className="flex flex-wrap gap-2"
-          onSubmit={(e) => {
-            e.preventDefault()
-            void save()
-          }}
-        >
-          <input
-            type="text"
-            inputMode="url"
-            name="jellyfin-seerr-url"
-            autoComplete="off"
-            aria-label="Seerr address"
-            placeholder="https://requests.example.com…"
-            value={url}
-            onChange={(e) => setUrl(e.target.value)}
-            className={`${inputClass} min-w-0 flex-[2_1_12rem]`}
-          />
-          <input
-            type="password"
-            name="jellyfin-seerr-key"
-            autoComplete="off"
-            spellCheck={false}
-            aria-label="Seerr API key"
-            placeholder="API key…"
-            value={key}
-            onChange={(e) => setKey(e.target.value)}
-            className={`${inputClass} min-w-0 flex-[1_1_8rem]`}
-          />
-          <button type="submit" disabled={busy || !url.trim() || !key.trim()} className={buttonClass}>
-            {busy && <Loader2 className="size-4 animate-spin" />}
-            Save &amp; test
-          </button>
-          {info.data?.configured && (
-            <button type="button" onClick={() => setEditing(false)} className={buttonClass}>
-              Cancel
-            </button>
-          )}
-        </form>
-      )}
-      <p className="text-xs text-faint">
-        Request movies and shows that aren’t on your Jellyfin yet, from the Seerr paired with it. The API key is under
-        Seerr → Settings → General; it’s kept on On Deck’s server and never shown again. Seerr must be reachable over https.
-      </p>
-      {message && <p className={`text-sm ${message.ok ? 'text-good' : 'text-bad'}`}>{message.text}</p>}
-    </ServerRow>
-  )
-}
-
-export const hostOf = (u: string) => {
-  try {
-    return new URL(u).host
-  } catch {
-    return u
-  }
-}
-
-export function PlexSection() {
-  const queryClient = useQueryClient()
-  const { user } = useAuth()
-  const plex = usePlexStatus()
-  const servers = usePlexServers(!!plex.data?.linked)
-  const profile = useProfile()
-  const update = useUpdateProfile()
-  const [linking, setLinking] = useState(false)
-  const abort = useRef<AbortController | null>(null)
-  // What you've typed; until you type, the box shows the saved address. (Copying the saved one in with an effect
-  // would wipe your typing whenever the profile reloads, e.g. after saving another setting.)
-  const [draft, setUrl] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
-  const [message, setMessage] = useState<{ on: 'plex' | 'seerr'; ok: boolean; text: string } | null>(null)
-  const [editingUrl, setEditingUrl] = useState(false)
-  const savedUrl = profile.data?.seerr_url ?? null
-  const savedHost = savedUrl ? hostOf(savedUrl) : ''
-  const url = draft ?? savedUrl ?? ''
-  // Live check of the saved Seerr, so it shows Connected like Plex and Steam do.
-  const seerrCheck = useQuery({
-    queryKey: ['seerr-test', user?.id, savedUrl],
-    enabled: !!savedUrl && !!plex.data?.linked,
-    staleTime: 10 * 60_000,
-    retry: false,
-    queryFn: () => testSeerr(savedUrl!),
-  })
-
-  async function disconnectSeerr() {
-    setMessage(null)
-    setUrl('')
-    await update({ seerr_url: null })
-    setMessage({ on: 'seerr', ok: true, text: 'Seerr disconnected.' })
-  }
-
-  const refreshPlex = () => queryClient.invalidateQueries({ queryKey: ['plex', user?.id] })
-
-  async function connect() {
-    setMessage(null)
-    setLinking(true)
-    abort.current = new AbortController()
-    try {
-      const result = await linkPlex(abort.current.signal)
-      setMessage({ on: 'plex', ok: true, text: `Connected to Plex as ${result.username ?? 'your account'}.` })
-    } catch (err) {
-      if (!(err instanceof Error && err.message === 'cancelled')) setMessage({ on: 'plex', ok: false, text: friendlyError(err) })
-    } finally {
-      setLinking(false)
-      await refreshPlex()
-    }
-  }
-
-  async function disconnect() {
-    setMessage(null)
-    await unlinkPlex()
-    await refreshPlex()
-    await queryClient.invalidateQueries({ queryKey: ['seerr'] })
-    await queryClient.invalidateQueries({ queryKey: ['plex-servers'] })
-  }
-
-  async function saveUrl() {
-    setBusy(true)
-    setMessage(null)
-    const trimmed = cleanUrl(url)
-    try {
-      if (trimmed) {
-        if (!plex.data?.linked) throw new Error('plex_not_linked')
-        const result = await testSeerr(trimmed)
-        queryClient.setQueryData(['seerr-test', user?.id, trimmed], result)
-        await update({ seerr_url: trimmed })
-        setMessage({ on: 'seerr', ok: true, text: `Connected to Seerr${result.seerrUser ? ` as ${result.seerrUser}` : ''}.` })
-      } else {
-        await update({ seerr_url: null })
-        setMessage({ on: 'seerr', ok: true, text: 'Seerr disconnected.' })
-      }
-      setEditingUrl(false)
-    } catch (err) {
-      setMessage({ on: 'seerr', ok: false, text: friendlyError(err) })
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const plexLinked = !!plex.data?.linked
-  return (
-    <ServerBox id="plex" title="Plex" description="See whether a movie or show is already on your Plex server, sync what you’ve watched, and request what isn’t there.">
-      <ServerRow label="Server">
-        {plex.isLoading ? (
-          <Loader2 className="size-4 animate-spin text-muted" />
-        ) : plexLinked ? (
-          <div className="flex flex-wrap items-center gap-3">
-            <ConnectedTo name={plexServerLabel(servers.data?.servers)} details={plexDetails(plex.data?.username ?? null, servers.data?.servers)} />
-            <Link to="/import/plex" className={primaryButtonClass}>
-              Import from Plex…
-            </Link>
-            <button type="button" onClick={disconnect} className={buttonClass}>
-              Disconnect
-            </button>
-          </div>
-        ) : linking ? (
-          <div className="flex flex-wrap items-center gap-3 text-sm text-muted">
-            <Loader2 className="size-4 animate-spin" /> Waiting for you to approve On Deck in the Plex window…
-            <button type="button" onClick={() => abort.current?.abort()} className={buttonClass}>
-              Cancel
-            </button>
-          </div>
-        ) : (
-          <button type="button" onClick={connect} className={primaryButtonClass}>
-            Connect Plex
-          </button>
-        )}
-        <p className="text-xs text-faint">You sign in on plex.tv, so On Deck never sees your Plex password.</p>
-        {message?.on === 'plex' && <p className={`text-sm ${message.ok ? 'text-good' : 'text-bad'}`}>{message.text}</p>}
-      </ServerRow>
-
-      <ServerRow
-        label="Requests"
-        note="Seerr · optional"
-        disabled={!plexLinked && !savedUrl}
-        disabledHint="Connect Plex in the row above first."
-      >
-        {savedUrl && !editingUrl ? (
-          <div className="flex flex-wrap items-center gap-3">
-            {!plexLinked ? (
-              <span className="text-sm text-muted">Saved ({savedHost}). Connect Plex to use it.</span>
-            ) : seerrCheck.isLoading ? (
-              <span className="flex items-center gap-1.5 text-sm text-muted">
-                <Loader2 className="size-4 animate-spin" /> Checking {savedHost}…
-              </span>
-            ) : seerrCheck.data?.ok ? (
-              <ConnectedTo
-                name={savedHost}
-                details={seerrCheck.data.seerrUser ? `Requests are made as ${seerrCheck.data.seerrUser}` : undefined}
-              />
-            ) : (
-              <span className="flex items-center gap-1.5 text-sm text-bad">
-                <X className="size-4" /> {seerrCheck.error ? friendlyError(seerrCheck.error) : 'Couldn’t connect to Seerr.'}
-              </span>
-            )}
-            <button type="button" onClick={() => setEditingUrl(true)} className={buttonClass}>
+          <RowActions>
+            <button type="button" onClick={() => setEditing(true)} aria-label="Change Seerr for Jellyfin" className={buttonClass}>
               Change
             </button>
-            <button type="button" onClick={() => void disconnectSeerr()} className={buttonClass}>
+            <button type="button" onClick={disconnect} aria-label="Disconnect Seerr for Jellyfin" className={quietButtonClass}>
               Disconnect
             </button>
-          </div>
-        ) : (
+          </RowActions>
+        </>
+      ) : (
+        <>
           <form
             className="flex flex-wrap gap-2"
             onSubmit={(e) => {
               e.preventDefault()
-              void saveUrl()
+              void save()
             }}
           >
             <input
-              type="text"
-              inputMode="url"
-              name="seerr-url"
-              autoComplete="off"
+              {...urlInputProps}
+              {...field.fieldProps}
+              ref={field.ref}
+              name="jellyfin-seerr-url"
               aria-label="Seerr address"
-              placeholder="https://requests.example.com…"
+              placeholder={info.data?.url ? hostOf(info.data.url) : 'requests.example.com'}
               value={url}
               onChange={(e) => setUrl(e.target.value)}
-              className={`${inputClass} min-w-0 flex-1`}
+              className={`${inputClass} min-w-0 flex-[1_1_100%] sm:flex-[2_1_12rem]`}
             />
-            <button type="submit" disabled={busy || profile.isLoading} className={buttonClass}>
+            <input
+              type="password"
+              name="jellyfin-seerr-key"
+              autoComplete="new-password"
+              data-1p-ignore=""
+              data-lpignore="true"
+              spellCheck={false}
+              aria-label="Seerr API key"
+              placeholder="API key"
+              value={key}
+              onChange={(e) => setKey(e.target.value)}
+              className={`${inputClass} min-w-0 flex-[1_1_100%] sm:flex-[1_1_8rem]`}
+            />
+            <button type="submit" disabled={busy || !url.trim() || !key.trim()} className={buttonClass}>
               {busy && <Loader2 className="size-4 animate-spin" />}
-              Save &amp; test
+              Connect Seerr
             </button>
-            {savedUrl && (
-              <button
-                type="button"
-                onClick={() => {
-                  setUrl(savedUrl)
-                  setEditingUrl(false)
-                }}
-                className={buttonClass}
-              >
+            {info.data?.configured && (
+              <button type="button" onClick={() => setEditing(false)} className={quietButtonClass}>
                 Cancel
               </button>
             )}
           </form>
-        )}
-        <p className="text-xs text-faint">Request movies and shows that aren’t on your Plex yet. Overseerr, Jellyseerr or Seerr, reachable over https.</p>
-        {message?.on === 'seerr' && <p className={`text-sm ${message.ok ? 'text-good' : 'text-bad'}`}>{message.text}</p>}
-      </ServerRow>
-    </ServerBox>
-  )
-}
-
-/** "TulosNAS", "TulosNAS and Basement", or a shared server's name when you own none. */
-function plexServerLabel(servers: { name: string; owned: boolean }[] | undefined): string {
-  if (!servers?.length) return 'Plex'
-  const owned = servers.filter((x) => x.owned).map((x) => x.name)
-  const names = owned.length ? owned : servers.map((x) => x.name)
-  return names.length <= 2 ? names.join(' and ') : `${names[0]} and ${names.length - 1} more`
-}
-
-function plexDetails(username: string | null, servers: { name: string; owned: boolean }[] | undefined): string | undefined {
-  const shared = servers?.some((x) => x.owned) ? servers.filter((x) => !x.owned).length : 0
-  const parts = [username ? `as ${username}` : '', shared ? `plus ${shared} server${shared === 1 ? '' : 's'} shared with you` : '']
-  return parts.filter(Boolean).join(' · ') || undefined
-}
-
-/**
- * Jellyfin: your server's address, then Quick Connect. On Deck shows a code, you enter it in Jellyfin (your
- * profile → Quick Connect), and the server signs On Deck in. No password is typed here.
- */
-export function JellyfinSection() {
-  const queryClient = useQueryClient()
-  const { user } = useAuth()
-  const jf = useJellyfinStatus()
-  const [url, setUrl] = useState('')
-  const [pending, setPending] = useState<{ code: string; server: string } | null>(null)
-  const [busy, setBusy] = useState(false)
-  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null)
-  const abort = useRef<AbortController | null>(null)
-  useEffect(() => () => abort.current?.abort(), [])
-
-  const refresh = () =>
-    Promise.all([
-      queryClient.invalidateQueries({ queryKey: ['jellyfin', user?.id] }),
-      queryClient.invalidateQueries({ queryKey: ['jellyfin-watch'] }),
-    ])
-
-  async function connect() {
-    setMessage(null)
-    setBusy(true)
-    const base = cleanUrl(url)
-    abort.current = new AbortController()
-    try {
-      const start = await startJellyfin(base)
-      setPending({ code: start.code, server: start.server })
-      const result = await waitForJellyfin(base, start.secret, abort.current.signal)
-      setMessage({ ok: true, text: `Connected to ${result.server ?? 'Jellyfin'}${result.username ? ` as ${result.username}` : ''}.` })
-      setUrl('')
-      // Re-check where everything is now that there's a second server.
-      void (async () => {
-        const before = new Date().toISOString()
-        let left = await refreshAvailability({ before })
-        for (let i = 0; i < 10 && left > 0; i++) left = await refreshAvailability({ before })
-        await queryClient.invalidateQueries({ queryKey: ['library', user?.id] })
-      })()
-    } catch (err) {
-      if (!(err instanceof Error && err.message === 'cancelled')) setMessage({ ok: false, text: friendlyError(err) })
-    } finally {
-      setPending(null)
-      setBusy(false)
-      await refresh()
-    }
-  }
-
-  async function disconnect() {
-    setMessage(null)
-    try {
-      await unlinkJellyfin()
-    } catch (err) {
-      setMessage({ ok: false, text: friendlyError(err) })
-    }
-    await refresh()
-  }
-
-  return (
-    <ServerBox id="jellyfin" title="Jellyfin" description="See whether a movie or show is on your Jellyfin, open it there, sync what you’ve watched, and request what isn’t there.">
-      <ServerRow label="Server">
-        {jf.isLoading ? (
-          <Loader2 className="size-4 animate-spin text-muted" />
-        ) : jf.data?.linked ? (
-          <div className="flex flex-wrap items-center gap-3">
-            <ConnectedTo
-              name={jf.data.server ?? 'Jellyfin'}
-              details={[jf.data.username ? `as ${jf.data.username}` : '', jf.data.url ? hostOf(jf.data.url) : ''].filter(Boolean).join(' · ') || undefined}
-            />
-            <Link to="/import/jellyfin" className={primaryButtonClass}>
-              Import from Jellyfin…
-            </Link>
-            <button type="button" onClick={() => void disconnect()} className={buttonClass}>
-              Disconnect
-            </button>
-          </div>
-        ) : pending ? (
-          <div className="space-y-2">
-            <p className="text-sm text-fg">
-              In {pending.server}, open your profile, choose <span className="font-medium">Quick Connect</span>, and enter:
-            </p>
-            <div className="flex flex-wrap items-center gap-3">
-              <span className="rounded-md border border-line bg-bg px-3 py-1.5 font-mono text-lg tracking-[0.2em] text-fg" aria-label={`Code ${pending.code.split('').join(' ')}`}>
-                {pending.code}
-              </span>
-              <span className="flex items-center gap-1.5 text-sm text-muted">
-                <Loader2 className="size-4 animate-spin" /> Waiting for approval…
-              </span>
-              <button type="button" onClick={() => abort.current?.abort()} className={buttonClass}>
-                Cancel
-              </button>
-            </div>
-          </div>
-        ) : (
-          <form
-            className="flex flex-wrap gap-2"
-            onSubmit={(e) => {
-              e.preventDefault()
-              void connect()
-            }}
-          >
-            <input
-              type="text"
-              inputMode="url"
-              name="jellyfin-url"
-              autoComplete="off"
-              aria-label="Jellyfin address"
-              placeholder="https://jellyfin.example.com…"
-              value={url}
-              onChange={(e) => setUrl(e.target.value)}
-              className={`${inputClass} min-w-0 flex-1`}
-            />
-            <button type="submit" disabled={busy || !url.trim()} className={primaryButtonClass}>
-              {busy && <Loader2 className="size-4 animate-spin" />}
-              Connect Jellyfin
-            </button>
-          </form>
-        )}
-        <p className="text-xs text-faint">
-          It must be reachable over https from outside your home network. You approve On Deck in Jellyfin with Quick
-          Connect, so On Deck never sees your password.
-        </p>
-        {message && <p className={`text-sm ${message.ok ? 'text-good' : 'text-bad'}`}>{message.text}</p>}
-      </ServerRow>
-      <JellyfinSeerrRow serverLinked={!!jf.data?.linked} />
-    </ServerBox>
+          <p className="text-xs text-faint">API key: Seerr → Settings → General. Stored on On Deck’s server only.</p>
+        </>
+      )}
+      <RowMessage id={field.msgId} note={note} />
+    </ServerRow>
   )
 }

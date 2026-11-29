@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { usePageTitle } from '../lib/usePageTitle'
 import { Link, useLocation } from 'react-router-dom'
 import clsx from 'clsx'
-import { Check, ChevronDown, Loader2 } from 'lucide-react'
+import { useIsFetching } from '@tanstack/react-query'
+import { Check, ChevronDown } from 'lucide-react'
 import { useAuth } from '../lib/auth'
 import { friendlyError, useProfile, useServiceList, useUpdateProfile } from '../lib/integrations'
 import { ShareLinksSettings } from '../components/ShareLinks'
@@ -11,7 +12,7 @@ import { StatusPanel } from '../components/StatusPanel'
 import { BackupPanel } from '../components/BackupPanel'
 import { useTheme, type Theme } from '../lib/theme'
 import { useSlidingIndicator } from '../lib/useSlidingIndicator'
-import { inputClass, Section } from './settingsParts'
+import { inputClass, LoadingRow, Section } from './settingsParts'
 import { JellyfinSection, SteamSection, PlexSection } from './SettingsConnections'
 import { DefaultCollectionsSection, NotificationsSection } from './SettingsNotifications'
 
@@ -35,11 +36,13 @@ function RegionSection() {
   const update = useUpdateProfile()
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const savedTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(savedTimer.current), [])
 
   return (
-    <Section id="region" title="Region" description="Decides which streaming services are listed and which stores and currency game prices come from.">
+    <Section id="region" title="Region" description="Streaming services, game stores and currency.">
       {profile.isLoading ? (
-        <Loader2 className="size-4 animate-spin text-muted" />
+        <LoadingRow label="Loading region" />
       ) : (
         <div className="flex flex-wrap items-center gap-3">
           <select
@@ -51,6 +54,8 @@ function RegionSection() {
               try {
                 await update({ country_code: e.target.value })
                 setSaved(true)
+                clearTimeout(savedTimer.current)
+                savedTimer.current = setTimeout(() => setSaved(false), 2500)
               } catch (err) {
                 setError(friendlyError(err))
               }
@@ -63,12 +68,16 @@ function RegionSection() {
               </option>
             ))}
           </select>
-          {saved && (
-            <span className="flex items-center gap-1 text-sm text-good">
-              <Check className="size-4" /> Saved
-            </span>
-          )}
-          {error && <span className="text-sm text-bad">{error}</span>}
+          <span role="status" className="flex items-center gap-1 text-sm text-good empty:hidden">
+            {saved && (
+              <>
+                <Check className="size-4" /> Saved
+              </>
+            )}
+          </span>
+          <span role="alert" className="text-sm text-bad empty:hidden">
+            {error ?? ''}
+          </span>
         </div>
       )}
     </Section>
@@ -109,10 +118,10 @@ function StreamingSection() {
     <Section
       id="streaming"
       title="Streaming services"
-      description="Pick the services you have. Title pages show where to watch on these only."
+      description="Where to watch shows only the ones you pick."
     >
       {profile.isLoading || list.isLoading ? (
-        <Loader2 className="size-4 animate-spin text-muted" />
+        <LoadingRow label="Loading services" />
       ) : list.error ? (
         <p className="text-sm text-bad">Couldn’t load services: {friendlyError(list.error)}</p>
       ) : (
@@ -121,6 +130,7 @@ function StreamingSection() {
             type="search"
             name="service-search"
             autoComplete="off"
+            spellCheck={false}
             aria-label="Search streaming services"
             placeholder={`Search ${services.length} services in ${country ? regionName(country) : 'your region'}…`}
             value={filter}
@@ -158,9 +168,11 @@ function StreamingSection() {
             </button>
           )}
           <p className="text-xs text-faint">
-            {selected.size} selected. Changing your region shows that region’s services. Data by JustWatch.
+            {selected.size} selected · Data by JustWatch
           </p>
-          {error && <p className="text-sm text-bad">{error}</p>}
+          <p role="alert" className="text-sm text-bad empty:hidden">
+            {error ?? ''}
+          </p>
         </div>
       )}
     </Section>
@@ -180,16 +192,28 @@ function ThemeToggle() {
     { value: 'light', label: 'Light' },
   ]
   const group = useSlidingIndicator<HTMLDivElement>(theme)
+  // Radio pattern: one tab stop; arrow keys move and select.
+  const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0
+    if (!step) return
+    e.preventDefault()
+    const i = options.findIndex((o) => o.value === theme)
+    const next = options[(i + step + options.length) % options.length]
+    setTheme(next.value)
+    e.currentTarget.querySelector<HTMLButtonElement>(`[data-value="${next.value}"]`)?.focus()
+  }
   return (
     // Compact, beside the page title: one switch doesn't need a card. Saved on this device.
-    <div ref={group} role="radiogroup" aria-label="Theme (saved on this device)" className="relative inline-flex rounded-lg border border-line bg-bg p-1">
+    <div ref={group} role="radiogroup" aria-label="Theme (saved on this device)" onKeyDown={onKey} className="relative inline-flex rounded-lg border border-line bg-bg p-1">
         <span aria-hidden="true" className="slide-ind rounded-md bg-raised" />
         {options.map((o) => (
           <button
             key={o.value}
             type="button"
             role="radio"
+            data-value={o.value}
             aria-checked={theme === o.value}
+            tabIndex={theme === o.value ? 0 : -1}
             onClick={() => setTheme(o.value)}
             className={clsx(
               'hit relative h-7 rounded-md px-3 text-sm',
@@ -206,9 +230,12 @@ function ThemeToggle() {
 /** Service checks and background jobs: collapsed, since it's for when something looks wrong. Opens for /settings#status. */
 function StatusSection({ open }: { open: boolean }) {
   const [isOpen, setOpen] = useState(open)
-  useEffect(() => {
+  // A link to it (open turning true) opens it; worked out while rendering, not in an effect.
+  const [wasOpen, setWasOpen] = useState(open)
+  if (open !== wasOpen) {
+    setWasOpen(open)
     if (open) setOpen(true)
-  }, [open])
+  }
   return (
     <details
       id="status"
@@ -218,8 +245,8 @@ function StatusSection({ open }: { open: boolean }) {
     >
       <summary className="flex cursor-pointer list-none items-center gap-3 rounded-md select-none [&::-webkit-details-marker]:hidden">
         <div className="min-w-0 flex-1">
-          <h3 className="text-sm font-semibold text-fg">Status</h3>
-          <p className="mt-1 text-sm text-muted">Service checks, background jobs, and how fresh your data is.</p>
+          <span className="block text-sm font-semibold text-fg">Status</span>
+          <span className="mt-1 block text-sm text-muted">Service checks and background jobs.</span>
         </div>
         <ChevronDown className="size-4 flex-none text-muted transition-transform group-open:rotate-180" aria-hidden="true" />
       </summary>
@@ -238,9 +265,11 @@ function StatusSection({ open }: { open: boolean }) {
  */
 function PhoneTabsSection({ open }: { open: boolean }) {
   const [isOpen, setOpen] = useState(() => open || !window.matchMedia('(min-width: 768px)').matches)
-  useEffect(() => {
+  const [wasOpen, setWasOpen] = useState(open)
+  if (open !== wasOpen) {
+    setWasOpen(open)
     if (open) setOpen(true)
-  }, [open])
+  }
   return (
     <details
       id="navigation"
@@ -250,11 +279,8 @@ function PhoneTabsSection({ open }: { open: boolean }) {
     >
       <summary className="flex cursor-pointer list-none items-center gap-3 rounded-lg p-4 select-none sm:p-5 [&::-webkit-details-marker]:hidden">
         <div className="min-w-0 flex-1">
-          <h2 className="text-lg font-semibold tracking-tight text-fg">Phone tab bar</h2>
-          <p className="mt-1 text-sm text-muted">
-            Pick up to five pages for the bar at the bottom of your phone; everything else sits under More. On a
-            computer, drag the sidebar to rearrange it.
-          </p>
+          <span className="block text-lg font-semibold tracking-tight text-fg">Phone tab bar</span>
+          <span className="mt-1 block text-sm text-muted">Up to five pages; the rest go under More.</span>
         </div>
         <ChevronDown className="size-4 flex-none text-muted transition-transform group-open:rotate-180" aria-hidden="true" />
       </summary>
@@ -277,18 +303,18 @@ const JUMPS: [id: string, label: string][] = [
 
 /** What each part of Settings does once you're signed in, so signed out isn't a blank page. */
 const PREVIEW: [title: string, what: string][] = [
-  ['Connections', 'Link Plex to see what’s already on your server, Seerr to request what isn’t, and Steam to bring in your games and playtime.'],
-  ['Region and streaming', 'Pick your country and services, so “where to watch” and game prices match what you can use.'],
-  ['Notifications', 'New episodes, release days and price drops, sent to this device.'],
-  ['Collections', 'Turn the default Waitlist, Early Access and Deals collections on or off.'],
-  ['Phone tab bar', 'Choose which pages sit in the bar at the bottom of your phone.'],
-  ['Your data', 'Share your list, back it up to a file, or bring one in.'],
+  ['Connections', 'Plex or Jellyfin (with Seerr for requests), and Steam.'],
+  ['Region and streaming', 'Your country and services, for where to watch and game prices.'],
+  ['Notifications', 'Releases, new episodes and price drops.'],
+  ['Collections', 'Show or hide Waitlist, Early Access and Deals.'],
+  ['Phone tab bar', 'The pages in your phone’s bottom bar.'],
+  ['Your data', 'Share, back up or restore your list.'],
 ]
 
 function SignedOutSettings() {
   return (
     <div className="space-y-4">
-      <p className="text-sm text-muted">These are set per account, so they open once you sign in. The theme above works now.</p>
+      <p className="text-sm text-muted">Sign in to change these. The theme works now.</p>
       <dl className="divide-y divide-line rounded-lg border border-line bg-surface">
         {PREVIEW.map(([title, what]) => (
           <div key={title} className="px-4 py-3">
@@ -312,16 +338,34 @@ function SignedOutSettings() {
   )
 }
 
+/**
+ * Scrolls to a section (opening it if it's collapsed) and moves keyboard focus there, so the next Tab carries on
+ * from it. Smooth only when motion is welcome.
+ */
+function jumpTo(id: string) {
+  const el = document.getElementById(id)
+  if (!el) return
+  if (el instanceof HTMLDetailsElement) el.open = true
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  el.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' })
+  if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '-1')
+  el.focus({ preventScroll: true })
+}
+
 export function Settings() {
   const { user, loading } = useAuth()
   const { hash } = useLocation()
   usePageTitle('Settings')
-  // Links like /settings#navigation jump to that section once the page has rendered.
+  // Links like /settings#navigation jump to that section once the cards above it have loaded (so it doesn't
+  // land short while they grow). Once per hash.
+  const fetching = useIsFetching()
+  const jumped = useRef<string | null>(null)
   useEffect(() => {
-    if (!hash || loading) return
-    const t = setTimeout(() => document.getElementById(hash.slice(1))?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50)
+    if (!hash || loading || fetching > 0 || jumped.current === hash) return
+    jumped.current = hash
+    const t = setTimeout(() => jumpTo(hash.slice(1)), 50)
     return () => clearTimeout(t)
-  }, [hash, loading])
+  }, [hash, loading, fetching])
 
   return (
     <div className="max-w-2xl space-y-6">
@@ -353,12 +397,9 @@ export function Settings() {
                     onClick={(e) => {
                       e.preventDefault()
                       history.replaceState(null, '', `#${id}`)
-                      const el = document.getElementById(id)
-                      // A collapsed card opens when you jump to it.
-                      if (el instanceof HTMLDetailsElement) el.open = true
-                      el?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                      jumpTo(id)
                     }}
-                    className="flex h-8 items-center rounded-full border border-line px-2 text-sm whitespace-nowrap text-muted hover:border-accent hover:text-fg"
+                    className="hit flex h-8 items-center rounded-full border border-line px-2 text-sm whitespace-nowrap text-muted hover:border-accent hover:text-fg"
                   >
                     {label}
                   </a>
@@ -366,7 +407,7 @@ export function Settings() {
               ))}
             </ul>
           </nav>
-          <Section id="accounts" title="Connections" description="Link the services On Deck checks for you. Each one is optional.">
+          <Section bare id="accounts" title="Connections">
             <div className="space-y-4">
               <PlexSection />
               <JellyfinSection />
@@ -378,12 +419,12 @@ export function Settings() {
           <NotificationsSection />
           <DefaultCollectionsSection />
           <PhoneTabsSection open={hash === '#navigation'} />
-          <Section id="data" title="Your data" description="Share your list, keep a copy of it, and check that everything is running.">
+          <Section id="data" title="Your data">
             <Section sub id="sharing" title="Sharing">
               <ShareLinksSettings />
             </Section>
-            <Section sub id="backup" title="Backup & Restore" description="Save your library, collections and settings to a file, or import one, either added to what you have or replacing it. Account links aren’t included.">
-              <BackupPanel onSetUpAccounts={() => document.getElementById('accounts')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} />
+            <Section sub id="backup" title="Backup and restore" description="Library, collections and settings, to or from a file. Connections aren’t included.">
+              <BackupPanel onSetUpAccounts={() => jumpTo('accounts')} />
             </Section>
             <StatusSection open={hash === '#status'} />
           </Section>

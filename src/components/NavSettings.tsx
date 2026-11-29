@@ -146,7 +146,7 @@ export function PhoneTabsSettings() {
           </ul>
         )}
         <p className="text-xs text-faint">
-          More always holds the rest, plus your collections and Settings.
+          The rest go under More.
           {full && ` The bar is full, so adding one swaps out ${navItem(tabs[tabs.length - 1]).label}.`}
         </p>
       </div>

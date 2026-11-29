@@ -119,11 +119,11 @@ export function BackupPanel({ onSetUpAccounts }: { onSetUpAccounts: () => void }
               <legend className="sr-only">How to import</legend>
               {(
                 [
-                  { value: 'merge', label: 'Add to my library', hint: 'Titles you already have stay exactly as they are.' },
+                  { value: 'merge', label: 'Add to my library', hint: 'Titles you already have are left as they are.' },
                   {
                     value: 'overwrite',
                     label: 'Replace my library',
-                    hint: 'Your library ends up matching the file: its tracking wins, and anything not in it is removed. A copy of your library downloads first.',
+                    hint: 'Your library matches the file; anything not in it is removed. A backup downloads first.',
                   },
                 ] as const
               ).map((o) => (
@@ -168,7 +168,7 @@ export function BackupPanel({ onSetUpAccounts }: { onSetUpAccounts: () => void }
               <span>
                 <span className="block text-fg">Also replace my settings with the file’s</span>
                 <span className="block text-xs text-muted">
-                  Region, streaming services, labels, notification and navigation preferences.
+                  Region, services, labels, notifications and navigation.
                 </span>
               </span>
             </label>
@@ -194,7 +194,6 @@ export function BackupPanel({ onSetUpAccounts }: { onSetUpAccounts: () => void }
                 style={{ width: `${progress.total ? (progress.done / progress.total) * 100 : 100}%` }}
               />
             </div>
-            <p className="text-xs text-faint">New titles are looked up one by one, so a big library takes a minute.</p>
           </div>
         )}
 

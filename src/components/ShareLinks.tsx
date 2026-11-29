@@ -73,7 +73,7 @@ export function ShareLinksSettings() {
   return (
     <div className="space-y-3">
       <p className="text-sm text-muted">
-        Read-only: status, ratings and favourites, not notes or priorities. Dropped titles are left out.
+        Share a read-only link to your list. Viewers see status, ratings and favourites, but not your notes or priorities.
       </p>
       <div className="flex flex-wrap items-center gap-2">
         <select
@@ -103,7 +103,7 @@ export function ShareLinksSettings() {
           Create link
         </button>
       </div>
-      <p className="text-xs text-faint">Copied when created. One active link per list.</p>
+      <p className="text-xs text-faint">The link is copied when you create it. Each list has one link at a time.</p>
       {isLoading ? (
         <Loader2 className="size-4 animate-spin text-muted" />
       ) : links.length > 0 ? (

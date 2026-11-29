@@ -40,7 +40,7 @@ function RegionSection() {
   useEffect(() => () => clearTimeout(savedTimer.current), [])
 
   return (
-    <Section id="region" title="Region" description="Streaming services, game stores and currency.">
+    <Section id="region" title="Region" description="Sets which streaming services and game stores On Deck checks, and the currency for prices.">
       {profile.isLoading ? (
         <LoadingRow label="Loading region" />
       ) : (
@@ -118,7 +118,7 @@ function StreamingSection() {
     <Section
       id="streaming"
       title="Streaming services"
-      description="Where to watch shows only the ones you pick."
+      description="Select your streaming services, and On Deck will flag what’s available where."
     >
       {profile.isLoading || list.isLoading ? (
         <LoadingRow label="Loading services" />
@@ -246,7 +246,7 @@ function StatusSection({ open }: { open: boolean }) {
       <summary className="flex cursor-pointer list-none items-center gap-3 rounded-md select-none [&::-webkit-details-marker]:hidden">
         <div className="min-w-0 flex-1">
           <span className="block text-sm font-semibold text-fg">Status</span>
-          <span className="mt-1 block text-sm text-muted">Service checks and background jobs.</span>
+          <span className="mt-1 block text-sm text-muted">Check that the services and background jobs On Deck relies on are working.</span>
         </div>
         <ChevronDown className="size-4 flex-none text-muted transition-transform group-open:rotate-180" aria-hidden="true" />
       </summary>
@@ -280,7 +280,7 @@ function PhoneTabsSection({ open }: { open: boolean }) {
       <summary className="flex cursor-pointer list-none items-center gap-3 rounded-lg p-4 select-none sm:p-5 [&::-webkit-details-marker]:hidden">
         <div className="min-w-0 flex-1">
           <span className="block text-lg font-semibold tracking-tight text-fg">Phone tab bar</span>
-          <span className="mt-1 block text-sm text-muted">Up to five pages; the rest go under More.</span>
+          <span className="mt-1 block text-sm text-muted">Choose up to five pages for the bar at the bottom of your phone. Everything else is under More.</span>
         </div>
         <ChevronDown className="size-4 flex-none text-muted transition-transform group-open:rotate-180" aria-hidden="true" />
       </summary>
@@ -303,18 +303,18 @@ const JUMPS: [id: string, label: string][] = [
 
 /** What each part of Settings does once you're signed in, so signed out isn't a blank page. */
 const PREVIEW: [title: string, what: string][] = [
-  ['Connections', 'Plex or Jellyfin (with Seerr for requests), and Steam.'],
-  ['Region and streaming', 'Your country and services, for where to watch and game prices.'],
-  ['Notifications', 'Releases, new episodes and price drops.'],
-  ['Collections', 'Show or hide Waitlist, Early Access and Deals.'],
-  ['Phone tab bar', 'The pages in your phone’s bottom bar.'],
-  ['Your data', 'Share, back up or restore your list.'],
+  ['Connections', 'Link Plex or Jellyfin to see what’s on your server, Seerr to request what isn’t, and Steam for your games.'],
+  ['Region and streaming', 'Choose your country and services, so On Deck flags what’s available where.'],
+  ['Notifications', 'Get alerts for releases, new seasons and game price drops.'],
+  ['Collections', 'Turn the Waitlist, Early Access and Deals collections on or off.'],
+  ['Phone tab bar', 'Choose the pages in the bar at the bottom of your phone.'],
+  ['Your data', 'Share your list, or back it up to a file and restore it.'],
 ]
 
 function SignedOutSettings() {
   return (
     <div className="space-y-4">
-      <p className="text-sm text-muted">Sign in to change these. The theme works now.</p>
+      <p className="text-sm text-muted">Sign in to use these settings. The theme switch works now.</p>
       <dl className="divide-y divide-line rounded-lg border border-line bg-surface">
         {PREVIEW.map(([title, what]) => (
           <div key={title} className="px-4 py-3">
@@ -407,7 +407,7 @@ export function Settings() {
               ))}
             </ul>
           </nav>
-          <Section bare id="accounts" title="Connections">
+          <Section bare id="accounts" title="Connections" description="Link your media servers and Steam. Each one is optional.">
             <div className="space-y-4">
               <PlexSection />
               <JellyfinSection />
@@ -423,7 +423,7 @@ export function Settings() {
             <Section sub id="sharing" title="Sharing">
               <ShareLinksSettings />
             </Section>
-            <Section sub id="backup" title="Backup and restore" description="Library, collections and settings, to or from a file. Connections aren’t included.">
+            <Section sub id="backup" title="Backup and restore" description="Save your library, collections and settings to a file, or restore from one. Connections aren’t included.">
               <BackupPanel onSetUpAccounts={() => jumpTo('accounts')} />
             </Section>
             <StatusSection open={hash === '#status'} />

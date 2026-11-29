@@ -167,7 +167,7 @@ export function DefaultCollectionsSection() {
   const [layout, save] = useNavLayout()
   const hidden = new Set(layout.hidden ?? [])
   return (
-    <Section id="collections" title="Default collections" description="These fill themselves. Hide any you don’t use.">
+    <Section id="collections" title="Default collections" description="Waitlist, Early Access and Deals fill themselves from your library. Turn off any you don’t want.">
       <div className="space-y-3">
         {BUILTIN_COLLECTIONS.map((c) => (
           <Toggle
@@ -208,16 +208,16 @@ export function NotificationsSection() {
     <Section
       id="notifications"
       title="Notifications"
-      description="Shown under the bell. Mute a single title from its page."
+      description="Get alerts under the bell for the movies, shows and games you track."
     >
       {profile.isLoading ? (
         <LoadingRow label="Loading notifications" />
       ) : (
         <div className="space-y-3">
           <p className="text-xs text-muted">
-            Always on: releases, date changes, new seasons, and arrivals on Plex, Jellyfin or your services.
+            Always on: release days, date changes, new seasons, and when something you want arrives on Plex, Jellyfin or your services.
           </p>
-          <p className="text-xs font-medium text-muted">Prices of games you want</p>
+          <p className="text-xs font-medium text-muted">Price alerts for games you want</p>
           <Toggle
             checked={settings.price_low !== false}
             onChange={(v) => set({ price_low: v })}
@@ -227,7 +227,7 @@ export function NotificationsSection() {
             checked={settings.deep_discount !== false}
             onChange={(v) => set({ deep_discount: v })}
             label="Deep discounts"
-            hint="Against Steam’s full price."
+            hint="Compared with Steam’s full price."
           />
           <DealThreshold
             value={settings.deep_discount_pct ?? DEFAULT_DEAL_PCT}

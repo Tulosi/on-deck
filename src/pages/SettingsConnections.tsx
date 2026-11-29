@@ -165,7 +165,7 @@ export function SteamSection() {
 
   const linked = !!profile.data?.steam_id && !gone
   return (
-    <ServerBox id="steam" title="Steam" description="Owned games and playtime.">
+    <ServerBox id="steam" title="Steam" description="Mark the games you own and move ones you’ve played to In progress.">
       <ServerRow label="Account">
         {profile.isLoading ? (
           <LoadingRow label="Loading Steam" />
@@ -190,7 +190,7 @@ export function SteamSection() {
             <button type="button" onClick={startSteamLogin} className={primaryButtonClass}>
               Connect Steam
             </button>
-            <p className="text-xs text-faint">Your profile’s game details must be Public.</p>
+            <p className="text-xs text-faint">Your Steam profile’s game details must be set to Public.</p>
           </>
         )}
         <RowMessage note={note} />
@@ -221,7 +221,7 @@ export function SteamSection() {
                   setNote({ ok: false, text: friendlyError(err) })
                 }
               }}
-              label="Offer new purchases on Home"
+              label="Suggest your new Steam games on Home"
             />
           </div>
         </ServerRow>
@@ -302,7 +302,7 @@ export function PlexSection() {
   }
 
   return (
-    <ServerBox id="plex" title="Plex" description="Availability, watch progress and requests.">
+    <ServerBox id="plex" title="Plex" description="See what’s on your Plex, sync what you’ve watched, and request what isn’t there.">
       <ServerRow label="Server">
         {plex.isLoading || (plexLinked && servers.isLoading) ? (
           <LoadingRow label="Loading Plex" />
@@ -455,7 +455,7 @@ function PlexSeerrRow({ plexLinked }: { plexLinked: boolean }) {
         </form>
       )}
       <RowMessage id={field.msgId} note={note} />
-      {!savedUrl && <p className="text-xs text-faint">Signs in with your Plex account; no API key needed.</p>}
+      {!savedUrl && <p className="text-xs text-faint">Signs in with your Plex account, so no API key is needed.</p>}
     </ServerRow>
   )
 }
@@ -523,7 +523,7 @@ export function JellyfinSection() {
   }
 
   return (
-    <ServerBox id="jellyfin" title="Jellyfin" description="Availability, watch progress and requests.">
+    <ServerBox id="jellyfin" title="Jellyfin" description="See what’s on your Jellyfin, sync what you’ve watched, and request what isn’t there.">
       <ServerRow label="Server">
         {jf.isLoading ? (
           <LoadingRow label="Loading Jellyfin" />
@@ -586,7 +586,7 @@ export function JellyfinSection() {
                 Connect Jellyfin
               </button>
             </form>
-            <p className="text-xs text-faint">Needs a public https address and Quick Connect turned on.</p>
+            <p className="text-xs text-faint">Needs a public https address, with Quick Connect turned on in Jellyfin.</p>
           </>
         )}
         <RowMessage id={field.msgId} note={note} />
@@ -715,7 +715,7 @@ function JellyfinSeerrRow({ serverLinked }: { serverLinked: boolean }) {
               </button>
             )}
           </form>
-          <p className="text-xs text-faint">API key: Seerr → Settings → General. Stored on On Deck’s server only.</p>
+          <p className="text-xs text-faint">Find the API key in Seerr → Settings → General. It’s stored on On Deck’s server only.</p>
         </>
       )}
       <RowMessage id={field.msgId} note={note} />

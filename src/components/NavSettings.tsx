@@ -146,7 +146,7 @@ export function PhoneTabsSettings() {
           </ul>
         )}
         <p className="text-xs text-faint">
-          The rest go under More.
+          Pages not in the bar are under More.
           {full && ` The bar is full, so adding one swaps out ${navItem(tabs[tabs.length - 1]).label}.`}
         </p>
       </div>

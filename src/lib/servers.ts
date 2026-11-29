@@ -3,7 +3,7 @@ import type { UserItem } from '../types'
 
 /** The user's media servers that have this movie / show, e.g. ["Plex", "Jellyfin"]. */
 export function serversWith(item: UserItem): string[] {
-  return [item.plex === 'available' && 'Plex', item.jellyfin === true && 'Jellyfin'].filter(Boolean) as string[]
+  return [item.plex === 'available' && 'Plex', item.jellyfin === 'available' && 'Jellyfin'].filter(Boolean) as string[]
 }
 
 /** On Plex or Jellyfin. */
@@ -13,6 +13,12 @@ export const onServer = (item: UserItem) => serversWith(item).length > 0
 export function serverLabel(item: UserItem): string | null {
   const s = serversWith(item)
   return s.length ? s.join(' and ') : null
+}
+
+/** "Requested on Plex", "Requested on Jellyfin" …; null when there's no open request. */
+export function requestedLabel(item: UserItem): string | null {
+  const s = [item.plex === 'requested' && 'Plex', item.jellyfin === 'requested' && 'Jellyfin'].filter(Boolean)
+  return s.length ? `Requested on ${s.join(' and ')}` : null
 }
 
 /** The servers that were checked for this title (linked ones), for "Not on Plex" / "Not on Jellyfin". */

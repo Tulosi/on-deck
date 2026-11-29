@@ -4,6 +4,7 @@ import clsx from 'clsx'
 import { Check, ExternalLink, Loader2, Plus, Server } from 'lucide-react'
 import {
   friendlyError,
+  useJellyfinSeerr,
   useJellyfinStatus,
   useJellyfinWatch,
   useProfile,
@@ -12,23 +13,29 @@ import {
   useSeerrStatus,
   type Provider,
   type SeasonInfo,
+  type SeerrServer,
   type SeerrStatus,
 } from '../lib/integrations'
 import { streamLink } from '../lib/streamLinks'
 import type { Title } from '../types'
 
-const plexCopy: Record<SeerrStatus, { label: string; tone: string }> = {
-  available: { label: 'On your Plex', tone: 'text-good' },
-  partial: { label: 'Partly on your Plex', tone: 'text-good' },
+const serverCopy = (name: string): Record<SeerrStatus, { label: string; tone: string }> => ({
+  available: { label: `On your ${name}`, tone: 'text-good' },
+  partial: { label: `Partly on your ${name}`, tone: 'text-good' },
   processing: { label: 'Requested', tone: 'text-info' }, // approved; "— downloading" added only when one is active
   pending: { label: 'Requested, awaiting approval', tone: 'text-info' },
-  missing: { label: 'Not on your Plex', tone: 'text-muted' },
-}
+  missing: { label: `Not on your ${name}`, tone: 'text-muted' },
+})
 
-function PlexRow({ title }: { title: Title }) {
-  const seerr = useSeerrStatus(title)
+/**
+ * A media server's row, from the Seerr paired with it: what's on it, Open in Plex / Jellyfin, and requests.
+ * `openUrl` overrides the launch link (Jellyfin's own item page, from Jellyfin sync).
+ */
+function SeerrRow({ title, server = 'plex', openUrl }: { title: Title; server?: SeerrServer; openUrl?: string }) {
+  const name = server === 'plex' ? 'Plex' : 'Jellyfin'
+  const seerr = useSeerrStatus(title, server)
   const jellyfin = useJellyfinStatus()
-  const request = useRequestOnSeerr(title)
+  const request = useRequestOnSeerr(title, server)
   const [requesting, setRequesting] = useState(false)
   const [picking, setPicking] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -41,7 +48,7 @@ function PlexRow({ title }: { title: Title }) {
       <div className={box}>
         {icon}
         <span className="flex items-center gap-2 text-sm text-muted">
-          <Loader2 className="size-4 animate-spin" /> Checking your Plex…
+          <Loader2 className="size-4 animate-spin" /> Checking your {name}…
         </span>
       </div>
     )
@@ -76,11 +83,12 @@ function PlexRow({ title }: { title: Title }) {
   }
 
   const { status, requested, plexUrl, seerrUrl, seasons } = seerr.data
+  const launch = openUrl ?? (server === 'plex' ? plexUrl : seerr.data.mediaUrl) ?? undefined
   const onPlex = status === 'available' || status === 'partial'
   const copy =
     status === 'processing' && seerr.data.downloading
       ? { label: 'Requested, downloading', tone: 'text-info' }
-      : plexCopy[status]
+      : serverCopy(name)[status]
   // TV decides per season; movies by overall state.
   const canRequest = seasons ? !!seerr.data.canRequest : (status === 'missing' || status === 'partial') && !requested
 
@@ -125,16 +133,16 @@ function PlexRow({ title }: { title: Title }) {
             {error && <p className="text-xs text-bad">{error}</p>}
           </div>
         </div>
-        {(onPlex && plexUrl) || seerrUrl || showRequestedBadge || canRequest ? (
+        {(onPlex && launch) || seerrUrl || showRequestedBadge || canRequest ? (
           <div className="flex flex-wrap items-center gap-2">
-            {onPlex && plexUrl && (
+            {onPlex && launch && (
               <a
-                href={plexUrl}
+                href={launch}
                 target="_blank"
                 rel="noreferrer"
                 className={`${pill} border border-line text-fg hover:border-accent`}
               >
-                Open in Plex <ExternalLink className="size-3.5" />
+                Open in {name} <ExternalLink className="size-3.5" />
               </a>
             )}
             {seerrUrl && (
@@ -168,28 +176,30 @@ function PlexRow({ title }: { title: Title }) {
         ) : null}
       </div>
     {seasons && picking && (
-      <SeasonPicker seasons={seasons} busy={requesting} onCancel={() => setPicking(false)} onRequest={doRequest} />
+      <SeasonPicker name={name} seasons={seasons} busy={requesting} onCancel={() => setPicking(false)} onRequest={doRequest} />
     )}
     </div>
   )
 }
 
-const seasonState = (s: SeasonInfo) =>
+const seasonState = (s: SeasonInfo, name: string) =>
   s.status === 'available'
-    ? { label: 'On Plex', tone: 'text-good' }
+    ? { label: `On ${name}`, tone: 'text-good' }
     : s.requested
       ? { label: 'Requested', tone: 'text-info' }
       : s.status === 'partial'
-        ? { label: 'Partly on Plex', tone: 'text-good' }
+        ? { label: `Partly on ${name}`, tone: 'text-good' }
         : null
 
 /** Pick which TV seasons to request — like Seerr's own dialog: individual seasons or all missing ones. */
 function SeasonPicker({
+  name,
   seasons,
   busy,
   onCancel,
   onRequest,
 }: {
+  name: string
   seasons: SeasonInfo[]
   busy: boolean
   onCancel: () => void
@@ -221,7 +231,7 @@ function SeasonPicker({
       </label>
       <ul className="max-h-72 overflow-y-auto overscroll-contain py-1">
         {seasons.map((s) => {
-          const state = seasonState(s)
+          const state = seasonState(s, name)
           const selectable = open.some((o) => o.number === s.number)
           return (
             <li key={s.number}>
@@ -318,7 +328,11 @@ function ProviderList({ label, providers, title, fallback }: { label: string; pr
 function JellyfinRow({ title }: { title: Title }) {
   const w = useJellyfinWatch(title)
   const status = useJellyfinStatus()
+  const seerr = useJellyfinSeerr()
   if (!status.data?.linked) return null
+  // With a Seerr paired with Jellyfin: the full row, with requests (and Jellyfin's own page to open).
+  if (seerr.data?.configured)
+    return <SeerrRow title={title} server="jellyfin" openUrl={w.data?.configured && w.data.found ? w.data.itemUrl : undefined} />
   const box = 'flex flex-wrap items-center gap-3 rounded-lg border border-line bg-surface px-4 py-3'
   const icon = <Server className="size-5 shrink-0 text-accent-ink" strokeWidth={1.75} />
   const pill = 'flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-3 text-xs'
@@ -374,7 +388,7 @@ export function WhereToWatch({ title }: { title: Title }) {
   return (
     <section className="space-y-4">
       <h2 className="text-lg font-semibold tracking-tight text-fg">Where to watch</h2>
-      <PlexRow title={title} />
+      <SeerrRow title={title} />
       <JellyfinRow title={title} />
 
       {mine.size === 0 && profile.isSuccess ? (

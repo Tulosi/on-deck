@@ -9,7 +9,7 @@ import { admin, HttpError, json, requireUser, serve } from '../_shared/http.ts'
 import { libraryIndex } from '../_shared/jellyfinApi.ts'
 import { checkSeerrUrl, loadIntegration } from '../_shared/plex.ts'
 import { watchProviders } from '../_shared/providers.ts'
-import { details, login, mapStatus } from '../_shared/seerr.ts'
+import { details, keyAuth, login, mapStatus } from '../_shared/seerr.ts'
 
 const BATCH = 20
 const STALE_MS = 12 * 60 * 60 * 1000
@@ -88,7 +88,7 @@ serve(async (req) => {
   let jellyfin: Map<string, string> | null = null
   const { data: jf } = await db
     .from('user_integrations')
-    .select('jellyfin_url, jellyfin_token, jellyfin_user_id')
+    .select('jellyfin_url, jellyfin_token, jellyfin_user_id, jellyfin_seerr_url, jellyfin_seerr_key, jellyfin_seerr_user')
     .eq('user_id', user.id)
     .maybeSingle()
   const jellyfinLinked = !!(jf?.jellyfin_url && jf.jellyfin_token && jf.jellyfin_user_id)
@@ -97,6 +97,16 @@ serve(async (req) => {
       jellyfin = await libraryIndex({ url: jf!.jellyfin_url, token: jf!.jellyfin_token, deviceId: `on-deck-${user.id}` }, jf!.jellyfin_user_id)
     } catch (err) {
       console.error('jellyfin library read failed — keeping stored Jellyfin status this run', err)
+    }
+  }
+
+  // The Seerr paired with Jellyfin: only to tell "requested" from "missing" for titles not on Jellyfin yet.
+  let jfSeerr: { base: string; auth: Record<string, string> } | null = null
+  if (jellyfin && jf?.jellyfin_seerr_url && jf.jellyfin_seerr_key) {
+    try {
+      jfSeerr = { base: checkSeerrUrl(jf.jellyfin_seerr_url), auth: keyAuth(jf.jellyfin_seerr_key, jf.jellyfin_seerr_user) }
+    } catch {
+      jfSeerr = null
     }
   }
 
@@ -136,7 +146,15 @@ serve(async (req) => {
     // If a lookup failed, don't overwrite the stored value with "unknown".
     if ((seerr && !plexChecked) || !streamingChecked || (jellyfinLinked && !jellyfin)) continue
 
-    const jellyfinStatus = jellyfin ? (jellyfin.has(`${t.media_type}:${tmdbId}`) ? 'available' : 'missing') : null
+    let jellyfinStatus: string | null = jellyfin ? (jellyfin.has(`${t.media_type}:${tmdbId}`) ? 'available' : 'missing') : null
+    if (jellyfinStatus === 'missing' && jfSeerr) {
+      try {
+        const st = mapStatus((await details(jfSeerr.base, jfSeerr.auth, t.media_type, tmdbId))?.mediaInfo?.status)
+        if (st === 'pending' || st === 'processing') jellyfinStatus = 'requested'
+      } catch (err) {
+        console.error('jellyfin seerr lookup failed', t.id, err)
+      }
+    }
     const available =
       plexStatus === 'available' || plexStatus === 'partial' || jellyfinStatus === 'available' || streaming.length > 0
     const flipped = !prev || prev.available !== available

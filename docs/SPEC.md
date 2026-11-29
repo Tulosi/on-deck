@@ -171,6 +171,14 @@ Runs alongside Plex; either or both can be linked.
   poster chips ("On Plex and Jellyfin"), Ready to start, and Now available alerts ("Now available on Jellyfin").
 - **Where to watch**: a Jellyfin row under Plex: On / Not on your Jellyfin, with **Open in Jellyfin** (the item's
   page in Jellyfin's web app). On both servers, both rows show with both launch buttons.
+- **Seerr for Jellyfin** (Settings, under Jellyfin): a second Seerr, separate from the one paired with Plex. It
+  signs in with its API key (Seerr → Settings → General), stored in `user_integrations.jellyfin_seerr_*` and
+  never sent back to the browser. Requests are made as the Seerr user linked to the same Jellyfin account
+  (matched by Jellyfin user id, sent as `X-Api-User`); with no match, as the key's owner, and Settings says so.
+  The `seerr` function takes `server: 'plex' | 'jellyfin'` on `status` / `request`, plus `jellyfin-connect`,
+  `jellyfin-disconnect` and `jellyfin-info`. With it set up, the Jellyfin row under Where to watch gets the same
+  status, season picker and request button as Plex's, and `availability` stores `jellyfin_status = requested`
+  for open requests (poster chip "Requested", "Requested on Jellyfin").
 - Not yet: importing from Jellyfin, and a "Watched on Jellyfin" prompt on Home like the Plex one.
 - Local check without the public address: `node scripts/jellyfin-check.ts http://<nas>:8096 [tv|movie] [tmdbId] [title]`.
 

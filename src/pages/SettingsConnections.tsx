@@ -8,10 +8,13 @@ import { useAuth } from '../lib/auth'
 import {
   friendlyError,
   linkPlex,
+  connectJellyfinSeerr,
+  disconnectJellyfinSeerr,
   startJellyfin,
   testSeerr,
   unlinkJellyfin,
   unlinkPlex,
+  useJellyfinSeerr,
   useJellyfinStatus,
   usePlexStatus,
   useProfile,
@@ -154,6 +157,128 @@ export function SteamSection() {
   )
 }
 
+/**
+ * The Seerr paired with Jellyfin (a different one from Plex's). Signs in with its API key, which stays on the
+ * server; requests are made as the Seerr user linked to your Jellyfin account when Seerr has one.
+ */
+function JellyfinSeerrSection() {
+  const queryClient = useQueryClient()
+  const { user } = useAuth()
+  const info = useJellyfinSeerr()
+  const [url, setUrl] = useState('')
+  const [key, setKey] = useState('')
+  const [editing, setEditing] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null)
+
+  const refresh = () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['jellyfin-seerr', user?.id] }),
+      queryClient.invalidateQueries({ queryKey: ['seerr'] }),
+    ])
+
+  async function save() {
+    setBusy(true)
+    setMessage(null)
+    try {
+      const r = await connectJellyfinSeerr(url.trim().replace(/\/+$/, ''), key.trim())
+      setMessage({
+        ok: true,
+        text: r.matched
+          ? `Connected. Requests are made as ${r.seerrUser ?? 'your Seerr user'}.`
+          : `Connected. No Seerr user is linked to your Jellyfin account, so requests are made as ${r.seerrUser ?? 'the API key’s owner'}.`,
+      })
+      setUrl('')
+      setKey('')
+      setEditing(false)
+    } catch (err) {
+      setMessage({ ok: false, text: friendlyError(err) })
+    } finally {
+      setBusy(false)
+      await refresh()
+    }
+  }
+
+  async function disconnect() {
+    setMessage(null)
+    try {
+      await disconnectJellyfinSeerr()
+    } catch (err) {
+      setMessage({ ok: false, text: friendlyError(err) })
+    }
+    await refresh()
+  }
+
+  const connected = info.data?.configured && !editing
+  return (
+    <Section sub title="Seerr for Jellyfin" description="Request movies and shows that aren’t on your Jellyfin yet, from the Seerr paired with it.">
+      <div className="space-y-2">
+        {info.isLoading ? (
+          <Loader2 className="size-4 animate-spin text-muted" />
+        ) : connected ? (
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="flex items-center gap-1.5 text-sm text-good">
+              <Check className="size-4" /> Connected{info.data?.seerrUser ? ` as ${info.data.seerrUser}` : ''}
+              {info.data?.url ? `, ${hostOf(info.data.url)}` : ''}
+            </span>
+            <button type="button" onClick={() => setEditing(true)} className={buttonClass}>
+              Change
+            </button>
+            <button type="button" onClick={() => void disconnect()} className={buttonClass}>
+              Disconnect
+            </button>
+          </div>
+        ) : (
+          <form
+            className="flex flex-wrap gap-2"
+            onSubmit={(e) => {
+              e.preventDefault()
+              void save()
+            }}
+          >
+            <input
+              type="url"
+              inputMode="url"
+              name="jellyfin-seerr-url"
+              autoComplete="off"
+              aria-label="Seerr address"
+              placeholder="https://requests.example.com…"
+              value={url}
+              onChange={(e) => setUrl(e.target.value)}
+              className={`${inputClass} min-w-0 flex-1`}
+            />
+            <input
+              type="password"
+              name="jellyfin-seerr-key"
+              autoComplete="off"
+              spellCheck={false}
+              aria-label="Seerr API key"
+              placeholder="API key…"
+              value={key}
+              onChange={(e) => setKey(e.target.value)}
+              className={`${inputClass} min-w-0 flex-1`}
+            />
+            <button type="submit" disabled={busy || !url.trim() || !key.trim()} className={buttonClass}>
+              {busy && <Loader2 className="size-4 animate-spin" />}
+              Save &amp; test
+            </button>
+            {info.data?.configured && (
+              <button type="button" onClick={() => setEditing(false)} className={buttonClass}>
+                Cancel
+              </button>
+            )}
+          </form>
+        )}
+        <p className="text-xs text-faint">
+          The API key is under Seerr → Settings → General. It’s kept on On Deck’s server and never shown again. Seerr
+          must be reachable over https.
+        </p>
+      </div>
+      {message && <p className={`text-sm ${message.ok ? 'text-good' : 'text-bad'}`}>{message.text}</p>}
+    </Section>
+  )
+}
+
 export const hostOf = (u: string) => {
   try {
     return new URL(u).host
@@ -277,7 +402,7 @@ export function PlexSection() {
       {message?.on === 'plex' && <p className={`text-sm ${message.ok ? 'text-good' : 'text-bad'}`}>{message.text}</p>}
     </Section>
 
-    <Section sub title="Seerr" description="Request movies and shows that aren’t on your Plex yet. Needs Plex connected.">
+    <Section sub title="Seerr for Plex" description="Request movies and shows that aren’t on your Plex yet. Needs Plex connected.">
       <div className="space-y-2">
         {savedUrl && !editingUrl ? (
           <div className="flex flex-wrap items-center gap-3">
@@ -401,6 +526,7 @@ export function JellyfinSection() {
   }
 
   return (
+    <>
     <Section sub title="Jellyfin" description="See whether a movie or show is on your Jellyfin, open it there, and sync what you’ve watched.">
       <div className="space-y-2">
         {jf.isLoading ? (
@@ -465,5 +591,7 @@ export function JellyfinSection() {
       </div>
       {message && <p className={`text-sm ${message.ok ? 'text-good' : 'text-bad'}`}>{message.text}</p>}
     </Section>
+    {jf.data?.linked && <JellyfinSeerrSection />}
+    </>
   )
 }

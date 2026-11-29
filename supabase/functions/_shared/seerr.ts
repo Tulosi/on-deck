@@ -27,6 +27,9 @@ export async function seerrFetch(base: string, path: string, init: RequestInit =
   }
 }
 
+/** How a request authenticates: the Plex Seerr's session cookie, or the Jellyfin Seerr's API key. */
+export type SeerrAuth = Record<string, string>
+
 /** Signs in to Seerr with the Plex token; returns the session cookie header. */
 export async function login(base: string, plexToken: string): Promise<string> {
   const res = await seerrFetch(base, '/api/v1/auth/plex', {
@@ -41,8 +44,38 @@ export async function login(base: string, plexToken: string): Promise<string> {
   return cookies.join('; ')
 }
 
-export async function details(base: string, cookie: string, mediaType: MediaType, tmdbId: number) {
-  const res = await seerrFetch(base, `/api/v1/${mediaType}/${tmdbId}`, { headers: { Cookie: cookie, Accept: 'application/json' } })
+/** Headers for an API-key request, made as `userId` (Seerr's X-Api-User) when given. */
+export const keyAuth = (key: string, userId?: number | null): SeerrAuth => ({
+  'X-Api-Key': key,
+  ...(userId ? { 'X-Api-User': String(userId) } : {}),
+})
+
+/** `auth`: a session cookie string (Plex sign-in) or headers (API key). */
+export const authHeaders = (auth: string | SeerrAuth): SeerrAuth => (typeof auth === 'string' ? { Cookie: auth } : auth)
+
+/**
+ * Checks an API key and finds the Seerr user linked to this Jellyfin account (Jellyfin ids are compared without
+ * dashes). Returns who requests will be made as.
+ */
+export async function keyUser(base: string, key: string, jellyfinUserId: string | null): Promise<{ id: number | null; name: string | null }> {
+  const me = await seerrFetch(base, '/api/v1/auth/me', { headers: { ...keyAuth(key), Accept: 'application/json' } })
+  if (me.status === 401 || me.status === 403) throw new HttpError(403, 'seerr_key_denied')
+  if (!me.ok) throw new HttpError(502, `seerr_error_${me.status}`)
+  const owner = await me.json()
+  const norm = (v: unknown) => String(v ?? '').replace(/-/g, '').toLowerCase()
+  if (jellyfinUserId) {
+    const res = await seerrFetch(base, '/api/v1/user?take=500', { headers: { ...keyAuth(key), Accept: 'application/json' } })
+    if (res.ok) {
+      const users = ((await res.json())?.results ?? []) as { id: number; displayName?: string; jellyfinUserId?: string }[]
+      const match = users.find((u) => u.jellyfinUserId && norm(u.jellyfinUserId) === norm(jellyfinUserId))
+      if (match) return { id: match.id, name: match.displayName ?? null }
+    }
+  }
+  return { id: null, name: owner?.displayName ?? null }
+}
+
+export async function details(base: string, auth: string | SeerrAuth, mediaType: MediaType, tmdbId: number) {
+  const res = await seerrFetch(base, `/api/v1/${mediaType}/${tmdbId}`, { headers: { ...authHeaders(auth), Accept: 'application/json' } })
   if (res.status === 404) return null
   if (!res.ok) throw new HttpError(502, `seerr_error_${res.status}`)
   return await res.json()

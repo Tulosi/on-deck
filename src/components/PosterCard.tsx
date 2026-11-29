@@ -30,7 +30,7 @@ const plexMeta: Record<PlexStatus, { label: string; className: string }> = {
 function plexChip(item: UserItem): { label: string; className: string } {
   const servers = serverLabel(item)
   if (servers) return { label: `On ${servers}`, className: plexMeta.available.className }
-  if (item.plex === 'requested') return plexMeta.requested
+  if (item.plex === 'requested' || item.jellyfin === 'requested') return plexMeta.requested
   const service = item.availableVia?.find((v) => v !== 'Plex' && v !== 'Jellyfin')
   if (service) return { label: `On ${service}`, className: plexMeta.available.className }
   return { label: `Not on ${serversChecked(item).join(' or ')}`, className: plexMeta.missing.className }

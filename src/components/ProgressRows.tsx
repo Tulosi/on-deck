@@ -7,7 +7,7 @@ import { markWatched } from '../lib/markWatched'
 import { useUpdateItem } from '../lib/library'
 import { episodeCode, releaseInfo, releaseLong } from '../lib/release'
 import { seasonsOf } from '../lib/seasons'
-import { serverLabel, serversChecked, onServer } from '../lib/servers'
+import { onServer, requestedLabel, serverLabel, serversChecked } from '../lib/servers'
 import { statusLabel } from '../lib/statusLabels'
 import type { MediaType, UserItem } from '../types'
 
@@ -77,7 +77,8 @@ function lineFor(item: UserItem): Line {
 function plexLine(item: UserItem): string | undefined {
   const servers = serverLabel(item)
   if (servers) return `On ${servers}`
-  if (item.plex === 'requested') return 'Requested on Plex'
+  const requested = requestedLabel(item)
+  if (requested) return requested
   // Not on your servers, but on one of your streaming services: say where to watch it.
   const checked = serversChecked(item)
   const service = item.availableVia?.find((v) => v !== 'Plex' && v !== 'Jellyfin')

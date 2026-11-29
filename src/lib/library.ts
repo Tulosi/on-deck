@@ -242,7 +242,7 @@ function withAvailability(item: UserItem, a: AvailabilityRow | undefined): UserI
   return {
     ...item,
     plex: a.plex_status ? PLEX_DOT[a.plex_status] : undefined,
-    jellyfin: a.jellyfin_status ? a.jellyfin_status === 'available' : undefined,
+    jellyfin: (a.jellyfin_status as UserItem['jellyfin']) ?? undefined,
     available: a.available,
     availableVia: [
       ...(a.plex_status === 'available' || a.plex_status === 'partial' ? ['Plex'] : []),

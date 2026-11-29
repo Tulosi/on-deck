@@ -23,6 +23,8 @@ export function friendlyError(err: unknown): string {
     seerr_url_not_https: 'The Seerr URL must start with https://',
     seerr_url_private: 'The Seerr URL must be reachable from the internet (not a local address).',
     seerr_request_not_allowed: 'Your Seerr account isn’t allowed to make requests.',
+    seerr_key_denied: 'Seerr didn’t accept that API key. Copy it again from Seerr → Settings → General.',
+    seerr_key_missing: 'Paste your Seerr API key.',
     plex_not_linked: 'Connect your Plex account first.',
     plex_unreachable: 'Couldn’t reach Plex. Try again in a moment.',
     pin_expired: 'The Plex sign-in timed out. Try again.',
@@ -243,6 +245,8 @@ export type SeerrResult =
       /** A download is actually in progress (not just approved / waiting for release). */
       downloading?: boolean
       plexUrl?: string | null
+      /** The title on the paired media server (Plex or Jellyfin), when Seerr knows it. */
+      mediaUrl?: string | null
       /** This title's page in the user's Seerr. */
       seerrUrl?: string | null
       /** TV only: per-season state for the season picker (specials left out). */
@@ -280,30 +284,60 @@ export function useProviders(title: Title) {
   })
 }
 
-/** `title` may be missing (nothing to look up yet), so a component can call this before it has one. */
-export function useSeerrStatus(title: Title | null | undefined) {
+/** Which Seerr: the one paired with Plex (default) or the one paired with Jellyfin. */
+export type SeerrServer = 'plex' | 'jellyfin'
+
+/**
+ * `title` may be missing (nothing to look up yet), so a component can call this before it has one.
+ * `enabled: false` skips the lookup (e.g. no Jellyfin Seerr set up).
+ */
+export function useSeerrStatus(title: Title | null | undefined, server: SeerrServer = 'plex', enabled = true) {
   const { user } = useAuth()
   const ref = title ? tmdbRef(title) : null
   return useQuery({
-    queryKey: ['seerr', user?.id, ref?.mediaType, ref?.tmdbId],
-    enabled: !!user && !!ref,
+    queryKey: server === 'plex' ? ['seerr', user?.id, ref?.mediaType, ref?.tmdbId] : ['seerr', user?.id, ref?.mediaType, ref?.tmdbId, server],
+    enabled: !!user && !!ref && enabled,
     staleTime: 5 * 60_000,
     retry: false,
-    queryFn: () => callFn<SeerrResult>('seerr', { action: 'status', ...ref }),
+    queryFn: () => callFn<SeerrResult>('seerr', { action: 'status', ...ref, server }),
   })
 }
 
-export function useRequestOnSeerr(title: Title) {
+export function useRequestOnSeerr(title: Title, server: SeerrServer = 'plex') {
   const { user } = useAuth()
   const queryClient = useQueryClient()
   const ref = tmdbRef(title)
-  /** TV: `seasons` to request; omitted → every season not already on Plex or requested. */
+  /** TV: `seasons` to request; omitted → every season not already on the server or requested. */
   return async (seasons?: number[]) => {
-    const result = await callFn<SeerrResult>('seerr', { action: 'request', ...ref, ...(seasons ? { seasons } : {}) })
-    queryClient.setQueryData(['seerr', user?.id, ref?.mediaType, ref?.tmdbId], result)
+    const result = await callFn<SeerrResult>('seerr', { action: 'request', ...ref, server, ...(seasons ? { seasons } : {}) })
+    const key = server === 'plex' ? ['seerr', user?.id, ref?.mediaType, ref?.tmdbId] : ['seerr', user?.id, ref?.mediaType, ref?.tmdbId, server]
+    queryClient.setQueryData(key, result)
     return result
   }
 }
+
+// ─── Seerr paired with Jellyfin ────────────────────────────────────────────
+
+export interface JellyfinSeerrInfo {
+  configured: boolean
+  url: string | null
+  seerrUser: string | null
+}
+
+export function useJellyfinSeerr() {
+  const { user } = useAuth()
+  return useQuery({
+    queryKey: ['jellyfin-seerr', user?.id],
+    enabled: !!user && !!supabase,
+    queryFn: () => callFn<JellyfinSeerrInfo>('seerr', { action: 'jellyfin-info' }),
+  })
+}
+
+/** Checks the URL and API key against Seerr, then saves them (server-side; the key never comes back). */
+export const connectJellyfinSeerr = (seerrUrl: string, apiKey: string) =>
+  callFn<{ ok: boolean; seerrUser: string | null; matched: boolean }>('seerr', { action: 'jellyfin-connect', seerrUrl, apiKey })
+
+export const disconnectJellyfinSeerr = () => callFn<{ ok: boolean }>('seerr', { action: 'jellyfin-disconnect' })
 
 export const supportsWhereToWatch = (mediaType: MediaType) => mediaType === 'movie' || mediaType === 'tv'
 

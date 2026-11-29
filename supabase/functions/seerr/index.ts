@@ -1,5 +1,11 @@
-// Per-user Seerr proxy (Overseerr / Jellyseerr / Seerr share this API).
-// Signs in to the user's own Seerr with their linked Plex token, then:
+// Per-user Seerr proxy (Overseerr / Jellyseerr / Seerr share this API). Two Seerrs per user:
+//   server 'plex' (default): profiles.seerr_url, signed in with the user's linked Plex token.
+//   server 'jellyfin': user_integrations.jellyfin_seerr_*, signed in with its API key, acting as the Seerr user
+//     linked to the same Jellyfin account (else the key's owner).
+//   POST { action: 'jellyfin-connect', seerrUrl, apiKey } → { ok, seerrUser, matched }  (checks, then saves)
+//   POST { action: 'jellyfin-disconnect' }               → { ok }
+//   POST { action: 'jellyfin-info' }                     → { configured, url, seerrUser }
+// The actions below take `server` too:
 //   POST { action: 'test', seerrUrl? }               → { ok, seerrUser }  (checks a URL before saving it)
 //   POST { action: 'status', tmdbId, mediaType }     → { configured, status, requested, plexUrl, seerrUrl }
 //   POST { action: 'request', tmdbId, mediaType, seasons? } → same shape, re-read from Seerr after requesting.
@@ -9,9 +15,9 @@
 // requested: an open request exists (pending approval or approved/downloading). Independent of status,
 //            so "partly on Plex + the rest requested" keeps its Open in Plex link.
 // Caller must be signed in. Neither the Plex token nor Seerr's session cookie is ever returned.
-import { HttpError, json, requireUser, serve } from '../_shared/http.ts'
+import { admin, HttpError, json, requireUser, serve } from '../_shared/http.ts'
 import { checkSeerrUrl, loadIntegration } from '../_shared/plex.ts'
-import { details, login, mapStatus, seerrFetch } from '../_shared/seerr.ts'
+import { authHeaders, details, keyAuth, keyUser, login, mapStatus, seerrFetch, type SeerrAuth } from '../_shared/seerr.ts'
 
 type MediaType = 'movie' | 'tv'
 
@@ -86,6 +92,7 @@ function summarise(d: Details, mediaType: MediaType, base: string, tmdbId: numbe
     // Seerr lists actual in-flight downloads separately; only those count as "downloading".
     downloading: Array.isArray(info?.downloadStatus) && info.downloadStatus.length > 0,
     plexUrl: info?.plexUrl ?? info?.mediaUrl ?? null,
+    mediaUrl: info?.mediaUrl ?? info?.plexUrl ?? null,
     seerrUrl: `${base}/${mediaType}/${tmdbId}`, // the title's page in the user's own Seerr
     ...(seasons ? { seasons, canRequest: requestable(seasons).length > 0 } : {}),
   }
@@ -96,6 +103,44 @@ serve(async (req) => {
   const user = await requireUser(req)
   const body = (await req.json().catch(() => null)) as Record<string, unknown> | null
   const integ = await loadIntegration(user.id)
+  const db = admin()
+  const loadJf = async () =>
+    (
+      await db
+        .from('user_integrations')
+        .select('jellyfin_user_id, jellyfin_seerr_url, jellyfin_seerr_key, jellyfin_seerr_user, jellyfin_seerr_user_name')
+        .eq('user_id', user.id)
+        .maybeSingle()
+    ).data
+
+  if (body?.action === 'jellyfin-connect') {
+    const base = checkSeerrUrl(String(body.seerrUrl ?? ''))
+    const key = typeof body.apiKey === 'string' ? body.apiKey.trim().slice(0, 200) : ''
+    if (!key) throw new HttpError(400, 'seerr_key_missing')
+    const jf = await loadJf()
+    const who = await keyUser(base, key, jf?.jellyfin_user_id ?? null)
+    const { error } = await db.from('user_integrations').upsert({
+      user_id: user.id,
+      jellyfin_seerr_url: base,
+      jellyfin_seerr_key: key,
+      jellyfin_seerr_user: who.id,
+      jellyfin_seerr_user_name: who.name,
+    })
+    if (error) throw new HttpError(500, 'save_failed')
+    return json({ ok: true, seerrUser: who.name, matched: who.id != null })
+  }
+  if (body?.action === 'jellyfin-disconnect') {
+    const { error } = await db
+      .from('user_integrations')
+      .update({ jellyfin_seerr_url: null, jellyfin_seerr_key: null, jellyfin_seerr_user: null, jellyfin_seerr_user_name: null })
+      .eq('user_id', user.id)
+    if (error) throw new HttpError(500, 'save_failed')
+    return json({ ok: true })
+  }
+  if (body?.action === 'jellyfin-info') {
+    const jf = await loadJf()
+    return json({ configured: !!jf?.jellyfin_seerr_key, url: jf?.jellyfin_seerr_url ?? null, seerrUser: jf?.jellyfin_seerr_user_name ?? null })
+  }
 
   if (body?.action === 'test') {
     const base = checkSeerrUrl(typeof body.seerrUrl === 'string' ? body.seerrUrl : (integ.seerrUrl ?? ''))
@@ -112,13 +157,22 @@ serve(async (req) => {
   if (body.mediaType !== 'movie' && body.mediaType !== 'tv') throw new HttpError(400, 'bad_media_type')
   const mediaType = body.mediaType as MediaType
 
-  // Not set up yet → tell the app, so it can show "Set up Plex" instead of an error.
-  if (!integ.plexToken || !integ.seerrUrl) {
-    return json({ configured: false, missing: [!integ.plexToken && 'plex', !integ.seerrUrl && 'seerr'].filter(Boolean) })
+  let base: string
+  let auth: string | SeerrAuth
+  if (body.server === 'jellyfin') {
+    const jf = await loadJf()
+    if (!jf?.jellyfin_seerr_url || !jf.jellyfin_seerr_key) return json({ configured: false, missing: ['seerr'] })
+    base = checkSeerrUrl(jf.jellyfin_seerr_url)
+    auth = keyAuth(jf.jellyfin_seerr_key, jf.jellyfin_seerr_user)
+  } else {
+    // Not set up yet → tell the app, so it can show "Set up Plex" instead of an error.
+    if (!integ.plexToken || !integ.seerrUrl) {
+      return json({ configured: false, missing: [!integ.plexToken && 'plex', !integ.seerrUrl && 'seerr'].filter(Boolean) })
+    }
+    base = checkSeerrUrl(integ.seerrUrl)
+    auth = await login(base, integ.plexToken)
   }
-  const base = checkSeerrUrl(integ.seerrUrl)
-  const cookie = await login(base, integ.plexToken)
-  const d = await details(base, cookie, mediaType, tmdbId)
+  const d = await details(base, auth, mediaType, tmdbId)
 
   if (body.action === 'status') return json(summarise(d, mediaType, base, tmdbId))
 
@@ -132,12 +186,12 @@ serve(async (req) => {
   }
   const res = await seerrFetch(base, '/api/v1/request', {
     method: 'POST',
-    headers: { Cookie: cookie, 'Content-Type': 'application/json', Accept: 'application/json' },
+    headers: { ...authHeaders(auth), 'Content-Type': 'application/json', Accept: 'application/json' },
     body: JSON.stringify({ mediaType, mediaId: tmdbId, ...(seasons ? { seasons } : {}) }),
   })
   if (res.status === 403) throw new HttpError(403, 'seerr_request_not_allowed')
   if (!res.ok && res.status !== 409) throw new HttpError(502, `seerr_request_failed_${res.status}`) // 409 = already requested
   // Re-read so the reply carries the full picture (incl. the Plex link), not just the new request.
-  const after = await details(base, cookie, mediaType, tmdbId)
+  const after = await details(base, auth, mediaType, tmdbId)
   return json({ ...summarise(after, mediaType, base, tmdbId), requested: true })
 })

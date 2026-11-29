@@ -90,8 +90,8 @@ export interface UserItem {
   gamePrice?: GamePrice
   /** Movies/TV only — from the user's Seerr instance. */
   plex?: PlexStatus
-  /** Movies/TV only — on the user's Jellyfin (undefined = Jellyfin not linked / not checked yet). */
-  jellyfin?: boolean
+  /** Movies/TV only — on the user's Jellyfin, or requested on its Seerr (undefined = not linked / not checked yet). */
+  jellyfin?: PlexStatus
   /** Movies/TV: on Plex or one of the user's streaming services (stored; undefined = not checked yet). */
   available?: boolean
   /** Movies/TV: where — "Plex", "Jellyfin" and/or service names. */

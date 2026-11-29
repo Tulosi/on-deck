@@ -1125,7 +1125,7 @@ export function Stats() {
             {idle && <p className="text-xs text-faint">{idle.label}: nothing watched in this period, {idle.waiting} waiting.</p>}
             {!sources.some((s) => s.label !== 'Not available') && (
               <p className="text-xs text-faint">
-                Connect your media server or streaming services in <Link to="/settings" className="underline underline-offset-2 hover:text-fg">Settings</Link> to see where things are.
+                Connect your media server or streaming services in <Link to="/settings#accounts" className="underline underline-offset-2 hover:text-fg">Settings</Link> to see where things are.
               </p>
             )}
           </Card>
@@ -1175,7 +1175,7 @@ export function Stats() {
             <ul className="-mx-2 divide-y divide-line">
               {oldest.map((i) => (
                 <li key={i.id}>
-                  <Link to={`/title/${i.id}`} className="flex items-center justify-between gap-3 rounded-md px-2 py-2.5 text-sm hover:bg-raised">
+                  <Link to={`/title/${i.title.id}`} className="flex items-center justify-between gap-3 rounded-md px-2 py-2.5 text-sm hover:bg-raised">
                     <span className="min-w-0">
                       <span className="block truncate font-medium text-fg">{i.title.title}</span>
                       <span className="text-xs text-muted">

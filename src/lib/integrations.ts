@@ -536,7 +536,9 @@ export function useServerLink(
 ): { href: string; name: string } | undefined {
   const onScreen = !!item && (item.title.mediaType === 'tv' || item.title.mediaType === 'movie')
   const onPlex = onScreen && item!.plex === 'available'
-  const onJf = onScreen && item!.jellyfin === 'available'
+  // Set to track from Jellyfin/Emby: ask it directly, as the title page does, since the stored availability can
+  // lag behind (e.g. checked before the server was linked).
+  const onJf = onScreen && (item!.jellyfin === 'available' || item!.watchSource === 'jellyfin')
   const seerr = useSeerrStatus(onPlex ? item!.title : null)
   const jf = useJellyfinWatch(onJf ? item!.title : null)
   const plexUrl = seerr.data?.configured ? (seerr.data.plexUrl ?? undefined) : undefined

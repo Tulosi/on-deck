@@ -307,7 +307,7 @@ function UpNextCard({ item, lead }: { item: UserItem; lead: boolean }) {
       </div>
       <div className="flex-1" />
       <Facts item={item} />
-      {user && (item.title.mediaType === 'tv' || item.title.mediaType === 'movie') && (item.plex === 'available' || item.jellyfin === 'available') ? (
+      {user && (item.title.mediaType === 'tv' || item.title.mediaType === 'movie') && (item.plex === 'available' || item.jellyfin === 'available' || item.watchSource === 'jellyfin') ? (
         <ActionsWithServer item={item} lead={lead} />
       ) : item.title.mediaType === 'game' && item.title.steamAppId ? (
         <Actions item={item} lead={lead} open={steamStore(item.title.steamAppId)} launch={steamLaunch(item.title.steamAppId)} />

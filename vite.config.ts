@@ -31,8 +31,14 @@ export default defineConfig(({ mode }) => {
   return {
     base,
     define: { __APP_VERSION__: JSON.stringify(appVersion()) },
-    // Live updates aren't used: a small stand-in replaces supabase-js's realtime client (see src/lib/realtimeStub.ts).
-    resolve: { alias: { '@supabase/realtime-js': fileURLToPath(new URL('./src/lib/realtimeStub.ts', import.meta.url)) } },
+    // Live updates and file storage aren't used: small stand-ins replace supabase-js's realtime and storage clients
+    // (see src/lib/realtimeStub.ts and storageStub.ts).
+    resolve: {
+      alias: {
+        '@supabase/realtime-js': fileURLToPath(new URL('./src/lib/realtimeStub.ts', import.meta.url)),
+        '@supabase/storage-js': fileURLToPath(new URL('./src/lib/storageStub.ts', import.meta.url)),
+      },
+    },
     plugins: [
       react(),
       tailwindcss(),

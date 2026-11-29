@@ -223,6 +223,8 @@ interface AvailabilityRow {
   title_id: string
   plex_status: string | null
   jellyfin_status: string | null
+  plex_link?: string | null
+  jellyfin_link?: string | null
   streaming: string[]
   available: boolean
   became_available_at: string | null
@@ -244,6 +246,8 @@ function withAvailability(item: UserItem, a: AvailabilityRow | undefined): UserI
     ...item,
     plex: a.plex_status ? PLEX_DOT[a.plex_status] : undefined,
     jellyfin: (a.jellyfin_status as UserItem['jellyfin']) ?? undefined,
+    plexLink: a.plex_link ?? undefined,
+    jellyfinLink: a.jellyfin_link ?? undefined,
     available: a.available,
     availableVia: [
       ...(a.plex_status === 'available' || a.plex_status === 'partial' ? ['Plex'] : []),
@@ -287,7 +291,7 @@ export function useItems() {
         .order('created_at', { ascending: false })
       const availReq = supabase!
         .from('user_availability')
-        .select('title_id, plex_status, jellyfin_status, streaming, available, became_available_at, checked_at')
+        .select('title_id, plex_status, jellyfin_status, plex_link, jellyfin_link, streaming, available, became_available_at, checked_at')
       const pricesReq = supabase!
         .from('profiles')
         .select('country_code')
@@ -448,18 +452,28 @@ export function useAddFromTmdb() {
 
 /** Asks the server to (re)check availability. Returns how many stale titles are still left. */
 export async function refreshAvailability(opts: { titleIds?: string[]; before?: string } = {}): Promise<number> {
-  if (!supabase) return 0
+  return (await refreshAvailabilityBatch(opts)).remaining
+}
+
+/** One batch: how many titles it checked, and how many are still due. */
+async function refreshAvailabilityBatch(opts: { titleIds?: string[]; before?: string } = {}): Promise<{ checked: number; remaining: number }> {
+  if (!supabase) return { checked: 0, remaining: 0 }
   const { data, error } = await supabase.functions.invoke('availability', { body: { action: 'refresh', ...opts } })
   if (error) throw await functionError(error)
-  return (data?.remaining as number) ?? 0
+  return { checked: (data?.checked as number) ?? 0, remaining: (data?.remaining as number) ?? 0 }
 }
 
 /** Asks the server to (re)fetch game prices. Returns how many are still due. */
 export async function refreshPrices(opts: { titleIds?: string[]; before?: string } = {}): Promise<number> {
-  if (!supabase) return 0
+  return (await refreshPricesBatch(opts)).remaining
+}
+
+/** One batch: how many titles it checked, and how many are still due. */
+async function refreshPricesBatch(opts: { titleIds?: string[]; before?: string } = {}): Promise<{ checked: number; remaining: number }> {
+  if (!supabase) return { checked: 0, remaining: 0 }
   const { data, error } = await supabase.functions.invoke('prices', { body: { action: 'refresh', ...opts } })
   if (error) throw await functionError(error)
-  return (data?.remaining as number) ?? 0
+  return { checked: (data?.checked as number) ?? 0, remaining: (data?.remaining as number) ?? 0 }
 }
 
 const pricesStarted = new Set<string>()
@@ -474,8 +488,9 @@ export function usePriceRefresh() {
     void (async () => {
       try {
         for (let i = 0; i < 5; i++) {
-          const remaining = await refreshPrices()
-          await queryClient.invalidateQueries({ queryKey: libraryKey(user.id) })
+          const { checked, remaining } = await refreshPricesBatch()
+          // Nothing was due (the usual case): the list already has it all, so don't download it again.
+          if (checked > 0) await queryClient.invalidateQueries({ queryKey: libraryKey(user.id) })
           if (remaining === 0) break
         }
       } catch (err) {
@@ -501,8 +516,9 @@ export function useAvailabilityRefresh() {
     void (async () => {
       try {
         for (let i = 0; i < 10; i++) {
-          const remaining = await refreshAvailability()
-          await queryClient.invalidateQueries({ queryKey: libraryKey(user.id) })
+          const { checked, remaining } = await refreshAvailabilityBatch()
+          // Nothing was due (the usual case): the list already has it all, so don't download it again.
+          if (checked > 0) await queryClient.invalidateQueries({ queryKey: libraryKey(user.id) })
           if (remaining === 0) break
         }
       } catch (err) {
@@ -679,7 +695,14 @@ export function useUpdateItem() {
     // Signed out: the sample sandbox. The change above is the whole save.
     if (!user) return
 
-    const { error } = await supabase!.from('user_items').update(row).eq('id', item.id)
+    // Read back only what the database sets itself (triggers stamp updated_at and last_activity_at), rather than
+    // downloading the whole library again after every tap.
+    const { data: saved, error } = await supabase!
+      .from('user_items')
+      .update(row)
+      .eq('id', item.id)
+      .select('updated_at, last_activity_at, started_at, completed_at, stalled_at')
+      .single()
     if (error) {
       // Put back just this title: a whole-list snapshot would also undo (or redo) other saves running at the same
       // time, e.g. a bulk change where every save fails.
@@ -688,8 +711,21 @@ export function useUpdateItem() {
       void queryClient.invalidateQueries({ queryKey: key })
       throw error
     }
-    // Re-sync with the database once the write has landed (no-op visually when it matches).
-    void queryClient.invalidateQueries({ queryKey: key })
+    const r = saved as { updated_at: string; last_activity_at: string | null; started_at: string | null; completed_at: string | null; stalled_at: string | null }
+    queryClient.setQueryData<UserItem[]>(key, (items) =>
+      items?.map((i) =>
+        i.id === item.id
+          ? {
+              ...i,
+              updatedAt: r.updated_at,
+              lastActivityAt: r.last_activity_at ?? undefined,
+              startedAt: r.started_at ?? undefined,
+              completedAt: r.completed_at ?? undefined,
+              stalledAt: r.stalled_at ?? undefined,
+            }
+          : i,
+      ),
+    )
   }
 }
 

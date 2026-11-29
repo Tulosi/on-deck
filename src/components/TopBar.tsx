@@ -4,6 +4,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '../lib/auth'
 import { useSampleCardOpen } from '../lib/sampleCard'
 import { supabase } from '../lib/supabase'
+import { clearOfflineCache } from '../lib/offlineCache'
 import { Logo } from './Logo'
 import { NotificationBell } from './NotificationBell'
 import { SearchBox } from './SearchBox'
@@ -23,6 +24,7 @@ export function TopBar() {
   async function signOut() {
     await supabase?.auth.signOut()
     queryClient.clear()
+    void clearOfflineCache()
   }
 
   return (

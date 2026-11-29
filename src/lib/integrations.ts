@@ -529,23 +529,29 @@ export function useTrackedWatch(item: { title: Title; watchSource?: WatchSource 
 /**
  * Where a title's Open / Watch button should go: the server that tracks it (the title page's
  * "Track from" choice), else Plex, else Jellyfin/Emby, whichever has a link. Same order as pickSource.
- * Plex links come from Seerr; Jellyfin/Emby links from the server itself.
+ * Uses the links the availability check saved; only asks the servers live when one isn't saved yet.
  */
 export function useServerLink(
-  item: { title: Title; plex?: string | null; jellyfin?: string | null; watchSource?: WatchSource } | null | undefined,
+  item:
+    | { title: Title; plex?: string | null; jellyfin?: string | null; plexLink?: string; jellyfinLink?: string; watchSource?: WatchSource }
+    | null
+    | undefined,
 ): { href: string; name: string } | undefined {
   const onScreen = !!item && (item.title.mediaType === 'tv' || item.title.mediaType === 'movie')
+  const wantsJf = item?.watchSource === 'jellyfin'
   const onPlex = onScreen && item!.plex === 'available'
-  // Set to track from Jellyfin/Emby: ask it directly, as the title page does, since the stored availability can
-  // lag behind (e.g. checked before the server was linked).
-  const onJf = onScreen && (item!.jellyfin === 'available' || item!.watchSource === 'jellyfin')
-  const seerr = useSeerrStatus(onPlex ? item!.title : null)
-  const jf = useJellyfinWatch(onJf ? item!.title : null)
-  const plexUrl = seerr.data?.configured ? (seerr.data.plexUrl ?? undefined) : undefined
-  const jfUrl = jf.data?.configured && jf.data.found ? jf.data.itemUrl : undefined
-  const plexLink = plexUrl ? { href: plexUrl, name: 'Plex' } : undefined
-  const jfLink = jfUrl ? { href: jfUrl, name: jfName() } : undefined
-  return item?.watchSource === 'jellyfin' ? (jfLink ?? plexLink) : (plexLink ?? jfLink)
+  // Set to track from Jellyfin/Emby: ask it even if stored availability says otherwise (it can lag behind).
+  const onJf = onScreen && (item!.jellyfin === 'available' || wantsJf)
+  // A live lookup only for the server the button would use, and only when no link is saved for it.
+  const needJf = onJf && !item!.jellyfinLink && (wantsJf || !(onPlex && item!.plexLink))
+  const needPlex = onPlex && !item!.plexLink && !(wantsJf && item!.jellyfinLink)
+  const seerr = useSeerrStatus(needPlex ? item!.title : null)
+  const jf = useJellyfinWatch(needJf ? item!.title : null)
+  const plexUrl = item?.plexLink ?? (seerr.data?.configured ? (seerr.data.plexUrl ?? undefined) : undefined)
+  const jfUrl = item?.jellyfinLink ?? (jf.data?.configured && jf.data.found ? jf.data.itemUrl : undefined)
+  const plexLink = onPlex && plexUrl ? { href: plexUrl, name: 'Plex' } : undefined
+  const jfLink = onJf && jfUrl ? { href: jfUrl, name: jfName() } : undefined
+  return wantsJf ? (jfLink ?? plexLink) : (plexLink ?? jfLink)
 }
 
 export type Availability =

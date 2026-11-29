@@ -6,7 +6,7 @@
 // again while `remaining` > 0. Due = not checked in the last 12 h, or — when `before` is given (e.g. after
 // the user changed region / services / Seerr) — checked before that moment. Caller must be signed in.
 import { admin, HttpError, json, requireUser, serve } from '../_shared/http.ts'
-import { libraryIndex } from '../_shared/jellyfinApi.ts'
+import { itemUrl, libraryIndex, type JfServer } from '../_shared/jellyfinApi.ts'
 import { checkSeerrUrl, loadIntegration } from '../_shared/plex.ts'
 import { watchProviders } from '../_shared/providers.ts'
 import { details, keyAuth, login, mapStatus } from '../_shared/seerr.ts'
@@ -105,13 +105,16 @@ serve(async (req) => {
   let jellyfin: Map<string, string> | null = null
   const { data: jf } = await db
     .from('user_integrations')
-    .select('jellyfin_url, jellyfin_token, jellyfin_user_id, jellyfin_product, jellyfin_seerr_url, jellyfin_seerr_key, jellyfin_seerr_user')
+    .select('jellyfin_url, jellyfin_token, jellyfin_user_id, jellyfin_server_id, jellyfin_product, jellyfin_seerr_url, jellyfin_seerr_key, jellyfin_seerr_user')
     .eq('user_id', user.id)
     .maybeSingle()
   const jellyfinLinked = !!(jf?.jellyfin_url && jf.jellyfin_token && jf.jellyfin_user_id)
-  if (jellyfinLinked) {
+  const jfServer: JfServer | null = jellyfinLinked
+    ? { url: jf!.jellyfin_url, token: jf!.jellyfin_token, deviceId: `on-deck-${user.id}`, product: jf!.jellyfin_product }
+    : null
+  if (jfServer) {
     try {
-      jellyfin = await libraryIndex({ url: jf!.jellyfin_url, token: jf!.jellyfin_token, deviceId: `on-deck-${user.id}`, product: jf!.jellyfin_product }, jf!.jellyfin_user_id)
+      jellyfin = await libraryIndex(jfServer, jf!.jellyfin_user_id)
     } catch (err) {
       console.error('jellyfin library read failed — keeping stored Jellyfin status this run', err)
     }
@@ -134,11 +137,13 @@ serve(async (req) => {
 
     // Plex via Seerr (null when not set up, or when this lookup fails — keep the previous value then).
     let plexStatus: string | null = null
+    let plexLink: string | null = null
     let plexChecked = false
     if (seerr) {
       try {
         const d = await details(seerr.base, seerr.cookie, t.media_type, tmdbId)
         plexStatus = mapStatus(d?.mediaInfo?.status)
+        plexLink = onServer(plexStatus) ? (d?.mediaInfo?.plexUrl ?? d?.mediaInfo?.mediaUrl ?? null) : null
         plexChecked = true
       } catch (err) {
         console.error('seerr lookup failed', t.id, err)
@@ -163,7 +168,9 @@ serve(async (req) => {
     // If a lookup failed, don't overwrite the stored value with "unknown".
     if ((seerr && !plexChecked) || !streamingChecked || (jellyfinLinked && !jellyfin)) continue
 
-    let jellyfinStatus: string | null = jellyfin ? (jellyfin.has(`${t.media_type}:${tmdbId}`) ? 'available' : 'missing') : null
+    const jfItemId = jellyfin?.get(`${t.media_type}:${tmdbId}`)
+    let jellyfinStatus: string | null = jellyfin ? (jfItemId ? 'available' : 'missing') : null
+    const jellyfinLink = jfServer && jfItemId ? itemUrl(jfServer, jfItemId, jf!.jellyfin_server_id ?? '') : null
     if (jellyfinStatus === 'missing' && jfSeerr) {
       try {
         const st = mapStatus((await details(jfSeerr.base, jfSeerr.auth, t.media_type, tmdbId))?.mediaInfo?.status)
@@ -181,6 +188,8 @@ serve(async (req) => {
       title_id: t.id,
       plex_status: plexStatus,
       jellyfin_status: jellyfinStatus,
+      plex_link: plexLink,
+      jellyfin_link: jellyfinLink,
       streaming,
       country,
       available,

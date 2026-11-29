@@ -92,6 +92,9 @@ export interface UserItem {
   plex?: PlexStatus
   /** Movies/TV only — on the user's Jellyfin, or requested on its Seerr (undefined = not linked / not checked yet). */
   jellyfin?: PlexStatus
+  /** Where it opens on the user's Plex / Jellyfin (or Emby), saved by the availability check. */
+  plexLink?: string
+  jellyfinLink?: string
   /** Movies/TV: on Plex or one of the user's streaming services (stored; undefined = not checked yet). */
   available?: boolean
   /** Movies/TV: where — "Plex", "Jellyfin" and/or service names. */

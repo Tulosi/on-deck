@@ -1,19 +1,21 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient } from '@tanstack/react-query'
+import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client'
+import { CACHE_BUSTER, persister, shouldKeep } from './lib/offlineCache'
 import '@fontsource-variable/chivo'
 import '@fontsource-variable/chivo-mono'
 import './index.css'
 import { AppShell } from './components/AppShell'
 import { Home } from './pages/Home'
-import { Library } from './pages/Library'
 import { NotFound } from './pages/Placeholders'
 import { lazyPage } from './components/LazyPage'
 import { watchForUpdates } from './lib/pwaUpdate'
 
 // Home and Library are where most visits land, so they ship in the main bundle.
 // Everything else loads when first opened.
+const Library = lazyPage(() => import('./pages/Library'), 'Library')
 const TitleDetail = lazyPage(() => import('./pages/TitleDetail'), 'TitleDetail')
 const TitlePreview = lazyPage(() => import('./pages/TitlePreview'), 'TitlePreview')
 const Login = lazyPage(() => import('./pages/Login'), 'Login')
@@ -34,14 +36,18 @@ function RedirectWaitlist() {
 }
 import { AuthProvider } from './lib/auth'
 
+// gcTime: kept a day, so the copy saved on this device (offlineCache) can be restored on the next visit.
 const queryClient = new QueryClient({
-  defaultOptions: { queries: { staleTime: 5 * 60_000, refetchOnWindowFocus: false } },
+  defaultOptions: { queries: { staleTime: 5 * 60_000, gcTime: 24 * 60 * 60_000, refetchOnWindowFocus: false } },
 })
 
-// The title page is opened from almost everywhere: load its code once the app is idle, so the first poster tap
+// The title page is opened from almost everywhere, and Library is one tap away: load their code once the app is idle, so the first poster tap
 // can morph straight into it instead of waiting on a loading placeholder.
 const idle = window.requestIdleCallback ?? ((cb: () => void) => setTimeout(cb, 1500))
-idle(() => TitleDetail.preload())
+idle(() => {
+  TitleDetail.preload()
+  Library.preload()
+})
 
 watchForUpdates()
 
@@ -50,7 +56,10 @@ const basename = import.meta.env.BASE_URL.replace(/\/$/, '')
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <QueryClientProvider client={queryClient}>
+    <PersistQueryClientProvider
+      client={queryClient}
+      persistOptions={{ persister, buster: CACHE_BUSTER, maxAge: 7 * 24 * 60 * 60_000, dehydrateOptions: { shouldDehydrateQuery: shouldKeep } }}
+    >
       <AuthProvider>
       <BrowserRouter basename={basename}>
         <Routes>
@@ -80,6 +89,6 @@ createRoot(document.getElementById('root')!).render(
         </Routes>
       </BrowserRouter>
       </AuthProvider>
-    </QueryClientProvider>
+    </PersistQueryClientProvider>
   </StrictMode>,
 )

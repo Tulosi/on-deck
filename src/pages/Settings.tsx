@@ -279,7 +279,7 @@ function PhoneTabsSection({ open }: { open: boolean }) {
     >
       <summary className="flex cursor-pointer list-none items-center gap-3 rounded-lg p-4 select-none sm:p-5 [&::-webkit-details-marker]:hidden">
         <div className="min-w-0 flex-1">
-          <span className="block text-lg font-semibold tracking-tight text-fg">Phone tab bar</span>
+          <span className="block text-lg font-semibold tracking-tight text-fg">Phone navigation bar</span>
           <span className="mt-1 block text-sm text-muted">Choose up to five pages for the bar at the bottom of your phone. Everything else is under More.</span>
         </div>
         <ChevronDown className="size-4 flex-none text-muted transition-transform group-open:rotate-180" aria-hidden="true" />
@@ -297,7 +297,7 @@ const JUMPS: [id: string, label: string][] = [
   ['streaming', 'Streaming'],
   ['notifications', 'Notifications'],
   ['collections', 'Collections'],
-  ['navigation', 'Phone tab bar'],
+  ['navigation', 'Phone navigation bar'],
   ['data', 'Your data'],
 ]
 
@@ -307,7 +307,7 @@ const PREVIEW: [title: string, what: string][] = [
   ['Region and streaming', 'Choose your country and services, so On Deck flags what’s available where.'],
   ['Notifications', 'Get alerts for releases, new seasons and game price drops.'],
   ['Collections', 'Turn the Waitlist, Early Access and Deals collections on or off.'],
-  ['Phone tab bar', 'Choose the pages in the bar at the bottom of your phone.'],
+  ['Phone navigation bar', 'Choose the pages in the bar at the bottom of your phone.'],
   ['Your data', 'Share your list, or back it up to a file and restore it.'],
 ]
 

@@ -53,7 +53,7 @@ export function PhoneTabsSettings() {
     <div className="space-y-4">
       <div className="space-y-2">
         <p className="text-xs font-medium text-muted">
-          Tab bar ({tabs.length} of {MAX_TABS})
+          Navigation bar ({tabs.length} of {MAX_TABS})
         </p>
         <ul className="space-y-1.5" onPointerMove={onMove}>
           {tabs.map((k, i) => {
@@ -120,7 +120,7 @@ export function PhoneTabsSettings() {
       <div className="space-y-2">
         <p className="text-xs font-medium text-muted">Under More</p>
         {available.length === 0 ? (
-          <p className="text-xs text-faint">Everything is in the tab bar.</p>
+          <p className="text-xs text-faint">Everything is in the navigation bar.</p>
         ) : (
           <ul className="space-y-1.5">
             {available.map((k) => {
@@ -131,7 +131,7 @@ export function PhoneTabsSettings() {
                   <button
                     type="button"
                     onClick={() => commit(full ? [...tabs.slice(0, -1), k] : [...tabs, k])}
-                    aria-label={full ? `Add ${item.label} to the tab bar in place of ${navItem(tabs[tabs.length - 1]).label}` : `Add ${item.label} to the tab bar`}
+                    aria-label={full ? `Add ${item.label} to the navigation bar in place of ${navItem(tabs[tabs.length - 1]).label}` : `Add ${item.label} to the navigation bar`}
                     className="flex w-full items-center gap-2 rounded-lg border border-dashed border-line py-1 pr-1 pl-3 text-left hover:border-accent hover:bg-raised"
                   >
                     <Icon className="size-4 text-muted" strokeWidth={1.75} />

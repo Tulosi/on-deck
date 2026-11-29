@@ -127,7 +127,7 @@ function MoreSheet({ keys, onClose }: { keys: NavKey[]; onClose: () => void }) {
             <Settings className="size-[18px]" strokeWidth={1.75} /> Settings
           </Link>
           <Link to="/settings#navigation" onClick={onClose} className={clsx(row, 'text-muted')}>
-            <SlidersHorizontal className="size-[18px]" strokeWidth={1.75} /> Customize tab bar
+            <SlidersHorizontal className="size-[18px]" strokeWidth={1.75} /> Customize navigation bar
           </Link>
         </div>
       </div>

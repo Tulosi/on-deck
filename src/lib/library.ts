@@ -10,6 +10,7 @@ import { useAuth } from './auth'
 import { allAiredWatched, isOngoing, seasonsOf } from './seasons'
 import { supabase } from './supabase'
 import { jfName } from './jfName'
+import { playedOf } from './gameSource'
 
 // ─── Row shapes (mirror supabase/migrations) ───────────────────────────────
 
@@ -49,7 +50,7 @@ interface ItemRow {
   current_season: number | null
   current_episode: number | null
   plex_sync: boolean
-  watch_source: 'plex' | 'jellyfin' | null
+  watch_source: 'plex' | 'jellyfin' | 'steam' | 'gog' | null
   notify: boolean | null
   rating_skipped: string[] | null
   stalled_at: string | null
@@ -64,6 +65,8 @@ interface ItemRow {
   season_overrides: Record<string, SeasonOverride> | null
   steam_playtime_minutes: number | null
   steam_last_played: string | null
+  gog_playtime_minutes: number | null
+  gog_last_played: string | null
   title: TitleRow
 }
 
@@ -112,7 +115,9 @@ function toUserItem(row: ItemRow): UserItem {
     priority: row.priority ?? undefined,
     notes: row.notes ?? undefined,
     plexSync: row.plex_sync ?? true,
-    watchSource: row.watch_source ?? undefined,
+    // One column holds both choices: Plex / Jellyfin for movies and TV, Steam / GOG for games.
+    watchSource: row.watch_source === 'plex' || row.watch_source === 'jellyfin' ? row.watch_source : undefined,
+    gameSource: row.watch_source === 'steam' || row.watch_source === 'gog' ? row.watch_source : undefined,
     notify: row.notify ?? true,
     ratingSkipped: row.rating_skipped ?? [],
     stalledAt: row.stalled_at ?? undefined,
@@ -127,6 +132,8 @@ function toUserItem(row: ItemRow): UserItem {
     seasonOverrides: row.season_overrides ?? {},
     steamPlaytimeMinutes: row.steam_playtime_minutes ?? undefined,
     steamLastPlayed: row.steam_last_played ?? undefined,
+    gogPlaytimeMinutes: row.gog_playtime_minutes ?? undefined,
+    gogLastPlayed: row.gog_last_played ?? undefined,
     tvProgress:
       row.current_season != null ? { season: row.current_season, episode: row.current_episode ?? 1 } : undefined,
     title: {
@@ -150,6 +157,7 @@ function toUserItem(row: ItemRow): UserItem {
             : undefined,
       details: t.metadata,
       steamAppId: Number(t.external_ids?.steam_appid) || undefined,
+      gogId: Number(t.external_ids?.gog_id) || undefined,
       imdbId: typeof t.external_ids?.imdb_id === 'string' ? t.external_ids.imdb_id : undefined,
       ratings: {
         imdb: t.ratings.imdb ?? undefined,
@@ -206,6 +214,8 @@ export function previewItem(t: TitleRow): UserItem {
     season_overrides: null,
     steam_playtime_minutes: null,
     steam_last_played: null,
+    gog_playtime_minutes: null,
+    gog_last_played: null,
     title: t,
   })
 }
@@ -286,7 +296,7 @@ export function useItems() {
       const itemsReq = supabase!
         .from('user_items')
         .select(
-          'id, owned, progress, verdict, favourite, priority, notes, current_season, current_episode, plex_sync, watch_source, notify, rating_skipped, stalled_at, archived_at, completed_at, started_at, created_at, updated_at, last_activity_at, snoozed_until, past_completions, season_overrides, steam_playtime_minutes, steam_last_played, title:titles(*)',
+          'id, owned, progress, verdict, favourite, priority, notes, current_season, current_episode, plex_sync, watch_source, notify, rating_skipped, stalled_at, archived_at, completed_at, started_at, created_at, updated_at, last_activity_at, snoozed_until, past_completions, season_overrides, steam_playtime_minutes, steam_last_played, gog_playtime_minutes, gog_last_played, title:titles(*)',
         )
         .order('created_at', { ascending: false })
       const availReq = supabase!
@@ -590,6 +600,8 @@ export interface ItemPatch {
   plexSync?: boolean
   /** On both Plex and Jellyfin: which one tracks it (null = automatic). */
   watchSource?: 'plex' | 'jellyfin' | null
+  /** Games on both Steam and GOG: which one tracks it (null = automatic). Same column as watchSource. */
+  gameSource?: 'steam' | 'gog' | null
   /** TV: per-season completion overrides; omitted seasons are auto. */
   seasonOverrides?: Record<string, SeasonOverride>
   /** Release, availability and price alerts for this title. */
@@ -629,6 +641,7 @@ export function useUpdateItem() {
     if (patch.notes !== undefined) row.notes = patch.notes?.trim() ? patch.notes : null
     if (patch.plexSync !== undefined) row.plex_sync = patch.plexSync
     if (patch.watchSource !== undefined) row.watch_source = patch.watchSource
+    if (patch.gameSource !== undefined) row.watch_source = patch.gameSource
     if (patch.notify !== undefined) row.notify = patch.notify
     if (patch.ratingSkipped !== undefined) row.rating_skipped = patch.ratingSkipped
     if (patch.archived !== undefined) row.archived_at = patch.archived ? new Date().toISOString() : null
@@ -684,6 +697,7 @@ export function useUpdateItem() {
               ...(patch.tvProgress !== undefined && { tvProgress: patch.tvProgress ?? undefined }),
               ...(patch.plexSync !== undefined && { plexSync: patch.plexSync }),
               ...(patch.watchSource !== undefined && { watchSource: patch.watchSource ?? undefined }),
+              ...(patch.gameSource !== undefined && { gameSource: patch.gameSource ?? undefined }),
               ...(patch.notify !== undefined && { notify: patch.notify }),
               ...(patch.ratingSkipped !== undefined && { ratingSkipped: patch.ratingSkipped }),
               ...(patch.archived !== undefined && { archivedAt: patch.archived ? new Date().toISOString() : undefined }),
@@ -784,8 +798,8 @@ export function useRenewalCheck() {
         if (statusMovesTried.has(key) || keptWaiting().includes(item.id)) continue
         statusMovesTried.add(key)
         const dates = { startedAt: item.startedAt ?? null, completedAt: item.completedAt ?? null, stalledAt: item.stalledAt ?? null }
-        // Played it in Early Access (Steam play time or a start date): back to Playing it. Otherwise Want to play.
-        const played = (item.steamPlaytimeMinutes ?? 0) > 0 || !!item.startedAt
+        // Played it in Early Access (Steam / GOG play time or a start date): back to Playing it. Otherwise Want to play.
+        const played = (playedOf(item).minutes ?? 0) > 0 || !!item.startedAt
         const to: Progress = played ? 'in_progress' : 'wanted'
         void update(item, { progress: to, dates })
           .then(() =>

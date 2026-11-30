@@ -1,4 +1,4 @@
-// Settings → Connections: Plex, Jellyfin (each with its own optional Seerr) and Steam.
+// Settings → Connections: Plex, Jellyfin (each with its own optional Seerr), Steam and GOG.
 import {
   ConnectedTo,
   LoadingRow,
@@ -41,6 +41,8 @@ import { refreshAvailability } from '../lib/library'
 import { productLabel, setJfProduct, type JfProduct } from '../lib/jfName'
 import { checkSteamOwned, startSteamLogin, steamReplyParams, unlinkSteam, verifySteam } from '../lib/steam'
 import { undoable } from '../lib/toast'
+import { checkGogOwned, linkGog, unlinkGog } from '../lib/gog'
+import clsx from 'clsx'
 
 /** A typed server address: trims it, drops trailing slashes, and adds https:// when no scheme was typed (blank stays blank). */
 function cleanUrl(raw: string): string {
@@ -224,6 +226,174 @@ export function SteamSection() {
                 }
               }}
               label="Suggest your new Steam games on Home"
+            />
+          </div>
+        </ServerRow>
+      )}
+    </ServerBox>
+  )
+}
+
+// ─── GOG ───────────────────────────────────────────────────────────────────
+
+/**
+ * GOG has no sign-in for other apps, so this links a public GOG profile by username: its game list gives ownership,
+ * play time (time played through GOG Galaxy) and last played.
+ */
+export function GogSection() {
+  const queryClient = useQueryClient()
+  const { user } = useAuth()
+  const profile = useProfile()
+  const updateProfile = useUpdateProfile()
+  const [username, setUsername] = useState('')
+  const [linking, setLinking] = useState(false)
+  const [checking, setChecking] = useState(false)
+  const [gone, setGone] = useState(false)
+  const [note, setNote] = useState<Note>(null)
+  const [libraryNote, setLibraryNote] = useState<Note>(null)
+  const field = useFieldError(note)
+
+  const refresh = () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['profile', user?.id] }),
+      queryClient.invalidateQueries({ queryKey: ['library', user?.id] }),
+    ])
+
+  async function checkLibrary() {
+    setChecking(true)
+    setLibraryNote(null)
+    try {
+      const r = await checkGogOwned()
+      await refresh()
+      setLibraryNote(
+        r.private
+          ? { ok: false, text: 'Your GOG profile is private. In GOG’s privacy settings, let everyone see your profile.' }
+          : {
+              ok: true,
+              text:
+                [
+                  r.newlyOwned ? `${r.newlyOwned} newly owned.` : '',
+                  r.newlyStarted ? `${r.newlyStarted} moved to In progress.` : '',
+                ]
+                  .filter(Boolean)
+                  .join(' ') || 'Nothing new.',
+            },
+      )
+    } catch (err) {
+      setLibraryNote({ ok: false, text: friendlyError(err) })
+    } finally {
+      setChecking(false)
+    }
+  }
+
+  async function connect(e: React.FormEvent) {
+    e.preventDefault()
+    if (!username.trim()) return
+    setLinking(true)
+    setNote(null)
+    try {
+      const r = await linkGog(username)
+      setUsername('')
+      setGone(false)
+      await refresh()
+      setNote({ ok: true, text: `Found ${r.games} game${r.games === 1 ? '' : 's'} on your GOG profile.` })
+      await checkLibrary()
+    } catch (err) {
+      setNote({ ok: false, text: friendlyError(err) })
+    } finally {
+      setLinking(false)
+    }
+  }
+
+  function disconnect() {
+    setNote(null)
+    setLibraryNote(null)
+    undoable({
+      message: 'Disconnected GOG',
+      failMessage: 'Couldn’t disconnect GOG. Try again.',
+      hide: () => setGone(true),
+      restore: () => setGone(false),
+      commit: async () => {
+        await unlinkGog()
+        await refresh()
+        setGone(false)
+      },
+    })
+  }
+
+  const linked = !!profile.data?.gog_username && !gone
+  return (
+    <ServerBox id="gog" title="GOG" description="Mark the games you own on GOG and pick up their play time from GOG Galaxy.">
+      <ServerRow label="Profile">
+        {profile.isLoading ? (
+          <LoadingRow label="Loading GOG" />
+        ) : linked ? (
+          <>
+            <ConnectedTo name={profile.data!.gog_username!} />
+            <RowActions>
+              <Link to="/import/gog" className={primaryButtonClass}>
+                Import from GOG…
+              </Link>
+              <button type="button" onClick={disconnect} aria-label="Disconnect GOG" className={quietButtonClass}>
+                Disconnect
+              </button>
+            </RowActions>
+          </>
+        ) : (
+          <form onSubmit={(e) => void connect(e)} className="space-y-2">
+            <div className="flex flex-wrap gap-2">
+              <input
+                ref={field.ref}
+                {...field.fieldProps}
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                placeholder="GOG username"
+                aria-label="GOG username"
+                autoCapitalize="off"
+                autoCorrect="off"
+                spellCheck={false}
+                className={clsx(inputClass, 'min-w-0 flex-1 basis-48')}
+              />
+              <button type="submit" disabled={linking || !username.trim()} className={primaryButtonClass}>
+                {linking && <Loader2 className="size-4 animate-spin" />}
+                Connect GOG
+              </button>
+            </div>
+            <p className="text-xs text-faint">
+              GOG has no sign-in for other apps, so On Deck reads your public profile. In GOG’s privacy settings, let everyone see
+              your profile. Play time counts only games started through GOG Galaxy.
+            </p>
+          </form>
+        )}
+        <RowMessage note={note} id={field.msgId} />
+      </ServerRow>
+      {linked && (
+        <ServerRow label="Library">
+          <RowActions>
+            <button type="button" onClick={() => void checkLibrary()} disabled={checking} className={buttonClass}>
+              {checking && <Loader2 className="size-4 animate-spin" />}
+              Check library now
+            </button>
+          </RowActions>
+          <RowMessage note={libraryNote} />
+        </ServerRow>
+      )}
+      {linked && (
+        <ServerRow label="New games">
+          <div className="sm:pt-2">
+            <Toggle
+              checked={!!profile.data?.gog_sync}
+              onChange={async (on) => {
+                setNote(null)
+                try {
+                  // Switching on takes a fresh baseline: only games bought from now on are offered.
+                  await updateProfile({ gog_sync: on, ...(on ? { gog_seen_ids: null } : {}) })
+                  await queryClient.invalidateQueries({ queryKey: ['gog-new'] })
+                } catch (err) {
+                  setNote({ ok: false, text: friendlyError(err) })
+                }
+              }}
+              label="Suggest your new GOG games on Home"
             />
           </div>
         </ServerRow>

@@ -2,7 +2,9 @@ import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'rea
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import clsx from 'clsx'
-import { steamLaunch, steamStore } from '../lib/steam'
+import { steamStore } from '../lib/steam'
+import { gameLaunch } from '../lib/gameLinks'
+import { LaunchIcon, launchHint } from './LaunchIcon'
 import { RollingText } from './RollingText'
 import type { UserItem } from '../types'
 import { episodeCode, upNext } from '../lib/home'
@@ -13,7 +15,6 @@ import { markWatched } from '../lib/markWatched'
 import { serverLabel } from '../lib/servers'
 import { statusLabel } from '../lib/statusLabels'
 import type { MediaType } from '../types'
-import { SteamIcon } from './SteamIcon'
 import { Cover } from './Cover'
 
 const NOUN: Record<MediaType, string> = { movie: 'movie', tv: 'show', game: 'game', book: 'book' }
@@ -310,7 +311,10 @@ function UpNextCard({ item, lead }: { item: UserItem; lead: boolean }) {
       {user && (item.title.mediaType === 'tv' || item.title.mediaType === 'movie') && (item.plex === 'available' || item.jellyfin === 'available' || item.watchSource === 'jellyfin') ? (
         <ActionsWithServer item={item} lead={lead} />
       ) : item.title.mediaType === 'game' && item.title.steamAppId ? (
-        <Actions item={item} lead={lead} open={steamStore(item.title.steamAppId)} launch={steamLaunch(item.title.steamAppId)} />
+        <Actions item={item} lead={lead} open={steamStore(item.title.steamAppId)} launch={gameLaunch(item)} />
+      ) : item.title.mediaType === 'game' && gameLaunch(item) ? (
+        // On GOG only (no Steam store page): opening it in GOG Galaxy is the main action.
+        <Actions item={item} lead={lead} open={gameLaunch(item)} />
       ) : (
         <Actions item={item} lead={lead} />
       )}
@@ -374,7 +378,7 @@ function Actions({
   item: UserItem
   lead: boolean
   open?: { label: string; short?: string; href: string }
-  launch?: { label: string; href: string }
+  launch?: { label: string; short?: string; href: string }
 }) {
   const primary = lead ? lemon : quietMain
   const update = useUpdateItem()
@@ -416,12 +420,12 @@ function Actions({
             <a
               href={launch.href}
               aria-label={launch.label}
-              title="Start the game in the Steam app"
+              title={launchHint(launch.href)}
               className="flex h-11 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line px-4 text-sm text-fg hover:bg-raised"
             >
-              <SteamIcon className="size-3.5" />
-              {/* A narrow card: just the Steam logo, so Store page keeps its room. */}
-              <span className="hidden @[18.75rem]/actions:inline">{launch.label}</span>
+              <LaunchIcon href={launch.href} className="size-3.5" />
+              {/* A narrow card: just the Steam / GOG icon, so Store page keeps its room. */}
+              <span className="hidden @[18.75rem]/actions:inline">{launch.short ?? launch.label}</span>
             </a>
           )}
           {details(secondary, 'Details')}

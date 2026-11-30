@@ -5,6 +5,7 @@ import { Suspense, ViewTransition } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import { useAvailabilityRefresh, usePriceRefresh, useRenewalCheck, useScoreBackfill } from '../lib/library'
 import { useSteamOwnershipCheck } from '../lib/steam'
+import { useGogOwnershipCheck } from '../lib/gog'
 import { isSupabaseConfigured } from '../lib/supabase'
 import { BottomNav } from './BottomNav'
 import { PageSkeleton } from './LazyPage'
@@ -31,6 +32,7 @@ export function AppShell() {
   useAvailabilityRefresh()
   usePriceRefresh()
   useSteamOwnershipCheck()
+  useGogOwnershipCheck()
   useTimezoneSync()
   useSmartCollectionSync()
   usePlexBackgroundSync()

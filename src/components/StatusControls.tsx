@@ -17,10 +17,11 @@ import { labelClass, Segmented, ArchiveButton, Toggle, Notes, useSaver, SaveStat
 import { episodesBetween, latestAired, TvProgressSection, NextUp } from './TvProgress'
 import { MovieProgressSection, AvailabilityBadge } from './MovieProgress'
 import { jfName } from '../lib/jfName'
+import { gameSourceName, onBothStores, playedOf } from '../lib/gameSource'
 
 /**
  * The main action on a title page, placed right under the title: Status, plus how far along you are
- * (episode for TV, watched state for movies, Steam playtime for games).
+ * (episode for TV, watched state for movies, Steam / GOG playtime for games).
  * Top right: "Owned" (games/books; every tracked title is already in the Library, so it isn't called that) or source availability (movies/TV).
  * Rating, priority and notes live further down, in <TrackingDetails>.
  */
@@ -53,6 +54,8 @@ export function StatusControls({ item }: { item: UserItem }) {
   // Progress: Wanted → In Progress once anything is watched; Watched once the final episode of an
   // ended/cancelled show is watched. A Dropped show is never changed.
   const plexWatch = useTrackedWatch(item)
+  // Games: play time from Steam or GOG (the one picked below when it's on both).
+  const played = playedOf(item)
   const plexSyncActive = !!(plexWatch.data?.configured && plexWatch.data.found && item.plexSync !== false)
   const lastApplied = useRef<string | null>(null)
   useEffect(() => {
@@ -173,18 +176,30 @@ export function StatusControls({ item }: { item: UserItem }) {
         onChange={setProgress}
       />
       <AgainLine item={item} plexSyncActive={plexSyncActive} sourceName={plexWatch.name} save={save} />
-      {type === 'game' && item.steamPlaytimeMinutes != null && (
+      {type === 'game' && played.source && played.minutes != null && (
         <p className="-mt-2 text-xs text-muted">
-          Steam:{' '}
+          {gameSourceName(played.source)}:{' '}
           <span className="font-mono text-fg">
-            {item.steamPlaytimeMinutes < 60
-              ? `${item.steamPlaytimeMinutes} min`
-              : `${(item.steamPlaytimeMinutes / 60).toFixed(1)} h`}
+            {played.minutes < 60 ? `${played.minutes} min` : `${(played.minutes / 60).toFixed(1)} h`}
           </span>{' '}
           played
-          {item.steamLastPlayed &&
-            `, last played ${new Date(item.steamLastPlayed).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}`}
+          {played.lastPlayed &&
+            `, last played ${new Date(played.lastPlayed).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}`}
+          {played.source === 'gog' && played.minutes === 0 && ' (GOG counts only time played through GOG Galaxy)'}
         </p>
+      )}
+
+      {type === 'game' && onBothStores(item) && (
+        <Segmented
+          label="Track from"
+          fit
+          value={played.source ?? 'steam'}
+          options={[
+            { value: 'steam', label: 'Steam' },
+            { value: 'gog', label: 'GOG' },
+          ]}
+          onChange={(v) => void save({ gameSource: v })}
+        />
       )}
 
       {plexWatch.both && (

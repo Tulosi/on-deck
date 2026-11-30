@@ -11,6 +11,7 @@ import { onServer, requestedLabel, serverLabel, serversChecked } from '../lib/se
 import { statusLabel } from '../lib/statusLabels'
 import type { MediaType, UserItem } from '../types'
 import { jfName } from '../lib/jfName'
+import { playedOf } from '../lib/gameSource'
 
 const typeIcon: Record<MediaType, LucideIcon> = { movie: Film, tv: Tv, game: Gamepad2, book: BookOpen }
 
@@ -66,7 +67,8 @@ function lineFor(item: UserItem): Line {
   }
   if (title.mediaType === 'game') {
     const beat = hoursToBeat(item)
-    const played = item.steamPlaytimeMinutes ? item.steamPlaytimeMinutes / 60 : 0
+    const minutes = playedOf(item).minutes
+    const played = minutes ? minutes / 60 : 0
     if (played) return { where: h(played), next: beat ? `of about ${h(beat)}` : 'played', bar: beat ? { done: Math.min(played, beat), total: beat, label: `${h(played)} of about ${h(beat)}` } : undefined }
     const price = !item.owned && item.price ? `${item.price.amount}${item.price.discountPct ? `, ${item.price.discountPct}% off` : ''}` : undefined
     return { where: beat ? `~${h(beat)}` : undefined, next: item.owned ? 'Owned' : price, ready: item.owned || !!item.price?.atLow }

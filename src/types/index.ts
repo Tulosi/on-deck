@@ -28,6 +28,8 @@ export interface Title {
   details?: Record<string, unknown>
   /** Games on Steam: the store app id (for Open in Steam). */
   steamAppId?: number
+  /** Games on GOG: the product id (for Open in GOG Galaxy). */
+  gogId?: number
   /** Movies / TV: IMDb id ("tt0133093"), for links to IMDb. */
   imdbId?: string
   /** All known review scores (the poster shows only `score`). */
@@ -58,6 +60,8 @@ export interface UserItem {
   plexSync?: boolean
   /** On both Plex and Jellyfin: which server's watch history tracks it. Unset = Plex first, then Jellyfin. */
   watchSource?: 'plex' | 'jellyfin'
+  /** Games on both Steam and GOG: which platform's play time and launch link it uses. Unset = Steam first, then GOG. */
+  gameSource?: 'steam' | 'gog'
   /** "Notify me": release, availability and price alerts for this title (default on). */
   notify?: boolean
   /** Home rating prompts dismissed with "Not now" ("title", "s2" …). */
@@ -72,9 +76,12 @@ export interface UserItem {
   pastCompletions?: string[]
   /** When it moved from Want to In progress. */
   startedAt?: string
-  /** Games: playtime and last played, from the linked Steam account. */
+  /** Games: playtime and last played, from the linked Steam account (set = in the Steam library, 0 included). */
   steamPlaytimeMinutes?: number
   steamLastPlayed?: string
+  /** Games: the same from the linked GOG profile (play time counts only games started through GOG Galaxy). */
+  gogPlaytimeMinutes?: number
+  gogLastPlayed?: string
   /** When it was added to the deck / last changed (ISO). */
   addedAt?: string
   updatedAt?: string

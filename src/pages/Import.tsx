@@ -11,7 +11,7 @@ import { useItems } from '../lib/library'
 import { useSlidingIndicator } from '../lib/useSlidingIndicator'
 import { jfName } from '../lib/jfName'
 
-const sourceName = (s: ImportSource) => (s === 'jellyfin' ? jfName() : s === 'steam' ? 'Steam' : 'Plex')
+const sourceName = (s: ImportSource) => (s === 'jellyfin' ? jfName() : s === 'steam' ? 'Steam' : s === 'gog' ? 'GOG' : 'Plex')
 const btn = 'flex h-8 items-center gap-1.5 rounded-md border border-line px-3 text-xs text-fg hover:border-accent disabled:opacity-50'
 
 /** Poster tile (grid view). */
@@ -80,10 +80,10 @@ function Row({ c, on, inLib, skipped, onToggle }: { c: Candidate; on: boolean; i
   )
 }
 
-/** /import/steam, /import/plex and /import/jellyfin: pick which titles to add (Suggested pre-ticked; everything stays editable). */
+/** /import/steam, /import/gog, /import/plex and /import/jellyfin: pick which titles to add (Suggested pre-ticked; everything stays editable). */
 export function ImportPage() {
   const { source: raw } = useParams()
-  const source: ImportSource = raw === 'plex' || raw === 'jellyfin' ? raw : 'steam'
+  const source: ImportSource = raw === 'plex' || raw === 'jellyfin' || raw === 'gog' ? raw : 'steam'
   usePageTitle(`Import from ${sourceName(source)}`)
   const { user, loading } = useAuth()
   const { allItems } = useItems()
@@ -202,8 +202,8 @@ export function ImportPage() {
 
       {cands.isLoading ? (
         <p className="flex items-center gap-2 py-12 text-sm text-muted">
-          <Loader2 className="size-4 animate-spin" /> Reading your {sourceName(source)} {source === 'steam' ? 'library and wishlist' : 'watch history'}…
-          {source !== 'steam' && ' (this can take ~20 seconds)'}
+          <Loader2 className="size-4 animate-spin" /> Reading your {sourceName(source)} {source === 'steam' ? 'library and wishlist' : source === 'gog' ? 'games' : 'watch history'}…
+          {source !== 'steam' && source !== 'gog' && ' (this can take ~20 seconds)'}
         </p>
       ) : cands.error ? (
         <p className="py-12 text-sm text-bad">Couldn’t read your {sourceName(source)} account. Please try again.</p>
@@ -214,6 +214,10 @@ export function ImportPage() {
             Settings
           </Link>
           .
+        </p>
+      ) : cands.data?.note === 'private' && source === 'gog' ? (
+        <p className="py-12 text-sm text-muted">
+          Your GOG profile is private. In GOG’s <b>privacy settings</b>, let everyone see your profile, then try again.
         </p>
       ) : cands.data?.note === 'private' ? (
         <p className="py-12 text-sm text-muted">
@@ -308,7 +312,7 @@ export function ImportPage() {
             )
           })}
           {!!cands.data?.unmatched && (
-            <p className="text-xs text-faint">{cands.data.unmatched} Steam apps aren’t in IGDB (On Deck’s game source) and can’t be added.</p>
+            <p className="text-xs text-faint">{cands.data.unmatched} {source === 'gog' ? 'GOG games' : 'Steam apps'} aren’t in IGDB (On Deck’s game source) and can’t be added.</p>
           )}
         </>
       )}

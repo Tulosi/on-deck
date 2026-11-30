@@ -6,6 +6,7 @@ import { onServer } from './servers'
 import { episodeCode, releaseInfo, todayIso, tvSchedule } from './release'
 import { episodeAirDate, firstUnaired, nextIsStale, overrideOf, seasonsOf, watchedIn } from './seasons'
 import type { UserItem } from '../types'
+import { playedOf } from './gameSource'
 
 const weekday = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, { weekday: 'short' })
 const monthDay = (iso: string) =>
@@ -195,7 +196,8 @@ export interface UpNext {
 /** Home's Up next card: the most recent thing you're in the middle of, with its next concrete step. */
 export function upNext(item: UserItem): UpNext {
   if (item.title.mediaType === 'game') {
-    const played = item.steamPlaytimeMinutes ? item.steamPlaytimeMinutes / 60 : 0
+    const minutes = playedOf(item).minutes
+    const played = minutes ? minutes / 60 : 0
     const beat = hoursToBeat(item)
     return {
       value: played ? hours(played) : undefined,
@@ -240,7 +242,8 @@ export function weekDay(u: Upcoming): string {
 /** Continue list rows: a number on the right (episode, hours) and a short line under it. */
 export function continueStat(item: UserItem): { num?: string; sub?: string } {
   if (item.title.mediaType === 'game') {
-    const played = item.steamPlaytimeMinutes ? hours(item.steamPlaytimeMinutes / 60) : undefined
+    const minutes = playedOf(item).minutes
+    const played = minutes ? hours(minutes / 60) : undefined
     const beat = hoursToBeat(item)
     return { num: played, sub: beat ? `~${hours(beat)} to beat` : played ? 'played' : undefined }
   }

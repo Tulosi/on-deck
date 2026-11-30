@@ -11,6 +11,7 @@ import { releaseInfo, tvSchedule } from './release'
 import { completion, seasonsOf } from './seasons'
 import { statusLabel } from './statusLabels'
 import type { MediaType, Priority, Progress, UserItem } from '../types'
+import { playedOf } from './gameSource'
 
 export const TYPES: MediaType[] = ['movie', 'tv', 'game', 'book']
 
@@ -471,20 +472,21 @@ export function sortItems(items: UserItem[], sort: SortKey, reverse = false): Us
     const b = i.gamePrice && !i.gamePrice.isFree ? cheapest(i.gamePrice) : null
     return b ? (b.discountPct ?? 0) + (b.atLow ? 0.5 : 0) : null
   }
-  // When you last watched, played or read it: Steam's last-played date for games when Steam has one; otherwise,
+  // When you last watched, played or read it: Steam's (or GOG's, when it tracks the game) last-played date for games when it has one; otherwise,
   // only if there's a sign you've actually started it, your last real activity in On Deck (status or episode
   // changes, Plex watches). Last activity alone isn't enough: it's set when a title is added. Nor is any status past
   // Want to: Waiting for 1.0 (games) and Dropped can be set on something you never started. Never → the end.
   const played = (i: UserItem) => {
     const type = i.title.mediaType
-    const steam = type === 'game' && i.steamPlaytimeMinutes !== 0 ? Date.parse(i.steamLastPlayed ?? '') : NaN
+    const play = type === 'game' ? playedOf(i) : null
+    const steam = play && play.minutes !== 0 ? Date.parse(play.lastPlayed ?? '') : NaN
     if (steam > 0) return steam
     const started =
       !!i.startedAt ||
       i.progress === 'in_progress' ||
       i.progress === 'completed' ||
       i.progress === 'stalled' ||
-      (type === 'game' && (i.steamPlaytimeMinutes ?? 0) > 0) ||
+      (type === 'game' && (play?.minutes ?? 0) > 0) ||
       // Shows: caught up means you've seen everything out; an episode pointer or a season marked Watched counts too.
       (type === 'tv' && (i.progress === 'caught_up' || !!i.tvProgress || Object.values(i.seasonOverrides ?? {}).includes('watched')))
     if (!started) return null

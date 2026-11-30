@@ -55,3 +55,46 @@ export const igdbImage = (imageId: string | undefined | null, size: 't_cover_big
 
 /** IGDB "PC (Microsoft Windows)" platform id — On Deck tracks PC games only. */
 export const PC = 6
+
+/** IGDB external_game_source ids for the stores On Deck links to. */
+export const STEAM_SOURCE = 1
+export const GOG_SOURCE = 5
+
+export interface IgdbMatch {
+  id: number
+  name: string
+  year: number | null
+  cover: string | null
+}
+
+/**
+ * Store ids (Steam app ids, GOG product ids) → IGDB games (id, name, year, cover). On Deck's games come from IGDB,
+ * so unmatched ones can't be added.
+ */
+export async function igdbForStore(source: number, uids: string[]): Promise<Map<string, IgdbMatch>> {
+  const out = new Map<string, IgdbMatch>()
+  for (let i = 0; i < uids.length; i += 200) {
+    const chunk = uids.slice(i, i + 200)
+    const links = await igdb(
+      'external_games',
+      `fields game,uid; where external_game_source = ${source} & uid = (${chunk.map((a) => `"${a}"`).join(',')}); limit 500;`,
+    ).catch(() => [] as Json[])
+    const gameIds = [...new Set(links.map((l) => l.game).filter(Boolean))] as number[]
+    if (!gameIds.length) continue
+    const games = await igdb('games', `fields name,first_release_date,cover.image_id; where id = (${gameIds.join(',')}); limit 500;`).catch(
+      () => [] as Json[],
+    )
+    const byId = new Map(games.map((g) => [g.id as number, g]))
+    for (const l of links) {
+      const g = byId.get(l.game)
+      if (!g || out.has(String(l.uid))) continue
+      out.set(String(l.uid), {
+        id: g.id,
+        name: g.name,
+        year: g.first_release_date ? new Date(g.first_release_date * 1000).getUTCFullYear() : null,
+        cover: igdbImage(g.cover?.image_id, 't_cover_big'),
+      })
+    }
+  }
+  return out
+}

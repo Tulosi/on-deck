@@ -27,6 +27,7 @@ export function SyncLine() {
     jellyfin.data?.linked && productLabel(jellyfin.data.product),
     profile.data.seerr_url && 'Seerr',
     profile.data.steam_id && 'Steam',
+    profile.data.gog_username && 'GOG',
   ].filter(Boolean) as string[]
   if (services.length === 0) return null
   const last = profile.data.daily_checked_at

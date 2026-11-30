@@ -448,7 +448,7 @@ export function TitleBody({
       <div className="mx-auto mt-6 grid max-w-6xl gap-6 px-4 pb-4 md:px-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-8">
         <div className="min-w-0 space-y-5">
           {/* The main action first: status and progress sit right under the title. */}
-          {title.mediaType === 'game' && title.steamAppId && <SteamButtons appId={title.steamAppId} launch={!preview} />}
+          {title.mediaType === 'game' && <SteamButtons item={item} launch={!preview} />}
           {isSample && <SampleNote />}
           {preview ?? (
             <>

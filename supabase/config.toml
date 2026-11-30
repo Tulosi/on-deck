@@ -454,6 +454,9 @@ verify_jwt = false
 [functions.steam]
 verify_jwt = false
 
+[functions.gog]
+verify_jwt = false
+
 [functions.prices]
 verify_jwt = false
 

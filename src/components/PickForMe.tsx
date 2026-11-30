@@ -8,11 +8,12 @@ import { useItems, useUpdateItem } from '../lib/library'
 import { useTypeOrder } from '../lib/navLayout'
 import { candidates, pickOne, reelOf, weigh, type PickKind } from '../lib/picker'
 import { statusLabel } from '../lib/statusLabels'
-import { steamLaunch } from '../lib/steam'
+import { gameLaunch } from '../lib/gameLinks'
+import { gameSourceName, gameSourceOf } from '../lib/gameSource'
+import { LaunchIcon, launchHint } from './LaunchIcon'
 import { toast } from '../lib/toast'
 import { useDialog } from '../lib/useDialog'
 import type { MediaType, UserItem } from '../types'
-import { SteamIcon } from './SteamIcon'
 import { Cover } from './Cover'
 
 const KIND_LABEL: Record<PickKind, string> = { any: 'Anything', game: 'A game', movie: 'A movie', tv: 'A show', book: 'A book' }
@@ -318,7 +319,8 @@ function PickDialog({ onClose }: { onClose: () => void }) {
   // Where you'd get it (owned, a service), from the reasons it came up. An owned Steam game says Steam.
   const reasons = pick ? weigh(pick).reasons : []
   const owned = reasons.find((r) => r === 'You own it' || r === 'Ready to watch' || (r.startsWith('On ') && !r.startsWith('On your list')))
-  const where = owned === 'You own it' && pick?.title.mediaType === 'game' && pick.title.steamAppId ? 'On Steam' : owned
+  const store = pick?.title.mediaType === 'game' ? gameSourceOf(pick) : null
+  const where = owned === 'You own it' && store ? `On ${gameSourceName(store)}` : owned === 'You own it' && pick?.title.mediaType === 'game' && pick.title.steamAppId ? 'On Steam' : owned
   const left = kind ? pools[kind].filter((i) => !seen.current.has(i.id)).length : 0
 
   return createPortal(
@@ -457,18 +459,18 @@ function PickDialog({ onClose }: { onClose: () => void }) {
                     </div>
                   ))}
                 </dl>
-                {/* One row of buttons (tighter on narrow phones, so all three fit). An owned Steam game gets Launch first,
+                {/* One row of buttons (tighter on narrow phones, so all three fit). An owned Steam or GOG game gets Launch (or GOG Galaxy) first,
                     on a computer, where Steam runs (as on its title page); a show or movie on your media server gets a button for it (the server that tracks it)
                     with the play icon. Not started yet, that button also does what Start playing/watching would (sets it
                     going, with Undo), so it's one button rather than two. Once everything
                     has come up, Spin again becomes Start over, which brings them all back. */}
                 {(() => {
-                  const steam = pick.title.mediaType === 'game' && pick.owned && pick.title.steamAppId ? steamLaunch(pick.title.steamAppId) : undefined
+                  const steam = pick.title.mediaType === 'game' && pick.owned ? gameLaunch(pick) : undefined
                   const wanted = pick.progress === 'wanted'
                   // Steam (a computer) or the media server: the link starts it there, and the click also marks it started if it
                   // wasn't (start closes the picker too). Closing waits a tick so the link still opens.
                   const launch = steam
-                    ? { href: steam.href, external: false, icon: <SteamIcon className="size-3.5" />, label: steam.label, title: wanted ? 'Start the game in the Steam app, and set it to Playing' : 'Start the game in the Steam app' }
+                    ? { href: steam.href, external: false, icon: <LaunchIcon href={steam.href} className="size-3.5" />, label: steam.short ?? steam.label, title: wanted ? `${launchHint(steam.href)}, and set it to Playing` : launchHint(steam.href) }
                     : server
                       ? { href: server.href, external: true, icon: <Play className="size-3.5" aria-hidden="true" />, label: wanted ? START_WORD[pick.title.mediaType] : `Watch in ${server.name}`, title: wanted ? `Open it in ${server.name}, and set it to Watching` : `Open it in ${server.name}` }
                       : undefined

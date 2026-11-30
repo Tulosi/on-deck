@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Gamepad2, Loader2, Plus, Tv, X } from 'lucide-react'
 import { useAuth } from '../lib/auth'
 import { usePlexStatus, useProfile } from '../lib/integrations'
-import { fetchPlexRecent, fetchSkips, fetchSteamNew, importCandidates, markSteamSeen, skipCandidate, type Candidate, type CandidateList } from '../lib/importer'
+import { fetchPlexRecent, fetchSkips, fetchGogNew, fetchSteamNew, importCandidates, markGogSeen, markSteamSeen, skipCandidate, type Candidate, type CandidateList } from '../lib/importer'
 import { plainError } from '../lib/errors'
 import { POSTER_W } from '../lib/posterWidth'
 import { previewPath } from '../lib/preview'
@@ -155,6 +155,27 @@ function SteamNewPrompt() {
   )
 }
 
+/** The same for GOG: "New on GOG — add to On Deck?" (only when switched on in Settings). */
+function GogNewPrompt() {
+  const { user } = useAuth()
+  const profile = useProfile()
+  const on = !!profile.data?.gog_username && !!profile.data?.gog_sync
+  const queryKey = ['gog-new', user?.id]
+  const q = useQuery({ queryKey, enabled: on, staleTime: 60 * 60_000, retry: false, queryFn: fetchGogNew })
+  const seen = (c: Candidate) => (c.gogId ? markGogSeen([c.gogId]) : Promise.resolve())
+  const { busy, error, add, skip } = usePromptActions(queryKey, seen)
+  const list = q.data?.candidates ?? []
+  if (!on || list.length === 0) return null
+  return (
+    <PromptRow title="New on GOG" hint="Add to On Deck?">
+      {list.map((c) => (
+        <PromptTile key={c.key} c={c} busy={busy === c.key} onAdd={() => void add(c)} onSkip={() => void skip(c, seen)} skipLabel="No thanks" />
+      ))}
+      {error && <p className="self-center text-sm text-bad">{error}</p>}
+    </PromptRow>
+  )
+}
+
 /** Recently watched on Plex but not in the library: the latest 5, with the full picker one click away. */
 function PlexRecentPrompt() {
   const { user } = useAuth()
@@ -204,6 +225,7 @@ export function ImportPrompts() {
   return (
     <>
       <SteamNewPrompt />
+      <GogNewPrompt />
       <PlexRecentPrompt />
     </>
   )

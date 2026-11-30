@@ -1,10 +1,10 @@
-// Steam / Plex / Jellyfin import pickers (docs/ROADMAP.md → Group F): candidates come from the `importer` function; adding
+// Steam / GOG / Plex / Jellyfin import pickers (docs/ROADMAP.md → Group F): candidates come from the `importer` function; adding
 // goes through each source's normal "add" (so titles are fully fetched), then a library entry with a sensible status.
 import { callFn } from './integrations'
 import { supabase } from './supabase'
 import type { Progress } from '../types'
 
-export type ImportSource = 'steam' | 'plex' | 'jellyfin'
+export type ImportSource = 'steam' | 'gog' | 'plex' | 'jellyfin'
 
 export interface Candidate {
   key: string
@@ -20,13 +20,15 @@ export interface Candidate {
   sortValue: number
   /** Steam app id (Steam candidates). */
   appid?: string
+  /** GOG product id (GOG candidates). */
+  gogId?: string
 }
 
 export interface CandidateList {
   candidates: Candidate[]
-  /** 'not_linked' (account not linked) or 'private' (Steam game details private). */
+  /** 'not_linked' (account not linked) or 'private' (Steam game details / GOG profile private). */
   note?: 'not_linked' | 'private'
-  /** Steam apps with no IGDB match (can't be added). */
+  /** Steam apps / GOG games with no IGDB match (can't be added). */
   unmatched?: number
 }
 
@@ -36,6 +38,10 @@ export const fetchCandidates = (source: ImportSource) => callFn<CandidateList>('
 export const fetchSteamNew = () => callFn<CandidateList>('importer', { action: 'steam_new' })
 /** Marks Steam games as answered so they aren't offered again. */
 export const markSteamSeen = (appids: string[]) => callFn<{ ok: boolean }>('importer', { action: 'steam_seen', appids })
+/** The same for GOG: games newly found on the user's GOG profile, not answered yet. */
+export const fetchGogNew = () => callFn<CandidateList>('importer', { action: 'gog_new' })
+/** Marks GOG games as answered so they aren't offered again. */
+export const markGogSeen = (ids: string[]) => callFn<{ ok: boolean }>('importer', { action: 'gog_seen', ids })
 /** Most recently watched Plex titles not in the library (and not skipped before), newest first. */
 export const fetchPlexRecent = () => callFn<CandidateList>('importer', { action: 'plex_recent' })
 
@@ -53,7 +59,9 @@ export async function fetchSkips(): Promise<Set<string>> {
 
 /** Status for a newly imported title. */
 function initialStatus(c: Candidate): { progress: Progress; owned: boolean } {
-  if (c.group === 'New on Steam') return { progress: c.sortValue > 0 ? 'in_progress' : 'wanted', owned: true } // sortValue = minutes played
+  // sortValue = minutes played
+  if (c.group === 'New on Steam' || c.group === 'New on GOG' || c.group === 'On GOG, not played')
+    return { progress: c.sortValue > 0 ? 'in_progress' : 'wanted', owned: true }
   if (c.mediaType === 'game') return c.group === 'Steam wishlist' ? { progress: 'wanted', owned: false } : { progress: 'in_progress', owned: true }
   if (c.mediaType === 'movie') return { progress: 'completed', owned: false }
   return { progress: 'in_progress', owned: false } // shows: Plex / Jellyfin sync then sets the episode; Caught up / Watched follow

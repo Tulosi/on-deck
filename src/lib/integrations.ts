@@ -34,6 +34,10 @@ export function friendlyError(err: unknown, server: string = jfName()): string {
     pin_expired: 'The Plex sign-in timed out. Try again.',
     steam_bad_reply: 'Steam’s sign-in reply looked wrong. Try again.',
     steam_not_verified: 'Steam couldn’t confirm that sign-in. Try again.',
+    gog_bad_username: 'That doesn’t look like a GOG username. Use the name in your GOG profile link (gog.com/u/…).',
+    gog_not_found: 'GOG has no profile with that username. Check the name in your GOG profile link (gog.com/u/…).',
+    gog_private: 'That GOG profile is private. In GOG’s privacy settings, let everyone see your profile, then try again.',
+    gog_unavailable: 'Couldn’t reach GOG. Try again in a moment.',
     jellyfin_url_invalid: 'That isn’t a valid address.',
     jellyfin_url_not_https: `${J} needs an https:// address.`,
     jellyfin_url_private: `That’s a home-network address. Use the one you reach ${J} at from outside.`,
@@ -101,6 +105,12 @@ export interface Profile {
   steam_sync: boolean
   /** Steam app ids already offered / accounted for; null = take a fresh baseline on the next check. */
   steam_seen_appids?: string[] | null
+  /** Linked GOG profile (public profile username; set by the `gog` function after checking it can be read). */
+  gog_username?: string | null
+  /** Ongoing GOG sync: offer newly owned games on Home. */
+  gog_sync?: boolean
+  /** GOG product ids already offered / accounted for; null = take a fresh baseline on the next check. */
+  gog_seen_ids?: string[] | null
   /** Poster chip visibility: { chip: "show" | "hover" | "hide" } (see lib/chips.ts). */
   card_chips: Record<string, 'show' | 'hover' | 'hide'>
   /** Game-price alert switches (missing = on). */
@@ -119,7 +129,7 @@ export function useProfile() {
     queryFn: async () => {
       const { data, error } = await supabase!
         .from('profiles')
-        .select('country_code, currency, seerr_url, streaming_services, card_chips, steam_id, steam_name, steam_sync, alert_settings, nav_layout, daily_checked_at')
+        .select('country_code, currency, seerr_url, streaming_services, card_chips, steam_id, steam_name, steam_sync, gog_username, gog_sync, alert_settings, nav_layout, daily_checked_at')
         .eq('user_id', user!.id)
         .single()
       if (error) throw error

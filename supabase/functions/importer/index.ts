@@ -6,17 +6,20 @@
 //   POST { action: 'steam_new' } → ongoing Steam sync (Group F2): games newly found in the user's Steam library
 //                                  that haven't been answered yet (only when the user switched sync on)
 //   POST { action: 'steam_seen', appids } → marks Steam games as answered (added or skipped)
+//   POST { action: 'gog' } → candidates from the linked GOG profile: games on it (no wishlist: it isn't public)
+//   POST { action: 'gog_new' } / { action: 'gog_seen', ids } → the same ongoing sync as Steam's, for GOG
 //   POST { action: 'plex_recent' } → the most recently watched Plex titles that aren't in the library (or
 //                                    skipped before), newest first, up to 20 — for Home's prompt
 // Each candidate: { key, source, sourceId, mediaType, title, year, poster, group, detail, suggested, sortValue }
 //   key: "game:igdb:<id>" / "movie:tmdb:<id>" / "tv:tmdb:<id>" (same as the app's sourceKey)
 // Suggested (pre-ticked in the picker; the user can still change anything):
-//   Steam: top 20 most-played games last played within 2 years (by playtime)
+//   Steam / GOG: top 20 most-played games last played within 2 years (by playtime)
 //   TV:    top 20 shows watched within 2 years (by episodes watched)
 //   Movies: top 20 watched within 2 years, by rating: Plex's IMDb rating when the server stores it, else TMDB's
 //           audience score (many Plex setups don't store IMDb ratings)
 import { admin, HttpError, json, requireUser, secret, serve } from '../_shared/http.ts'
-import { igdb, igdbImage } from '../_shared/igdb.ts'
+import { GOG_SOURCE, igdbForStore, STEAM_SOURCE } from '../_shared/igdb.ts'
+import { gogLibrary } from '../_shared/gog.ts'
 import { JellyfinError, productName, watchedHistory } from '../_shared/jellyfinApi.ts'
 import { loadIntegration } from '../_shared/plex.ts'
 import { plexGet, servers } from '../_shared/plexServers.ts'
@@ -39,11 +42,12 @@ interface Candidate {
   sortValue: number
   /** Steam app id (Steam candidates). */
   appid?: string
+  /** GOG product id (GOG candidates). */
+  gogId?: string
 }
 
 const TWO_YEARS_MS = 2 * 365 * 86_400_000
 const SUGGEST = 20
-const STEAM_SOURCE = 1 // IGDB external_game_source for Steam
 
 async function getJson(url: string, timeout = 10000): Promise<Json | null> {
   try {
@@ -70,34 +74,7 @@ async function skippedKeys(userId: string): Promise<Set<string>> {
 
 // ─── Steam ─────────────────────────────────────────────────────────────────
 
-/** Steam app ids → IGDB games (id, name, year, cover). On Deck's games come from IGDB, so unmatched ones can't be added. */
-async function igdbForSteam(appIds: string[]): Promise<Map<string, { id: number; name: string; year: number | null; cover: string | null }>> {
-  const out = new Map<string, { id: number; name: string; year: number | null; cover: string | null }>()
-  for (let i = 0; i < appIds.length; i += 200) {
-    const chunk = appIds.slice(i, i + 200)
-    const links = await igdb(
-      'external_games',
-      `fields game,uid; where external_game_source = ${STEAM_SOURCE} & uid = (${chunk.map((a) => `"${a}"`).join(',')}); limit 500;`,
-    ).catch(() => [] as Json[])
-    const gameIds = [...new Set(links.map((l) => l.game).filter(Boolean))] as number[]
-    if (!gameIds.length) continue
-    const games = await igdb('games', `fields name,first_release_date,cover.image_id; where id = (${gameIds.join(',')}); limit 500;`).catch(
-      () => [] as Json[],
-    )
-    const byId = new Map(games.map((g) => [g.id as number, g]))
-    for (const l of links) {
-      const g = byId.get(l.game)
-      if (!g || out.has(String(l.uid))) continue
-      out.set(String(l.uid), {
-        id: g.id,
-        name: g.name,
-        year: g.first_release_date ? new Date(g.first_release_date * 1000).getUTCFullYear() : null,
-        cover: igdbImage(g.cover?.image_id, 't_cover_big'),
-      })
-    }
-  }
-  return out
-}
+const igdbForSteam = (appIds: string[]) => igdbForStore(STEAM_SOURCE, appIds)
 
 async function steamCandidates(steamId: string) {
   const key = secret('STEAM_API_KEY')
@@ -241,6 +218,104 @@ async function markSteamSeen(userId: string, appids: string[]) {
   const { data: p } = await db.from('profiles').select('steam_seen_appids').eq('user_id', userId).maybeSingle()
   const next = [...new Set([...((p?.steam_seen_appids as string[] | null) ?? []), ...appids])]
   await db.from('profiles').update({ steam_seen_appids: next }).eq('user_id', userId)
+}
+
+// ─── GOG ───────────────────────────────────────────────────────────────────
+
+async function gogCandidates(username: string) {
+  const lib = await gogLibrary(username)
+  if (!lib.ok) {
+    if (lib.reason === 'private') return { candidates: [], note: 'private' as const }
+    throw new HttpError(502, `gog_${lib.reason}`)
+  }
+  const games = [...lib.games.values()]
+  const igdbOf = await igdbForStore(GOG_SOURCE, games.map((g) => g.id))
+  const now = Date.now()
+  const lastMs = (g: { lastPlayed: string | null }) => (g.lastPlayed ? Date.parse(g.lastPlayed) || 0 : 0)
+  const suggested = new Set(
+    games
+      .filter((g) => g.minutes > 0 && lastMs(g) && now - lastMs(g) < TWO_YEARS_MS)
+      .sort((a, b) => b.minutes - a.minutes)
+      .slice(0, SUGGEST)
+      .map((g) => g.id),
+  )
+  const candidates: Candidate[] = []
+  let unmatched = 0
+  for (const g of games) {
+    const m = igdbOf.get(g.id)
+    if (!m) {
+      unmatched++
+      continue
+    }
+    const last = lastMs(g)
+    candidates.push({
+      key: `game:igdb:${m.id}`,
+      source: 'igdb',
+      sourceId: String(m.id),
+      mediaType: 'game',
+      title: m.name,
+      year: m.year,
+      poster: m.cover ?? g.image,
+      group: g.minutes > 0 ? 'Played on GOG' : 'On GOG, not played',
+      detail: g.minutes > 0 ? `${hours(g.minutes)}${last ? ` · last ${monthYear(last)}` : ''}` : 'Not played yet',
+      suggested: suggested.has(g.id),
+      sortValue: g.minutes,
+      gogId: g.id,
+    })
+  }
+  return { candidates, unmatched }
+}
+
+async function gogNew(userId: string) {
+  const db = admin()
+  const { data: p } = await db.from('profiles').select('gog_username, gog_sync, gog_seen_ids').eq('user_id', userId).maybeSingle()
+  if (!p?.gog_username || !p.gog_sync) return { candidates: [] }
+  const lib = await gogLibrary(p.gog_username)
+  if (!lib.ok) return { candidates: [], ...(lib.reason === 'private' ? { note: 'private' as const } : {}) }
+  const games = [...lib.games.values()]
+  // First check since sync was switched on: everything owned now is the baseline.
+  if (!Array.isArray(p.gog_seen_ids)) {
+    await db.from('profiles').update({ gog_seen_ids: games.map((g) => g.id) }).eq('user_id', userId)
+    return { candidates: [] }
+  }
+  const seen = new Set(p.gog_seen_ids as string[])
+  const fresh = games.filter((g) => !seen.has(g.id))
+  if (!fresh.length) return { candidates: [] }
+
+  const [igdbOf, lib2] = await Promise.all([igdbForStore(GOG_SOURCE, fresh.map((g) => g.id)), libraryKeys(userId)])
+  const autoSeen: string[] = [] // nothing to ask: not on IGDB, or already in the library
+  const candidates: Candidate[] = []
+  for (const g of fresh) {
+    const m = igdbOf.get(g.id)
+    const key = m ? `game:igdb:${m.id}` : ''
+    if (!m || lib2.has(key)) {
+      autoSeen.push(g.id)
+      continue
+    }
+    candidates.push({
+      key,
+      source: 'igdb',
+      sourceId: String(m.id),
+      mediaType: 'game',
+      title: m.name,
+      year: m.year,
+      poster: m.cover ?? g.image,
+      group: 'New on GOG',
+      detail: g.minutes ? hours(g.minutes) : 'Not played yet',
+      suggested: false,
+      sortValue: g.minutes,
+      gogId: g.id,
+    })
+  }
+  if (autoSeen.length) await markGogSeen(userId, autoSeen)
+  return { candidates }
+}
+
+async function markGogSeen(userId: string, ids: string[]) {
+  const db = admin()
+  const { data: p } = await db.from('profiles').select('gog_seen_ids').eq('user_id', userId).maybeSingle()
+  const next = [...new Set([...((p?.gog_seen_ids as string[] | null) ?? []), ...ids])]
+  await db.from('profiles').update({ gog_seen_ids: next }).eq('user_id', userId)
 }
 
 // ─── Plex ──────────────────────────────────────────────────────────────────
@@ -466,6 +541,17 @@ serve(async (req) => {
     const { data: profile } = await admin().from('profiles').select('steam_id').eq('user_id', user.id).maybeSingle()
     if (!profile?.steam_id) return json({ candidates: [], note: 'not_linked' })
     return json(await steamCandidates(profile.steam_id))
+  }
+  if (body?.action === 'gog') {
+    const { data: profile } = await admin().from('profiles').select('gog_username').eq('user_id', user.id).maybeSingle()
+    if (!profile?.gog_username) return json({ candidates: [], note: 'not_linked' })
+    return json(await gogCandidates(profile.gog_username))
+  }
+  if (body?.action === 'gog_new') return json(await gogNew(user.id))
+  if (body?.action === 'gog_seen') {
+    const ids = Array.isArray(body.ids) ? body.ids.map(String).filter((a: string) => /^\d+$/.test(a)).slice(0, 500) : []
+    if (ids.length) await markGogSeen(user.id, ids)
+    return json({ ok: true })
   }
   if (body?.action === 'plex') return json(await plexCandidates(user.id))
   if (body?.action === 'jellyfin') return json(await jellyfinCandidates(user.id))

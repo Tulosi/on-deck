@@ -12,6 +12,7 @@ import { igdb, igdbImage, PC, type Json } from '../_shared/igdb.ts'
 import { steamItem, steamRow, steamSearch } from '../_shared/steamStore.ts'
 
 const STEAM_SOURCE = 1 // IGDB external_game_source for Steam
+const GOG_SOURCE = 5 // … and for GOG
 
 /** The first 4 letters of the longest word (letters and digits only). */
 const fuzzyStem = (q: string) =>
@@ -254,6 +255,8 @@ async function add(igdbId: number) {
 
   const steamAppId: string | null =
     ((g.external_games ?? []) as Json[]).find((e) => e.external_game_source === STEAM_SOURCE)?.uid ?? null
+  // GOG product id (for the GOG Galaxy link and the GOG profile check).
+  const gogId: string | null = ((g.external_games ?? []) as Json[]).find((e) => e.external_game_source === GOG_SOURCE)?.uid ?? null
   const [itad, steam, deck] = steamAppId
     ? await Promise.all([itadInfo(steamAppId), steamDetails(steamAppId), steamDeck(steamAppId)])
     : [null, null, 'unknown']
@@ -295,7 +298,7 @@ async function add(igdbId: number) {
     backdrop_url: igdbImage(art, 't_1080p'),
     // Steam user tags (e.g. Roguelike, ARPG) are the useful "genres" for filtering; IGDB's as a fallback.
     genres: itad?.tags?.length ? itad.tags.slice(0, 6) : igdbGenres,
-    external_ids: { igdb_id: g.id, steam_appid: steamAppId, itad_id: itad?.itadId ?? null },
+    external_ids: { igdb_id: g.id, steam_appid: steamAppId, gog_id: gogId, itad_id: itad?.itadId ?? null },
     ratings: {
       ...(itad?.steamScore != null ? { steam: itad.steamScore, steam_reviews: itad.steamReviews } : {}),
       ...(itad?.metacritic != null ? { metacritic: String(itad.metacritic) } : {}),

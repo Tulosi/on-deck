@@ -1,6 +1,6 @@
 // Stats: what you've finished, what's waiting, and whether the list is shrinking. Everything is worked out
 // in the browser from the library already loaded (no extra requests). Hours are estimates: runtimes, episode
-// counts, time to beat and page counts, with Steam playtime where it's linked.
+// counts, time to beat and page counts, with Steam / GOG playtime where it's linked.
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import {
@@ -12,6 +12,7 @@ import { usePageTitle } from '../lib/usePageTitle'
 import { hoursToBeat } from '../lib/filters'
 import { completion, seasonsOf } from '../lib/seasons'
 import { mediaLabels, type MediaType, type Priority, type UserItem } from '../types'
+import { playedOf } from '../lib/gameSource'
 
 type Kind = MediaType
 const KINDS: { id: Kind; label: string }[] = [
@@ -46,7 +47,7 @@ function hoursOf(i: UserItem, finished: boolean): number {
       return (left * EPISODE_MINUTES) / 60
     }
     case 'game': {
-      const played = num(i.steamPlaytimeMinutes)
+      const played = num(playedOf(i).minutes)
       if (finished && played) return played / 60
       const total = hoursToBeat(i) ?? 20
       // At least a tenth of the estimate stays: being past the usual time doesn't mean it's done.
@@ -1071,7 +1072,7 @@ export function Stats() {
                 })}
               </ul>
             )}
-            <p className="text-xs text-faint">Games use your Steam hours where linked. TV counts {EPISODE_MINUTES} minutes an episode, books {PAGES_PER_HOUR} pages an hour.</p>
+            <p className="text-xs text-faint">Games use your Steam or GOG hours where linked. TV counts {EPISODE_MINUTES} minutes an episode, books {PAGES_PER_HOUR} pages an hour.</p>
           </Card>
         )}
 

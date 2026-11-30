@@ -705,7 +705,8 @@ export function Stats() {
     () =>
       PRIORITIES.map((p) => {
         // Titles added already finished never waited, so they'd inflate "% finished" and pull the typical wait to 0.
-        const items = all.filter((i) => !i.archivedAt && !addedAsDone(i) && (i.priority ?? 'none') === p.id)
+        // Archived titles count: finishing something and then archiving it shouldn't make its priority look worse.
+        const items = all.filter((i) => !addedAsDone(i) && (i.priority ?? 'none') === p.id)
         const done = items.filter((i) => i.progress === 'completed')
         const waits = done.flatMap((i) => (i.addedAt && i.completedAt ? [(+new Date(i.completedAt) - +new Date(i.addedAt)) / 86400000] : []))
         const m = median(waits)

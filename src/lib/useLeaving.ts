@@ -3,6 +3,42 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 /** How long a removed entry stays to animate out (matches `.leave-x` / `.leave-y` in index.css). */
 export const LEAVE_MS = 240
 
+/**
+ * For an element folding away with `.leave-y`: also close the space between it and the sibling below it (or, if it's
+ * the last, above it) over the same time, so nothing jumps when it's finally removed. That space comes from the
+ * parent (space-y margins, a grid gap), which the element's own height animating to 0 doesn't touch. Siblings beside
+ * it (a two-column grid) leave nothing to close. Returns an undo, for once the element is gone (a grid's gap must
+ * come back for next time) or if it stays after all.
+ */
+export function closeGap(el: HTMLElement): () => void {
+  const me = el.getBoundingClientRect()
+  const below = el.nextElementSibling?.getBoundingClientRect()
+  const above = el.previousElementSibling?.getBoundingClientRect()
+  const overlaps = (r: DOMRect) => r.left < me.right && r.right > me.left
+  let gap = 0
+  let side: 'marginBottom' | 'marginTop' = 'marginBottom'
+  if (below && overlaps(below) && below.top >= me.bottom - 1) gap = below.top - me.bottom
+  else if (above && overlaps(above) && above.bottom <= me.top + 1) {
+    gap = me.top - above.bottom
+    side = 'marginTop'
+  }
+  if (gap <= 0) return () => {}
+  const timing = {
+    duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : LEAVE_MS,
+    easing: 'cubic-bezier(0.23, 1, 0.32, 1)',
+    fill: 'forwards' as const,
+  }
+  const parent = el.parentElement!
+  const ps = getComputedStyle(parent)
+  const rowGap = parseFloat(ps.rowGap) || 0
+  // A grid or flex gap: a negative margin can't eat into it (the track stops at 0), so the parent's gap closes instead.
+  const anim =
+    /grid|flex/.test(ps.display) && rowGap > 0
+      ? parent.animate([{ rowGap: `${rowGap}px` }, { rowGap: `${Math.max(0, rowGap - gap)}px` }], timing)
+      : el.animate([{ [side]: getComputedStyle(el)[side] }, { [side]: `${(parseFloat(getComputedStyle(el)[side]) || 0) - gap}px` }], timing)
+  return () => anim.cancel()
+}
+
 export interface Shown<T> {
   item: T
   key: string

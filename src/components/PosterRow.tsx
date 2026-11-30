@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import type { UserItem } from '../types'
 import { PosterCard } from './PosterCard'
-import { useArrivals, useLeaving } from '../lib/useLeaving'
+import { closeGap, useArrivals, useLeaving } from '../lib/useLeaving'
 import clsx from 'clsx'
 import { POSTER_W } from '../lib/posterWidth'
 
@@ -34,6 +34,9 @@ export function PosterRow({
   inset?: boolean
 }) {
   const scroller = useRef<HTMLDivElement>(null)
+  const sectionEl = useRef<HTMLElement>(null)
+  const lastLine = useRef(new Map<string, string | undefined>())
+  const lastCount = useRef(items.length)
   const shown = useLeaving(items, (i) => i.id)
   // A poster stepping into a place one just left (dismissed, or the next that qualifies) lifts in.
   const arrived = useArrivals(items.map((i) => i.id))
@@ -57,14 +60,27 @@ export function PosterRow({
       ro.disconnect()
     }
   }, [hasRow, shown.length])
+  // Remember what each poster showed and the count, for the render where they leave.
+  useEffect(() => {
+    if (items.length) lastCount.current = items.length
+    for (const i of items) lastLine.current.set(i.id, subline?.(i))
+  })
+  const emptying = hasRow && items.length === 0
+  // The row folds away (.leave-y); the gap to the section beside it closes with it, rather than snapping shut when the
+  // row is finally removed (which jolted everything below it up by the gap's height).
+  useLayoutEffect(() => {
+    if (emptying && sectionEl.current) return closeGap(sectionEl.current)
+  }, [emptying])
   if (!hasRow) return null
-  const emptying = items.length === 0
+  // A poster on its way out keeps the line and the button it last had: it's no longer in the row's own list, so asking
+  // again (New for you's "Season 3 in 12 days") would swap its words for the poster's default ones mid-exit.
+  const lineOf = (item: UserItem, leaving: boolean) => (leaving ? lastLine.current.get(item.id) : subline?.(item))
 
   const scroll = (dir: 1 | -1) =>
     scroller.current?.scrollBy({ left: dir * scroller.current.clientWidth * 0.8, behavior: 'smooth' })
 
   return (
-    <section className={clsx('space-y-3', emptying && 'leave-y')}>
+    <section ref={sectionEl} className={clsx('space-y-3', emptying && 'leave-y')}>
       <div className="flex items-end justify-between gap-4">
         <div className="flex items-baseline gap-3">
           <h2 className="text-lg font-semibold tracking-tight text-fg">
@@ -76,7 +92,8 @@ export function PosterRow({
               title
             )}
           </h2>
-          <span className="font-mono text-xs text-faint">{items.length}</span>
+          {/* Emptying: the count it had, rather than 0 while the row fades. */}
+          <span className="font-mono text-xs text-faint">{emptying ? lastCount.current : items.length}</span>
           {hint && <span className="hidden text-xs text-faint sm:inline">{hint}</span>}
           {action}
         </div>
@@ -94,7 +111,8 @@ export function PosterRow({
           // When the whole row is going, its posters hold their places while the row fades: shrinking them one by one
           // would narrow the row first and drag the row beside it (Home's pair) along in a second, separate move.
           <div key={key} className={clsx(POSTER_W, leaving && !emptying && 'leave-x', arrived.has(key) && !leaving && 'arrive')} inert={leaving}>
-            <PosterCard item={item} subline={subline?.(item)} morphKey={title} />
+            <PosterCard item={item} subline={lineOf(item, leaving)} morphKey={title} />
+            {/* A leaving poster's button stays (it fades with it) but can't be pressed: the wrapper is inert. */}
             {footer?.(item)}
           </div>
         ))}

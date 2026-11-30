@@ -14,6 +14,7 @@ export function useFlipChildren(box: HTMLElement | null) {
     const reduce = matchMedia('(prefers-reduced-motion: reduce)')
     const at = (el: HTMLElement) => ({ x: el.offsetLeft, y: el.offsetTop })
     let last = new Map<Element, { x: number; y: number }>()
+    let sliding = 0
     const measure = () => {
       last = new Map([...box.children].map((el) => [el, at(el as HTMLElement)]))
     }
@@ -22,6 +23,7 @@ export function useFlipChildren(box: HTMLElement | null) {
     const mo = new MutationObserver((records) => {
       const added = new Set(records.flatMap((r) => [...r.addedNodes]))
       if (!reduce.matches) {
+        const moves: Animation[] = []
         for (const el of box.children) {
           const was = last.get(el)
           if (added.has(el) || !was) {
@@ -32,8 +34,18 @@ export function useFlipChildren(box: HTMLElement | null) {
           const dx = was.x - now.x
           const dy = was.y - now.y
           if (Math.abs(dx) > 1 || Math.abs(dy) > 1) {
-            el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: 280, easing: EASE })
+            moves.push(el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: 280, easing: EASE }))
           }
+        }
+        // While a row slides in from the side it starts past the page's edge (it already has its new, wider size):
+        // clip the box sideways until it lands, so the page doesn't grow a horizontal scroll bar for a moment.
+        if (moves.length) {
+          box.style.overflowX = 'clip'
+          sliding++
+          void Promise.allSettled(moves.map((a) => a.finished)).then(() => {
+            // Only once the last of any overlapping slides has landed.
+            if (--sliding === 0) box.style.overflowX = ''
+          })
         }
       }
       measure()

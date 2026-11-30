@@ -91,7 +91,9 @@ export function PosterRow({
       >
         {shown.map(({ item, key, leaving }) => (
           // Phones: two and a half posters across, so the next one peeks in at the edge (see POSTER_W).
-          <div key={key} className={clsx(POSTER_W, leaving && 'leave-x', arrived.has(key) && !leaving && 'arrive')} inert={leaving}>
+          // When the whole row is going, its posters hold their places while the row fades: shrinking them one by one
+          // would narrow the row first and drag the row beside it (Home's pair) along in a second, separate move.
+          <div key={key} className={clsx(POSTER_W, leaving && !emptying && 'leave-x', arrived.has(key) && !leaving && 'arrive')} inert={leaving}>
             <PosterCard item={item} subline={subline?.(item)} morphKey={title} />
             {footer?.(item)}
           </div>

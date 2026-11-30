@@ -45,7 +45,7 @@ export const markGogSeen = (ids: string[]) => callFn<{ ok: boolean }>('importer'
 /** Most recently watched Plex titles not in the library (and not skipped before), newest first. */
 export const fetchPlexRecent = () => callFn<CandidateList>('importer', { action: 'plex_recent' })
 
-/** "Not interested": remembered, so the title isn't offered again (here or in the import picker). */
+/** Dismissed: remembered, so the title isn't offered again (here or in the import picker). */
 export async function skipCandidate(userId: string, c: Candidate) {
   const { error } = await supabase!.from('import_skips').upsert({ user_id: userId, key: c.key }, { onConflict: 'user_id,key', ignoreDuplicates: true })
   if (error) throw error

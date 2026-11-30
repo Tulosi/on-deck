@@ -42,3 +42,24 @@ export function useLeaving<T>(list: T[], keyOf: (item: T) => string): Shown<T>[]
   }
   return shown
 }
+
+/**
+ * Keys that joined the list since the last render it was given (none on the first render, so a page loading doesn't
+ * animate everything). For a title stepping into a place another one just left, e.g. after a dismissal.
+ */
+export function useArrivals(keys: string[]): Set<string> {
+  const prev = useRef<Set<string> | null>(null)
+  const [arrived, setArrived] = useState<Set<string>>(() => new Set())
+  const sig = keys.join('\n')
+  useLayoutEffect(() => {
+    const now = new Set(keys)
+    if (prev.current) {
+      const fresh = keys.filter((k) => !prev.current!.has(k))
+      if (fresh.length) setArrived(new Set(fresh))
+    }
+    prev.current = now
+    // The joined keys stand in for the array, which is new on every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sig])
+  return arrived
+}

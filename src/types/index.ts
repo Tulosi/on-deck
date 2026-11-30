@@ -64,7 +64,7 @@ export interface UserItem {
   gameSource?: 'steam' | 'gog'
   /** "Notify me": release, availability and price alerts for this title (default on). */
   notify?: boolean
-  /** Home rating prompts dismissed with "Not now" ("title", "s2" …). */
+  /** Home rating prompts dismissed with "Dismiss" ("title", "s2" …). */
   ratingSkipped?: string[]
   /** Games / books: when it was set to Stalled. */
   stalledAt?: string

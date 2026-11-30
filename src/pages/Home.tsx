@@ -18,6 +18,10 @@ import { useSnoozed } from '../lib/snooze'
 import { useFlipChildren } from '../lib/useFlipChildren'
 import { SampleWelcome } from '../components/SampleWelcome'
 import { useSampleCardOpen } from '../lib/sampleCard'
+import { progressSig, useHomeDismissed, type HomeRow } from '../lib/homeDismiss'
+import { cheapest } from '../lib/prices'
+import type { UserItem } from '../types'
+import type { Upcoming } from '../lib/home'
 
 /**
  * Home answers "what should I do next, and what's changed?" (docs/HOME.md). Browsing, filtering and sorting
@@ -33,13 +37,15 @@ export function Home() {
   const items = filters.types.length ? allItems.filter((i) => filters.types.includes(i.title.mediaType)) : allItems
   const typeParam = filters.types.length ? `&type=${filters.types.join(',')}` : ''
   const fresh = useNewForYou(items, isSample)
-  // Pick it back up? Each title can be put away for a month (Not now).
+  // Pick it back up? Each title can be put away for a month (Dismiss).
   const notNow = useSnoozed('stalled', 30)
   // The New for you / Pick it back up? pair: rows slide over when one of them empties.
   const [pairEl, setPairEl] = useState<HTMLDivElement | null>(null)
   useFlipChildren(pairEl)
   const sampleCardOpen = useSampleCardOpen()
   const freshById = new Map(fresh.entries.map((e) => [e.item.id, e]))
+  // Up next, Continue, Next 7 days, Ready to start and Deals: dismissed titles stay off until something new happens.
+  const gone = useHomeDismissed()
 
   if (isLoading) return <HomeSkeleton />
   if (error) return <p className="py-16 text-center text-sm text-bad">{plainError(error, 'Couldn’t load your list. Try reloading the page.')}</p>
@@ -55,16 +61,39 @@ export function Home() {
     )
   }
 
-  const cont = continueItems(items)
+  // In progress but dismissed (from Up next or Continue: one dismissal covers both) until you next watch, play or
+  // change it. Leaving them out before picking means the next title moves up into Up next.
+  const active = items.filter((i) => i.progress !== 'in_progress' || !gone.hidden('progress', i, progressSig(i)))
+  const cont = continueItems(active)
   // Up next takes the best few; Continue lists the rest of what's in progress.
-  const up = upNextItems(items)
+  const up = upNextItems(active)
   const upIds = new Set(up.map((i) => i.id))
   const rest = cont.filter((i) => !upIds.has(i.id))
-  const week = thisWeek(items)
-  const ready = readyToStart(items)
+  // Next 7 days: back when a different date or episode is coming.
+  const weekSig = (u: Upcoming) => `${u.date}|${u.label}`
+  const week = thisWeek(items).filter((u) => !gone.hidden('week', u.item, weekSig(u)))
+  // Ready to start: back if it turns up somewhere new (a service, your server, owned) or its priority is set again.
+  const readySig = (i: UserItem) => [i.priority, (i.availableVia ?? []).join(','), i.plex ?? '', i.jellyfin ?? '', i.owned ? 'owned' : ''].join('|')
+  const ready = readyToStart(items).filter((i) => !gone.hidden('ready', i, readySig(i)))
   const stalled = recentlyStalled(items)
   const dealPct = profile.data?.alert_settings?.deep_discount_pct ?? DEFAULT_DEAL_PCT
-  const onDeal = deals(items, dealPct)
+  // Deals: back at a different price (a deeper cut, or a new sale after this one ends).
+  const dealSig = (i: UserItem) => {
+    const best = i.gamePrice ? cheapest(i.gamePrice) : null
+    return best ? `${best.price}` : ''
+  }
+  const onDeal = deals(items, dealPct).filter((i) => !gone.hidden('deals', i, dealSig(i)))
+  const dismissFooter = (row: HomeRow, rowName: string, sig: (i: UserItem) => string) => (item: UserItem) => (
+    <button
+      type="button"
+      onClick={() => gone.dismiss(row, item, sig(item), rowName)}
+      aria-label={`Dismiss ${item.title.title} from ${rowName}`}
+      title="Remove from this row until something changes"
+      className="hit mt-1.5 text-xs text-muted hover:text-fg"
+    >
+      Dismiss
+    </button>
+  )
   const nothingGoingOn = cont.length === 0 && week.length === 0
 
   return (
@@ -86,13 +115,18 @@ export function Home() {
       )}
 
       <SyncLine />
-      <UpNext items={up} />
+      <UpNext items={up} onDismiss={(i) => gone.dismiss('progress', i, progressSig(i), 'Up next')} />
       {/* Wide screens: the rest of what you're in the middle of on the left, what's coming right beside it (each list at most
           36rem, so the two stay together instead of splitting to the page edges). */}
       {(rest.length > 0 || week.length > 0) && (
         <div className="grid items-start gap-10 xl:grid-cols-[repeat(2,minmax(0,36rem))]">
-          <ContinueList items={rest} total={cont.length} href={`/library?status=in_progress${typeParam}`} />
-          <WeekList upcoming={week} href="/calendar?view=month" />
+          <ContinueList
+            items={rest}
+            total={cont.length}
+            href={`/library?status=in_progress${typeParam}`}
+            onDismiss={(i) => gone.dismiss('progress', i, progressSig(i), 'Continue')}
+          />
+          <WeekList upcoming={week} href="/calendar?view=month" onDismiss={(u) => gone.dismiss('week', u.item, weekSig(u), 'Next 7 days')} />
         </div>
       )}
       {/* Wide screens: the two short-by-design rows (last 7 days, stalled lately) share a line. The first is only as wide
@@ -132,11 +166,11 @@ export function Home() {
             <button
               type="button"
               onClick={() => notNow.snooze(item)}
-              aria-label={`Not now: hide ${item.title.title} from this row for a month`}
+              aria-label={`Dismiss ${item.title.title} from Pick it back up? for a month`}
               title="Hide from this row for a month"
               className="hit mt-1.5 text-xs text-muted hover:text-fg"
             >
-              Not now
+              Dismiss
             </button>
           )}
         />
@@ -148,12 +182,14 @@ export function Home() {
         hint="High priority and already out"
         items={ready}
         href={`/library?status=wanted&priority=high&release=released${typeParam}`}
+        footer={dismissFooter('ready', 'Ready to start', readySig)}
       />
       <PosterRow
         title="Deals"
         hint={`Games at a historical low or ${dealPct}%+ off`}
         items={onDeal}
         href="/collections/default-deals"
+        footer={dismissFooter('deals', 'Deals', dealSig)}
       />
       {/* The card at the top already says this; the footer note is for after it's closed. */}
       {isSample && !sampleCardOpen && (

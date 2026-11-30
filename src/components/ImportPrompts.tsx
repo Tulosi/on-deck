@@ -12,7 +12,7 @@ import { previewPath } from '../lib/preview'
 const PLEX_SHOWN = 5
 const small = 'flex h-7 flex-1 items-center justify-center gap-1 rounded-md text-xs disabled:opacity-50'
 
-/** A poster with Add / Skip under it. */
+/** A poster with Add / Dismiss (×) under it. */
 function PromptTile({
   c,
   busy,
@@ -148,7 +148,7 @@ function SteamNewPrompt() {
   return (
     <PromptRow title="New on Steam" hint="Add to On Deck?">
       {list.map((c) => (
-        <PromptTile key={c.key} c={c} busy={busy === c.key} onAdd={() => void add(c)} onSkip={() => void skip(c, seen)} skipLabel="No thanks" />
+        <PromptTile key={c.key} c={c} busy={busy === c.key} onAdd={() => void add(c)} onSkip={() => void skip(c, seen)} skipLabel="Dismiss" />
       ))}
       {error && <p className="self-center text-sm text-bad">{error}</p>}
     </PromptRow>
@@ -169,7 +169,7 @@ function GogNewPrompt() {
   return (
     <PromptRow title="New on GOG" hint="Add to On Deck?">
       {list.map((c) => (
-        <PromptTile key={c.key} c={c} busy={busy === c.key} onAdd={() => void add(c)} onSkip={() => void skip(c, seen)} skipLabel="No thanks" />
+        <PromptTile key={c.key} c={c} busy={busy === c.key} onAdd={() => void add(c)} onSkip={() => void skip(c, seen)} skipLabel="Dismiss" />
       ))}
       {error && <p className="self-center text-sm text-bad">{error}</p>}
     </PromptRow>
@@ -183,7 +183,7 @@ function PlexRecentPrompt() {
   const plex = usePlexStatus()
   const queryKey = ['plex-recent', user?.id]
   const q = useQuery({ queryKey, enabled: !!plex.data?.linked, staleTime: 30 * 60_000, retry: false, queryFn: fetchPlexRecent })
-  // Titles you said "Not interested" to, read again whenever the app comes back to the front: the list above is
+  // Titles you dismissed, read again whenever the app comes back to the front: the list above is
   // kept for 30 minutes, and a skip made on another device (or by an earlier visit) must still hide the title here.
   const skipsKey = ['import-skips', user?.id]
   const skips = useQuery({ queryKey: skipsKey, enabled: !!plex.data?.linked, staleTime: 0, refetchOnWindowFocus: true, queryFn: fetchSkips })
@@ -212,7 +212,7 @@ function PlexRecentPrompt() {
           busy={busy === c.key}
           onAdd={() => void add(c)}
           onSkip={() => void skip(c, notInterested)}
-          skipLabel="Not interested"
+          skipLabel="Dismiss"
         />
       ))}
       {error && <p className="self-center text-sm text-bad">{error}</p>}

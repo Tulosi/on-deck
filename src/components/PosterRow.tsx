@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import type { UserItem } from '../types'
 import { PosterCard } from './PosterCard'
-import { useLeaving } from '../lib/useLeaving'
+import { useArrivals, useLeaving } from '../lib/useLeaving'
 import clsx from 'clsx'
 import { POSTER_W } from '../lib/posterWidth'
 
@@ -35,6 +35,8 @@ export function PosterRow({
 }) {
   const scroller = useRef<HTMLDivElement>(null)
   const shown = useLeaving(items, (i) => i.id)
+  // A poster stepping into a place one just left (dismissed, or the next that qualifies) lifts in.
+  const arrived = useArrivals(items.map((i) => i.id))
   // Which ways the row can still scroll: an arrow shows only where there's more to see.
   const [can, setCan] = useState({ left: false, right: false })
   const hasRow = shown.length > 0
@@ -89,7 +91,7 @@ export function PosterRow({
       >
         {shown.map(({ item, key, leaving }) => (
           // Phones: two and a half posters across, so the next one peeks in at the edge (see POSTER_W).
-          <div key={key} className={clsx(POSTER_W, leaving && 'leave-x')} inert={leaving}>
+          <div key={key} className={clsx(POSTER_W, leaving && 'leave-x', arrived.has(key) && !leaving && 'arrive')} inert={leaving}>
             <PosterCard item={item} subline={subline?.(item)} morphKey={title} />
             {footer?.(item)}
           </div>

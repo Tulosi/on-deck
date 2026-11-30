@@ -10,7 +10,7 @@ const typeIcon: Record<MediaType, LucideIcon> = { movie: Film, tv: Tv, game: Gam
 
 export interface RatePrompt {
   item: UserItem
-  /** What "Not now" remembers: "title" (movies / games / books) or "s2" (a show, after season 2). */
+  /** What "Dismiss" remembers: "title" (movies / games / books) or "s2" (a show, after season 2). */
   key: string
   label: string
   at: number
@@ -20,10 +20,10 @@ const recent = (iso: string | undefined) => !!iso && Date.now() - Date.parse(iso
 
 /**
  * Things you finished lately but haven't rated, newest first:
- *  - shows with no rating, once you've finished a season (show changed in the last 60 days). "Not now" is per
+ *  - shows with no rating, once you've finished a season (show changed in the last 60 days). "Dismiss" is per
  *    season, so it asks again after the next season you finish.
  *  - movies, games, books: marked Watched / Played / Read in the last 60 days, with no rating
- * Prompts dismissed with "Not now" are kept in `rating_skipped`.
+ * Prompts dismissed with "Dismiss" are kept in `rating_skipped`.
  */
 export function ratePrompts(items: UserItem[]): RatePrompt[] {
   const out: RatePrompt[] = []
@@ -87,7 +87,7 @@ function PromptCard({ p }: { p: RatePrompt }) {
             <ThumbsDown className="size-3.5" /> Nope
           </button>
           <button type="button" onClick={() => void skip()} className="ml-auto pl-1 text-[11px] whitespace-nowrap text-faint hover:text-fg">
-            Not now
+            Dismiss
           </button>
         </div>
       </div>

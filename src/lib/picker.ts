@@ -14,7 +14,7 @@ function pickable(i: UserItem, now: number): boolean {
   if (i.archivedAt) return false
   if (i.progress !== 'wanted' && i.progress !== 'in_progress' && i.progress !== 'stalled') return false
   if (releaseInfo(i.title).preRelease) return false
-  // Put away for now ("Not now" on Home).
+  // Put away for now (Dismiss on Home).
   if (i.snoozedUntil && Date.parse(i.snoozedUntil) > now) return false
   // Movies / shows that are known not to be watchable anywhere you have.
   if ((i.title.mediaType === 'movie' || i.title.mediaType === 'tv') && isAvailable(i) === false) return false

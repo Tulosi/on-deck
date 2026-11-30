@@ -606,7 +606,7 @@ export interface ItemPatch {
   seasonOverrides?: Record<string, SeasonOverride>
   /** Release, availability and price alerts for this title. */
   notify?: boolean
-  /** Home rating prompts dismissed with "Not now" ("title", "s2" …). */
+  /** Home rating prompts dismissed with "Dismiss" ("title", "s2" …). */
   ratingSkipped?: string[]
   /** true = archive, false = take out of the archive. */
   archived?: boolean

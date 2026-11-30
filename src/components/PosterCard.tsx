@@ -8,9 +8,9 @@ import { fullRelease, fullReleaseChip, releaseChip, releaseInfo, releaseLong, tv
 import { chipVisibility, useChipMode, type ChipMode } from '../lib/chips'
 import { serverLabel, serversChecked } from '../lib/servers'
 import type { MediaType, PlexStatus, UserItem } from '../types'
-import { coverProps } from '../lib/images'
 import { episodeCode } from '../lib/home'
 import { jfName } from '../lib/jfName'
+import { Cover } from './Cover'
 
 /** Cards are about half the screen on phones (two columns) and 128–200 px wide elsewhere. */
 const POSTER_SIZES = '(max-width: 640px) 45vw, 200px'
@@ -154,17 +154,14 @@ export const PosterCard = memo(function PosterCard({
     <Link to={`/title/${title.id}`} state={{ morph }} className={clsx('group block', className)}>
       <ViewTransition name={morph} share="poster-morph" default="none">
       <div className="@container/poster relative aspect-[2/3] overflow-hidden rounded-lg border border-line bg-raised transition group-hover:border-accent group-focus-visible:border-accent">
-        {title.coverUrl ? (
-          <img
-            {...coverProps(title.coverUrl, POSTER_SIZES)}
-            alt=""
-            loading="lazy"
-            decoding="async"
-            className="size-full object-cover transition-transform duration-300 ease-[var(--ease-out)] group-hover:scale-[1.02]"
-          />
-        ) : (
-          <CoverPlaceholder item={item} />
-        )}
+        <Cover
+          title={title}
+          sizes={POSTER_SIZES}
+          loading="lazy"
+          decoding="async"
+          className="size-full object-cover transition-transform duration-300 ease-[var(--ease-out)] group-hover:scale-[1.02]"
+          fallback={<CoverPlaceholder item={item} />}
+        />
 
         {/* One mark at most: your opinion (favourite beats liked / didn't like). Status and "Owned" are in words
             under the title. */}

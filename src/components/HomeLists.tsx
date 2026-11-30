@@ -7,9 +7,9 @@ import clsx from 'clsx'
 import { Check } from 'lucide-react'
 import type { MediaType, UserItem } from '../types'
 import { continueStat, episodeCode, nextWatchable, weekDay, type Upcoming } from '../lib/home'
-import { coverProps } from '../lib/images'
 import { useUpdateItem } from '../lib/library'
 import { markWatched } from '../lib/markWatched'
+import { Cover } from './Cover'
 
 const KIND: Record<MediaType, string> = { movie: 'Movie', tv: 'TV show', game: 'Game', book: 'Book' }
 
@@ -69,7 +69,7 @@ function ContinueRow({ item, leaving }: { item: UserItem; leaving: boolean }) {
       <div ref={swipe} className="relative flex items-center bg-surface">
         <Link to={`/title/${title.id}`} draggable={false} className="flex min-w-0 flex-1 items-center gap-3 px-3 py-2 hover:bg-raised">
           <div className="h-[42px] w-7 flex-none overflow-hidden rounded bg-raised">
-            {title.coverUrl && <img {...coverProps(title.coverUrl, '28px')} alt="" loading="lazy" draggable={false} className="size-full object-cover" />}
+            <Cover title={title} sizes="28px" loading="lazy" draggable={false} />
           </div>
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-medium text-fg">{title.title}</p>

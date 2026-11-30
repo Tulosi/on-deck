@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState, ViewTransition, type ReactNode } from 'react'
 import { usePageTitle } from '../lib/usePageTitle'
-import { backdropProps, coverProps } from '../lib/images'
+import { backdropProps } from '../lib/images'
 import { posterMorphName } from '../components/PosterCard'
 import { SteamButtons } from '../components/SteamButtons'
 import clsx from 'clsx'
@@ -15,6 +15,7 @@ import { supportsWhereToWatch } from '../lib/integrations'
 import { useItems, useRemoveItemWithUndo } from '../lib/library'
 import { episodeCode, releaseInfo, releaseLong, tvSchedule, tvScheduleLong } from '../lib/release'
 import { mediaLabels, type MediaType, type Title, type UserItem } from '../types'
+import { Cover } from '../components/Cover'
 
 const typeIcon: Record<MediaType, typeof Film> = { movie: Film, tv: Tv, game: Gamepad2, book: BookOpen }
 
@@ -387,18 +388,16 @@ export function TitleBody({
       <div className={clsx('relative mx-auto flex max-w-6xl flex-row items-end gap-4 px-4 sm:gap-5 md:px-6', title.backdropUrl ? '-mt-16 md:-mt-24' : 'mt-2')}>
         <ViewTransition name={morph} share="poster-morph" default="none">
         <div className="aspect-[2/3] w-24 shrink-0 overflow-hidden rounded-lg border border-line bg-raised shadow-2xl sm:w-36 md:w-40">
-          {title.coverUrl ? (
-            <img
-              {...coverProps(title.coverUrl, '(min-width: 768px) 160px, (min-width: 640px) 144px, 96px')}
-              alt=""
-              fetchPriority="high"
-              className="size-full object-cover"
-            />
-          ) : (
-            <div className="grid size-full place-items-center">
+          <Cover
+            title={title}
+            sizes="(min-width: 768px) 160px, (min-width: 640px) 144px, 96px"
+            fetchPriority="high"
+            fallback={
+              <div className="grid size-full place-items-center">
               <Icon className="size-8 text-faint" />
             </div>
-          )}
+            }
+          />
         </div>
         </ViewTransition>
         <div className="min-w-0 pb-1">

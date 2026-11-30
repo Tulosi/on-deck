@@ -6,7 +6,6 @@ import { steamLaunch, steamStore } from '../lib/steam'
 import { RollingText } from './RollingText'
 import type { UserItem } from '../types'
 import { episodeCode, upNext } from '../lib/home'
-import { coverProps } from '../lib/images'
 import { useUpdateItem } from '../lib/library'
 import { useAuth } from '../lib/auth'
 import { useServerLink } from '../lib/integrations'
@@ -15,6 +14,7 @@ import { serverLabel } from '../lib/servers'
 import { statusLabel } from '../lib/statusLabels'
 import type { MediaType } from '../types'
 import { SteamIcon } from './SteamIcon'
+import { Cover } from './Cover'
 
 const NOUN: Record<MediaType, string> = { movie: 'movie', tv: 'show', game: 'game', book: 'book' }
 const KIND: Record<MediaType, string> = { movie: 'Movie', tv: 'TV show', game: 'Game', book: 'Book' }
@@ -264,7 +264,7 @@ function UpNextCard({ item, lead }: { item: UserItem; lead: boolean }) {
       <div key={item.id} className="arrive flex gap-4 p-4">
         <Link to={`/title/${title.id}`} className="hit block w-20 flex-none sm:w-24" aria-label={title.title}>
           <div className="aspect-[2/3] overflow-hidden rounded-md border border-line bg-raised">
-            {title.coverUrl && <img {...coverProps(title.coverUrl, '96px')} alt="" className="size-full object-cover" />}
+            <Cover title={title} sizes="96px" />
           </div>
         </Link>
         <div className="flex min-w-0 flex-1 flex-col gap-1">

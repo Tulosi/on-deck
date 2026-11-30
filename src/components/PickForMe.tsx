@@ -9,11 +9,11 @@ import { useTypeOrder } from '../lib/navLayout'
 import { candidates, pickOne, reelOf, weigh, type PickKind } from '../lib/picker'
 import { statusLabel } from '../lib/statusLabels'
 import { steamLaunch } from '../lib/steam'
-import { coverProps } from '../lib/images'
 import { toast } from '../lib/toast'
 import { useDialog } from '../lib/useDialog'
 import type { MediaType, UserItem } from '../types'
 import { SteamIcon } from './SteamIcon'
+import { Cover } from './Cover'
 
 const KIND_LABEL: Record<PickKind, string> = { any: 'Anything', game: 'A game', movie: 'A movie', tv: 'A show', book: 'A book' }
 const KIND_ICON = { any: Shuffle, game: Gamepad2, movie: Film, tv: Tv, book: BookOpen } as const
@@ -567,14 +567,17 @@ function Card({ item, front }: { item: UserItem; front: boolean }) {
           front && 'border-accent ring-2 ring-accent',
         )}
       >
-        {t.coverUrl ? (
-          <img {...coverProps(t.coverUrl, `${CARD_W}px`)} alt="" draggable={false} className="size-full object-cover" />
-        ) : (
-          <div className="grid size-full place-items-center p-3 text-center text-xs text-muted">
+        <Cover
+          title={t}
+          sizes={`${CARD_W}px`}
+          draggable={false}
+          fallback={
+            <div className="grid size-full place-items-center p-3 text-center text-xs text-muted">
             <Clapperboard className="mb-1 size-5" aria-hidden="true" />
             {t.title}
           </div>
-        )}
+          }
+        />
         <div data-shade className="pointer-events-none absolute inset-0 bg-bg opacity-0" />
       </div>
     </div>

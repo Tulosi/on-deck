@@ -528,6 +528,27 @@ export function useAvailabilityRefresh() {
   }, [user, queryClient])
 }
 
+/**
+ * Re-fetches a title from its source (TMDB, IGDB, Steam, Hardcover), which updates the stored copy: scores,
+ * episodes, and the cover. Never throws.
+ */
+export async function refreshTitle(sourceKey: string): Promise<void> {
+  if (!supabase) return
+  const [mediaType, source, id] = sourceKey.split(':')
+  await supabase.functions
+    .invoke(
+      source === 'igdb' || source === 'steam' ? 'igdb' : source === 'hardcover' ? 'hardcover' : 'tmdb',
+      source === 'igdb'
+        ? { body: { action: 'add', igdbId: Number(id) } }
+        : source === 'steam'
+          ? { body: { action: 'add', steamAppId: Number(id) } }
+          : source === 'hardcover'
+            ? { body: { action: 'add', hardcoverId: Number(id) } }
+            : { body: { action: 'add', tmdbId: Number(id), mediaType } },
+    )
+    .catch(() => undefined)
+}
+
 /** Titles already asked about this session, so a failing lookup isn't retried in a loop. */
 const scoreBackfillAttempted = new Set<string>()
 
@@ -550,21 +571,7 @@ export function useScoreBackfill() {
     todo.forEach((i) => scoreBackfillAttempted.add(i.title.id))
 
     void (async () => {
-      for (const item of todo) {
-        const [mediaType, source, id] = item.title.sourceKey!.split(':')
-        await supabase!.functions
-          .invoke(
-            source === 'igdb' || source === 'steam' ? 'igdb' : source === 'hardcover' ? 'hardcover' : 'tmdb',
-            source === 'igdb'
-              ? { body: { action: 'add', igdbId: Number(id) } }
-              : source === 'steam'
-                ? { body: { action: 'add', steamAppId: Number(id) } }
-              : source === 'hardcover'
-                ? { body: { action: 'add', hardcoverId: Number(id) } }
-                : { body: { action: 'add', tmdbId: Number(id), mediaType } },
-          )
-          .catch(() => undefined)
-      }
+      for (const item of todo) await refreshTitle(item.title.sourceKey!)
       await queryClient.invalidateQueries({ queryKey: libraryKey(user.id) })
     })()
   }, [items, isSample, user, queryClient])

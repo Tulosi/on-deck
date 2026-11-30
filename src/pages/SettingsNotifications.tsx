@@ -1,5 +1,6 @@
 // Settings → Notifications — push, price alerts and default collections.
-import { LoadingRow, Toggle, buttonClass, Section } from './settingsParts'
+import { Toggle, ToggleSkeleton, buttonClass, Section } from './settingsParts'
+import { SkelText, Skeleton } from '../components/Skeleton'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import clsx from 'clsx'
 import { friendlyError, useProfile, useUpdateProfile } from '../lib/integrations'
@@ -115,7 +116,9 @@ export function PushControls() {
           )}
           {push.busy && (
             <div className="ml-7">
-              <LoadingRow label="Updating push" />
+              <Skeleton label="Updating push">
+                <SkelText className="w-40 text-sm" />
+              </Skeleton>
             </div>
           )}
         </>
@@ -211,7 +214,12 @@ export function NotificationsSection() {
       description="Get alerts under the bell for the movies, shows and games you track."
     >
       {profile.isLoading ? (
-        <LoadingRow label="Loading notifications" />
+        <Skeleton label="Loading notifications" className="space-y-3">
+          <SkelText className="w-full max-w-md text-xs" />
+          <SkelText className="w-44 text-xs" />
+          <ToggleSkeleton text="w-32" />
+          <ToggleSkeleton text="w-28" hint="w-52" />
+        </Skeleton>
       ) : (
         <div className="space-y-3">
           <p className="text-xs text-muted">

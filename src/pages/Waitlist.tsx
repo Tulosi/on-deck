@@ -1,4 +1,5 @@
 import { addTransitionType, startTransition, useMemo, useState, ViewTransition } from 'react'
+import { SkelBox, SkelText, Skeleton } from '../components/Skeleton'
 import { usePageTitle } from '../lib/usePageTitle'
 import { Link, useSearchParams } from 'react-router-dom'
 import clsx from 'clsx'
@@ -112,6 +113,27 @@ function EntryList({ entries }: { entries: WaitlistEntry[] }) {
         <EntryRow key={`${e.item.id}:${e.event.kind}`} entry={e} />
       ))}
     </ul>
+  )
+}
+
+/** The list view while the library loads: a group heading and a few rows, greeked. */
+function WaitlistSkeleton() {
+  return (
+    <Skeleton label="Loading the calendar" className="max-w-4xl space-y-2">
+      <SkelText className="w-24 text-sm" />
+      <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface">
+        {['w-48', 'w-36', 'w-56', 'w-40'].map((w) => (
+          <li key={w} className="flex items-center gap-3 px-3 py-2">
+            <SkelText className="hidden w-16 flex-none text-xs sm:flex" />
+            <SkelBox className="h-[42px] w-7 shrink-0 rounded bg-raised" />
+            <span className="min-w-0 flex-1">
+              <SkelText className={`max-w-full text-sm ${w}`} />
+              <SkelText className="mt-0.5 w-20 text-xs" />
+            </span>
+          </li>
+        ))}
+      </ul>
+    </Skeleton>
   )
 }
 
@@ -394,7 +416,9 @@ export function Waitlist() {
       </div>
       </div>
 
-      {isLoading ? null : view === 'month' ? (
+      {isLoading ? (
+        <WaitlistSkeleton />
+      ) : view === 'month' ? (
         <CalendarView entries={entries} month={month} setMonth={(ym) => set('month', ym === todayIso().slice(0, 7) ? null : ym)} />
       ) : entries.length === 0 ? (
         <div className="max-w-4xl rounded-lg border border-dashed border-line px-4 py-8 text-center text-sm text-muted">

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { SkelBox, SkelText, Skeleton } from './Skeleton'
 import { Link } from 'react-router-dom'
 import clsx from 'clsx'
 import { Check, ExternalLink, Loader2, Plus, Server } from 'lucide-react'
@@ -48,9 +49,9 @@ function SeerrRow({ title, server = 'plex', openUrl }: { title: Title; server?: 
     return (
       <div className={box}>
         {icon}
-        <span className="flex items-center gap-2 text-sm text-muted">
-          <Loader2 className="size-4 animate-spin" /> Checking your {name}…
-        </span>
+        <Skeleton as="span" label={`Checking your ${name}`} className="block min-w-0 flex-1">
+          <SkelText className="w-56 max-w-full text-sm" />
+        </Skeleton>
       </div>
     )
   }
@@ -342,9 +343,9 @@ function JellyfinRow({ title }: { title: Title }) {
     return (
       <div className={box}>
         {icon}
-        <span className="flex items-center gap-2 text-sm text-muted">
-          <Loader2 className="size-4 animate-spin" /> Checking your {jfName()}…
-        </span>
+        <Skeleton as="span" label={`Checking your ${jfName()}`} className="block min-w-0 flex-1">
+          <SkelText className="w-56 max-w-full text-sm" />
+        </Skeleton>
       </div>
     )
   if (w.error || !w.data)
@@ -400,9 +401,17 @@ export function WhereToWatch({ title }: { title: Title }) {
           to see which of them have this.
         </p>
       ) : providers.isLoading || profile.isLoading ? (
-        <p className="flex items-center gap-2 text-sm text-muted">
-          <Loader2 className="size-4 animate-spin" /> Checking your streaming services…
-        </p>
+        <Skeleton label="Checking your streaming services" className="space-y-2">
+          <SkelText className="w-28 text-xs" />
+          <span className="flex flex-wrap gap-2">
+            {['w-16', 'w-24'].map((w) => (
+              <span key={w} className="flex h-10 items-center gap-2 rounded-lg border border-line bg-surface pr-3 pl-1.5">
+                <SkelBox className="size-7 rounded-md bg-raised" />
+                <SkelText className={`text-sm ${w}`} />
+              </span>
+            ))}
+          </span>
+        </Skeleton>
       ) : providers.error ? (
         <p className="text-sm text-bad">Couldn’t load streaming services: {friendlyError(providers.error)}</p>
       ) : data ? (

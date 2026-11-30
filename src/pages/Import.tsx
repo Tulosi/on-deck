@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { SkelBox, SkelText, skelPulse } from '../components/Skeleton'
 import { usePageTitle } from '../lib/usePageTitle'
 import { Link, useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -201,10 +202,21 @@ export function ImportPage() {
       </div>
 
       {cands.isLoading ? (
-        <p className="flex items-center gap-2 py-12 text-sm text-muted">
-          <Loader2 className="size-4 animate-spin" /> Reading your {sourceName(source)} {source === 'steam' ? 'library and wishlist' : source === 'gog' ? 'games' : 'watch history'}…
-          {source !== 'steam' && source !== 'gog' && ' (this can take ~20 seconds)'}
-        </p>
+        // This one can take a while, so it still says what it's doing; the posters it will show are greeked below.
+        <div className="space-y-4">
+          <p role="status" className="flex items-center gap-2 pt-2 text-sm text-muted">
+            <Loader2 className="size-4 animate-spin motion-reduce:animate-none" /> Reading your {sourceName(source)} {source === 'steam' ? 'library and wishlist' : source === 'gog' ? 'games' : 'watch history'}…
+            {source !== 'steam' && source !== 'gog' && ' (this can take ~20 seconds)'}
+          </p>
+          <div aria-hidden="true" className={`grid grid-cols-[repeat(auto-fill,minmax(6.5rem,1fr))] gap-x-3 gap-y-4 sm:grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] ${skelPulse}`}>
+            {Array.from({ length: 12 }, (_, i) => (
+              <div key={i}>
+                <SkelBox className="aspect-[2/3] rounded-lg border border-line bg-raised" />
+                <SkelText className="mt-1.5 w-4/5 text-xs" />
+              </div>
+            ))}
+          </div>
+        </div>
       ) : cands.error ? (
         <p className="py-12 text-sm text-bad">Couldn’t read your {sourceName(source)} account. Please try again.</p>
       ) : cands.data?.note === 'not_linked' ? (

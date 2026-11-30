@@ -1,5 +1,6 @@
 // Search results UI shared by the top-bar dropdown (SearchBox) and the full search page (pages/Search.tsx).
 import { useState, type ReactNode } from 'react'
+import { SkelBox, SkelText, Skeleton } from './Skeleton'
 import { useTypeOrder } from '../lib/navLayout'
 import { Link } from 'react-router-dom'
 import clsx from 'clsx'
@@ -166,7 +167,17 @@ function ResultSection({ section, empty, render }: { section: SearchSection; emp
       {section.error ? (
         <p className="px-4 pb-3 text-sm text-bad">{plainError(section.error, 'Search isn’t working right now. Try again in a moment.')}</p>
       ) : section.isLoading ? (
-        <p className="px-4 pb-3 text-sm text-muted">Searching…</p>
+        <Skeleton as="ul" label={`Searching ${section.title.toLowerCase()}`} className="pb-1">
+          {['w-40', 'w-56', 'w-32'].map((w) => (
+            <li key={w} className="flex items-center gap-3 px-3 py-2">
+              <SkelBox className="h-[60px] w-10 shrink-0 rounded bg-raised" />
+              <span className="min-w-0 flex-1">
+                <SkelText className={`max-w-full text-sm ${w}`} />
+                <SkelText className="w-28 text-xs" />
+              </span>
+            </li>
+          ))}
+        </Skeleton>
       ) : section.results.length === 0 ? (
         <p className="px-4 pb-3 text-sm text-muted">{empty}</p>
       ) : (

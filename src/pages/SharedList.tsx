@@ -1,9 +1,10 @@
 import { useState } from 'react'
+import { SkelBox, SkelText, Skeleton } from '../components/Skeleton'
 import { usePageTitle } from '../lib/usePageTitle'
 import { Link, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { BookOpen, Film, Gamepad2, Heart, Loader2, Star, ThumbsDown, ThumbsUp, Tv, type LucideIcon } from 'lucide-react'
+import { BookOpen, Film, Gamepad2, Heart, Star, ThumbsDown, ThumbsUp, Tv, type LucideIcon } from 'lucide-react'
 import { Wordmark } from '../components/Logo'
 import { supabase } from '../lib/supabase'
 import { statusLabel } from '../lib/statusLabels'
@@ -125,7 +126,21 @@ export function SharedList() {
         </div>
 
         {q.isLoading ? (
-          <Loader2 className="mx-auto mt-24 size-5 animate-spin text-muted" />
+          <Skeleton label="Loading this list">
+            <div className="mt-8 mb-6">
+              <SkelText className="w-56 max-w-full text-2xl" />
+              <SkelText className="w-80 max-w-full text-sm" />
+            </div>
+            <div className={grid}>
+              {Array.from({ length: 6 }, (_, i) => (
+                <div key={i}>
+                  <SkelBox className="aspect-[2/3] rounded-lg border border-line bg-raised" />
+                  <SkelText className="mt-2 w-4/5 text-sm" />
+                  <SkelText className="w-1/2 text-xs" />
+                </div>
+              ))}
+            </div>
+          </Skeleton>
         ) : q.error ? (
           <p className="mt-24 text-center text-sm text-bad">Couldn’t load this list. Please try again later.</p>
         ) : !info ? (

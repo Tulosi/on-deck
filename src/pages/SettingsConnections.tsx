@@ -1,6 +1,5 @@
 // Settings → Connections: Plex, Jellyfin or Emby (each with its own optional Seerr), Steam and GOG.
 import {
-  LoadingRow,
   RowActions,
   RowMessage,
   Toggle,
@@ -40,7 +39,7 @@ import { checkSteamOwned, startSteamLogin, steamReplyParams, unlinkSteam, verify
 import { undoable } from '../lib/toast'
 import { checkGogOwned, linkGog, unlinkGog } from '../lib/gog'
 import clsx from 'clsx'
-import { Breakable, ConnectionGroup, ConnectionItem, ConnectionsFold, Connected, Part, useFold, type ItemState } from './connectionShell'
+import { ActionsSkeleton, Breakable, ConnectionGroup, ConnectionItem, ConnectionsFold, Connected, ConnectedSkeleton, Part, useFold, type ItemState } from './connectionShell'
 
 /** A typed server address: trims it, drops trailing slashes, and adds https:// when no scheme was typed (blank stays blank). */
 function cleanUrl(raw: string): string {
@@ -625,7 +624,10 @@ function PlexSeerrPart({ plexLinked }: { plexLinked: boolean }) {
   return (
     <Part label="Requests" note="Seerr, optional">
       {profile.isLoading ? (
-        <LoadingRow label="Loading Seerr" />
+        <>
+          <ConnectedSkeleton label="Loading Seerr" />
+          <ActionsSkeleton />
+        </>
       ) : savedUrl && !change.editing ? (
         <>
           {!plexLinked ? (
@@ -634,7 +636,7 @@ function PlexSeerrPart({ plexLinked }: { plexLinked: boolean }) {
               ). Connect Plex to use it.
             </p>
           ) : check.isLoading ? (
-            <LoadingRow label={`Checking ${savedHost}`} />
+            <ConnectedSkeleton label={`Checking ${savedHost}`} />
           ) : check.data?.ok ? (
             <Connected to={savedHost} line={check.data.seerrUser ? `requests as ${check.data.seerrUser}` : undefined} />
           ) : (
@@ -980,7 +982,10 @@ function JellyfinSeerrPart({ serverLinked, name }: { serverLinked: boolean; name
   return (
     <Part label="Requests" note="Seerr, optional">
       {info.isLoading ? (
-        <LoadingRow label="Loading Seerr" />
+        <>
+          <ConnectedSkeleton label="Loading Seerr" />
+          <ActionsSkeleton />
+        </>
       ) : configured && !change.editing ? (
         <>
           <Connected to={host || 'Seerr'} line={info.data?.seerrUser ? `requests as ${info.data.seerrUser}` : undefined} />

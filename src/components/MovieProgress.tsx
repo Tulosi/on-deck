@@ -1,8 +1,9 @@
 // Title page, movies — watched state, Plex sync and availability.
+import { SkelDot, SkelText, Skeleton } from './Skeleton'
 import { pillButton, labelClass, SyncedPill } from './trackingParts'
 import clsx from 'clsx'
 import { Link } from 'react-router-dom'
-import { Check, Loader2, RefreshCw } from 'lucide-react'
+import { Check, RefreshCw } from 'lucide-react'
 import { friendlyError, useAvailability, type PlexWatch } from '../lib/integrations'
 import { type ItemPatch } from '../lib/library'
 import { useAuth } from '../lib/auth'
@@ -111,9 +112,10 @@ export function AvailabilityBadge({ item }: { item: UserItem }) {
   switch (availability.state) {
     case 'loading':
       return (
-        <span className={`${base} border-line text-faint`}>
-          <Loader2 className="size-3.5 animate-spin" /> Checking sources…
-        </span>
+        <Skeleton as="span" label="Checking sources" className={`${base} border-line`}>
+          <SkelDot className="size-3.5" />
+          <SkelText className="w-14" />
+        </Skeleton>
       )
     case 'available':
       return (

@@ -40,7 +40,7 @@ import { checkSteamOwned, startSteamLogin, steamReplyParams, unlinkSteam, verify
 import { undoable } from '../lib/toast'
 import { checkGogOwned, linkGog, unlinkGog } from '../lib/gog'
 import clsx from 'clsx'
-import { ConnectionGroup, ConnectionItem, ConnectionsFold, Connected, Part, useFold, type ItemState } from './connectionShell'
+import { Breakable, ConnectionGroup, ConnectionItem, ConnectionsFold, Connected, Part, useFold, type ItemState } from './connectionShell'
 
 /** A typed server address: trims it, drops trailing slashes, and adds https:// when no scheme was typed (blank stays blank). */
 function cleanUrl(raw: string): string {
@@ -191,7 +191,7 @@ function SteamSection() {
     if (!params || handled.current) return
     handled.current = true
     navigate('/settings', { replace: true })
-    fold.openItem('steam', true)
+    fold.openItem('steam')
     setVerifying(true)
     verifySteam(params)
       .then(async () => {
@@ -206,7 +206,7 @@ function SteamSection() {
   function disconnect() {
     setNote(null)
     setLibraryNote(null)
-    fold.close()
+    fold.close('steam')
     undoable({
       message: 'Disconnected Steam',
       failMessage: 'Couldn’t disconnect Steam. Try again.',
@@ -318,7 +318,6 @@ function GogSection() {
   async function connect(e: React.FormEvent) {
     e.preventDefault()
     if (!username.trim()) return
-    fold.keepOpen()
     setLinking(true)
     setNote(null)
     try {
@@ -338,7 +337,7 @@ function GogSection() {
   function disconnect() {
     setNote(null)
     setLibraryNote(null)
-    fold.close()
+    fold.close('gog')
     undoable({
       message: 'Disconnected GOG',
       failMessage: 'Couldn’t disconnect GOG. Try again.',
@@ -452,7 +451,6 @@ function PlexSection() {
 
   async function connect() {
     setNote(null)
-    fold.keepOpen()
     setLinking(true)
     abort.current = new AbortController()
     try {
@@ -473,7 +471,7 @@ function PlexSection() {
 
   function disconnect() {
     setNote(null)
-    fold.close()
+    fold.close('plex')
     undoable({
       message: 'Disconnected Plex',
       failMessage: 'Couldn’t disconnect Plex. Try again.',
@@ -631,14 +629,20 @@ function PlexSeerrPart({ plexLinked }: { plexLinked: boolean }) {
       ) : savedUrl && !change.editing ? (
         <>
           {!plexLinked ? (
-            <p className="text-sm text-muted">Saved ({savedHost}). Connect Plex to use it.</p>
+            <p className="text-sm text-muted">
+              Saved (<Breakable text={savedHost} />
+              ). Connect Plex to use it.
+            </p>
           ) : check.isLoading ? (
             <LoadingRow label={`Checking ${savedHost}`} />
           ) : check.data?.ok ? (
             <Connected to={savedHost} line={check.data.seerrUser ? `requests as ${check.data.seerrUser}` : undefined} />
           ) : (
             <p role="alert" className="flex items-start gap-1.5 text-sm text-bad">
-              <X className="mt-0.5 size-4 shrink-0" /> {savedHost}: {check.error ? friendlyError(check.error) : 'couldn’t connect.'}
+              <X className="mt-0.5 size-4 shrink-0" />
+              <span className="min-w-0">
+                <Breakable text={savedHost} />: {check.error ? friendlyError(check.error) : 'couldn’t connect.'}
+              </span>
             </p>
           )}
           <RowActions>
@@ -735,7 +739,6 @@ function MediaServerSection({ product }: { product: JfProduct }) {
 
   async function connect() {
     setNote(null)
-    fold.keepOpen()
     setBusy(true)
     const base = cleanUrl(url)
     try {
@@ -760,7 +763,7 @@ function MediaServerSection({ product }: { product: JfProduct }) {
 
   function disconnect() {
     setNote(null)
-    fold.close()
+    fold.close(product)
     undoable({
       message: `Disconnected ${name}`,
       failMessage: `Couldn’t disconnect ${name}. Try again.`,

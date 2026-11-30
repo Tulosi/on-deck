@@ -1,6 +1,6 @@
 // The frame Settings → Connections draws each service in: rows that unfold on phones and tablets, cards that grow
-// in place from 1024px. One item is open at a time, across both groups.
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+// in place from 1024px. Any number can be open at once.
+import { Fragment, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { Check, ChevronDown, Plus, X } from 'lucide-react'
 import clsx from 'clsx'
@@ -14,13 +14,12 @@ const ids: ConnId[] = ['plex', 'jellyfin', 'emby', 'steam', 'gog']
 const visible = (els: Set<HTMLElement> | undefined) => [...(els ?? [])].find((el) => el.getClientRects().length > 0)
 
 type Fold = {
-  open: ConnId | null
+  isOpen: (id: ConnId) => boolean
   toggle: (id: ConnId, focusSetup?: boolean) => void
-  close: (focusBack?: boolean) => void
-  /** Open an item without moving focus (returning from Steam's sign-in); `hold` keeps it open on click-away. */
-  openItem: (id: ConnId, hold?: boolean) => void
-  /** Something is under way or typed in the open item: click-away leaves it open. */
-  keepOpen: () => void
+  /** Close one item; `focusBack` puts focus on its button (for when the control that had focus goes away). */
+  close: (id: ConnId, focusBack?: boolean) => void
+  /** Open an item without moving focus (returning from Steam's sign-in). */
+  openItem: (id: ConnId) => void
   itemRef: (id: ConnId) => (el: HTMLElement | null) => void
   toggleRef: (id: ConnId) => (el: HTMLElement | null) => void
 }
@@ -34,44 +33,45 @@ export function useFold() {
 }
 
 /**
+ * Any number of items can be open; each stays open until it's closed with its own button (or Escape inside it).
+ * Nothing is remembered: leaving Settings and coming back starts with all of them closed. Escape in a text field only
+ * leaves the field, so typing isn't thrown away. Opening a setup puts focus on its first field or Connect button.
+ * /settings#plex (etc.) opens that item.
+ *
  * No view transition here on purpose: the page-wide snapshot crossfade drew each card's old and new picture over
  * each other while it resized. The panel's own CSS transition does the opening instead (see ConnectionItem).
- *
- * Click-away folds the open item (unless something was typed into it or is under way); Escape folds it and puts
- * focus back on its button (with typing in progress, the first Escape only leaves the field). Opening a setup puts
- * focus on its first field or Connect button. /settings#plex (etc.) opens that item.
  */
 export function ConnectionsFold({ children }: { children: ReactNode }) {
-  const [open, setOpen] = useState<ConnId | null>(null)
-  const [dirty, setDirty] = useState(false)
+  const [open, setOpen] = useState<ReadonlySet<ConnId>>(() => new Set())
   const items = useRef(new Map<ConnId, HTMLElement>())
   const toggles = useRef(new Map<ConnId, Set<HTMLElement>>())
-  const openRef = useRef(open)
-  openRef.current = open
   const { hash } = useLocation()
 
-  const set = useCallback((id: ConnId | null, hold = false) => {
-    setOpen(id)
-    setDirty(hold)
+  const change = useCallback((id: ConnId, on: boolean) => {
+    setOpen((cur) => {
+      if (cur.has(id) === on) return cur
+      const next = new Set(cur)
+      if (on) next.add(id)
+      else next.delete(id)
+      return next
+    })
   }, [])
 
   const fold = useMemo<Fold>(() => {
     const focusToggle = (id: ConnId) => requestAnimationFrame(() => visible(toggles.current.get(id))?.focus())
     return {
-      open,
+      isOpen: (id) => open.has(id),
       toggle: (id, focusSetup = false) => {
-        const opening = openRef.current !== id
-        set(opening ? id : null)
+        const opening = !open.has(id)
+        change(id, opening)
         if (opening && focusSetup)
           setTimeout(() => items.current.get(id)?.querySelector<HTMLElement>('[data-setup-focus], form input, form button[type=submit]')?.focus(), 60)
       },
-      close: (focusBack = true) => {
-        const was = openRef.current
-        set(null)
-        if (focusBack && was) focusToggle(was)
+      close: (id, focusBack = true) => {
+        change(id, false)
+        if (focusBack) focusToggle(id)
       },
-      openItem: (id, hold) => set(id, hold),
-      keepOpen: () => setDirty(true),
+      openItem: (id) => change(id, true),
       itemRef: (id) => (el) => {
         if (el) items.current.set(id, el)
         else items.current.delete(id)
@@ -83,37 +83,28 @@ export function ConnectionsFold({ children }: { children: ReactNode }) {
         else for (const x of s) if (!x.isConnected) s.delete(x)
       },
     }
-  }, [open, set])
+  }, [open, change])
 
   useEffect(() => {
     const id = hash.slice(1) as ConnId
-    if (ids.includes(id)) set(id)
-  }, [hash, set])
+    if (ids.includes(id)) change(id, true)
+  }, [hash, change])
 
   useEffect(() => {
-    if (!open) return
-    const el = () => items.current.get(open)
-    const onDown = (e: PointerEvent) => {
-      const t = e.target as Element
-      if (t.closest('[data-fold-toggle]')) return // an item's own button swaps items
-      if (t.closest('[data-toaster], [role=dialog]')) return // the Undo toast and dialogs aren't "away"
-      if (!dirty && el() && !el()!.contains(t)) fold.close(false)
-    }
+    if (open.size === 0) return
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented) return
-      const a = document.activeElement
-      const inside = !!a && (a === document.body || !!el()?.contains(a) || !!toggles.current.get(open)?.has(a as HTMLElement))
-      if (!inside) return // e.g. Escape in the search box
-      if (dirty && a instanceof HTMLInputElement && el()?.contains(a)) return a.blur()
-      fold.close()
+      const a = document.activeElement as HTMLElement | null
+      if (!a) return
+      // The open item that has focus (in it, or on its button); Escape elsewhere (e.g. the search box) is left alone.
+      const id = [...open].find((x) => items.current.get(x)?.contains(a) || toggles.current.get(x)?.has(a))
+      if (!id) return
+      if (a instanceof HTMLInputElement && a.type !== 'checkbox' && a.type !== 'radio' && items.current.get(id)?.contains(a)) return a.blur()
+      fold.close(id)
     }
-    document.addEventListener('pointerdown', onDown)
     document.addEventListener('keydown', onKey)
-    return () => {
-      document.removeEventListener('pointerdown', onDown)
-      document.removeEventListener('keydown', onKey)
-    }
-  }, [open, dirty, fold])
+    return () => document.removeEventListener('keydown', onKey)
+  }, [open, fold])
 
   return <FoldContext.Provider value={fold}>{children}</FoldContext.Provider>
 }
@@ -193,7 +184,7 @@ export function ConnectionItem({
   children?: ReactNode
 }) {
   const f = useFold()
-  const isOpen = f.open === id && state.kind !== 'loading' && state.kind !== 'blocked'
+  const isOpen = f.isOpen(id) && state.kind !== 'loading' && state.kind !== 'blocked'
   const connected = state.kind === 'connected'
   const blocked = state.kind === 'blocked'
   const btn = 'min-w-0 flex-auto justify-center gap-1.5 px-2.5'
@@ -208,7 +199,7 @@ export function ConnectionItem({
       tabIndex={-1}
       className={clsx(
         'group scroll-mt-20 outline-none lg:rounded-xl lg:border lg:bg-surface lg:p-3.5',
-        isOpen ? 'lg:border-accent-ink' : blocked ? 'lg:border-dashed lg:border-line' : 'lg:border-line',
+        blocked ? 'lg:border-dashed lg:border-line' : 'lg:border-line',
       )}
     >
       <div className="flex min-h-16 items-center gap-3 px-4 py-3 lg:min-h-0 lg:items-start lg:p-0">
@@ -227,9 +218,9 @@ export function ConnectionItem({
               <span className="block truncate text-xs text-faint">{tagline}</span>
             </>
           ) : connected ? (
-            // Open, the panel says all of this in full.
+            // The same open or closed, so the buttons under it (and the row's chevron) stay exactly where they were.
             <>
-              <span className={clsx('min-w-0 items-center gap-1 text-sm text-good', isOpen ? 'hidden' : 'flex')}>
+              <span className="flex min-w-0 items-center gap-1 text-sm text-good">
                 <Check className="size-3.5 shrink-0" strokeWidth={2.5} aria-hidden="true" />
                 <span className="truncate" title={state.line ? `${state.to} · ${state.line}` : state.to}>
                   <span className="sr-only">Connected to </span>
@@ -261,12 +252,15 @@ export function ConnectionItem({
                   {...toggle}
                   onClick={() => f.toggle(id, !connected)}
                   aria-label={connected ? `${name} settings` : isOpen ? `Close ${name} setup` : `Set up ${name}`}
-                  className={clsx(buttonClass, 'min-w-11 justify-center px-2.5', connected && 'border-transparent text-muted')}
+                  // Setup keeps one width open or closed ("Set up" / "Close"), so the button doesn't move under the pointer.
+                  className={clsx(buttonClass, 'justify-center px-2.5', connected ? 'min-w-11 border-transparent text-muted' : 'min-w-24')}
                 >
                   {connected ? (
                     <ChevronDown className={clsx('size-5 transition-transform duration-200 motion-reduce:transition-none', isOpen && 'rotate-180')} />
                   ) : isOpen ? (
-                    <X className="size-4" />
+                    <>
+                      <X className="size-4" /> Close
+                    </>
                   ) : (
                     <>
                       <Plus className="size-4" /> Set up
@@ -288,7 +282,7 @@ export function ConnectionItem({
               {...toggle}
               onClick={() => f.toggle(id)}
               aria-label={`${name} settings`}
-              className={clsx(buttonClass, btn, 'text-muted hover:text-fg', isOpen && 'border-accent-ink text-fg')}
+              className={clsx(buttonClass, btn, 'text-muted hover:text-fg', isOpen && 'text-fg')}
             >
               Manage
               <ChevronDown className={clsx('size-4 transition-transform duration-200 motion-reduce:transition-none', isOpen && 'rotate-180')} />
@@ -301,7 +295,7 @@ export function ConnectionItem({
             type="button"
             {...toggle}
             onClick={() => f.toggle(id, true)}
-            className={clsx(buttonClass, 'w-full justify-center border-dashed', isOpen && 'border-solid border-accent-ink')}
+            className={clsx(buttonClass, 'w-full justify-center border-dashed', isOpen && 'border-solid')}
           >
             {isOpen ? (
               <>
@@ -318,9 +312,9 @@ export function ConnectionItem({
       {isOpen && (
         // Opening: the panel's height grows from nothing and its content fades in (real layout, so the cards and
         // headings below move with it and nothing is drawn twice). Closing is instant: exits shouldn't make you wait.
-        <div className="grid grid-rows-[1fr] transition-[grid-template-rows,opacity] duration-200 starting:grid-rows-[0fr] starting:opacity-0 motion-reduce:transition-none">
+        <div className="grid grid-cols-[minmax(0,1fr)] grid-rows-[1fr] transition-[grid-template-rows,opacity] duration-200 starting:grid-rows-[0fr] starting:opacity-0 motion-reduce:transition-none">
         <div className="min-h-0 overflow-clip [overflow-clip-margin:6px]">
-        <div className="border-t border-line bg-bg/40 px-4 py-4 lg:mt-3 lg:bg-transparent lg:px-0 lg:pt-3 lg:pb-0" onInput={f.keepOpen}>
+        <div className="border-t border-line bg-bg/40 px-4 py-4 lg:mt-3 lg:bg-transparent lg:px-0 lg:pt-3 lg:pb-0">
           {connected ? (
             <div className="space-y-3">
               <Link to={state.importTo} className={clsx(primaryButtonClass, 'w-fit lg:hidden')}>
@@ -355,15 +349,39 @@ export function Part({ label, note, children }: { label: string; note?: string; 
   )
 }
 
+/**
+ * Text with long addresses in it ("seerr.example-long-name.com"): a line may break after each dot or slash, so a
+ * host wraps at a sensible place, and anywhere as a last resort, instead of running out of its card.
+ */
+export function Breakable({ text }: { text: string }) {
+  const parts = text.split(/(?<=[./])/)
+  return (
+    <span className="[overflow-wrap:anywhere]">
+      {parts.map((p, i) => (
+        <Fragment key={i}>
+          {i > 0 && <wbr />}
+          {p}
+        </Fragment>
+      ))}
+    </span>
+  )
+}
+
 /** "✓ Connected to <name>" with the account and details on a smaller line under it. */
 export function Connected({ to, line }: { to: string; line?: string }) {
   return (
     <div className="min-w-0">
-      <p className="flex items-center gap-1.5 text-sm font-medium text-good">
-        <Check className="size-4 shrink-0" strokeWidth={2} aria-hidden="true" />
-        <span className="min-w-0 break-words">Connected to {to}</span>
+      <p className="flex items-start gap-1.5 text-sm font-medium text-good">
+        <Check className="mt-0.5 size-4 shrink-0" strokeWidth={2} aria-hidden="true" />
+        <span className="min-w-0">
+          Connected to <Breakable text={to} />
+        </span>
       </p>
-      {line && <p className="pl-5.5 text-xs break-words text-muted">{line}</p>}
+      {line && (
+        <p className="pl-5.5 text-xs text-muted">
+          <Breakable text={line} />
+        </p>
+      )}
     </div>
   )
 }

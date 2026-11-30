@@ -934,8 +934,8 @@ function Built() {
     q.setQueryData(['seerr-test', u, 'https://requests.example.com'], { ok: true, seerrUser: 'plexfan' })
     q.setQueryData(['jellyfin', u], empty
       ? { linked: false, username: null, server: null, url: null, product: null }
-      : { linked: true, username: 'admin', server: 'Living Room', url: 'https://media.example.com', product: 'jellyfin' })
-    q.setQueryData(['jellyfin-seerr', u], { configured: false, url: null, seerrUser: null })
+      : { linked: true, username: 'admin', server: 'Jellyfin', url: 'https://jellyfin.averylongexamplehost.com', product: 'jellyfin' })
+    q.setQueryData(['jellyfin-seerr', u], empty ? { configured: false, url: null, seerrUser: null } : { configured: true, url: 'https://seerr.averylongexamplehost.com', seerrUser: 'admin' })
     return q
   })
   return (

@@ -10,7 +10,6 @@ import { continueStat, episodeCode, nextWatchable, weekDay, type Upcoming } from
 import { useUpdateItem } from '../lib/library'
 import { markWatched } from '../lib/markWatched'
 import { Cover } from './Cover'
-import { DismissButton } from './DismissButton'
 
 const KIND: Record<MediaType, string> = { movie: 'Movie', tv: 'TV show', game: 'Game', book: 'Book' }
 
@@ -34,7 +33,7 @@ function ListHeader({ id, title, href, more }: { id: string; title: string; href
 const MAX_ROWS = 5
 
 /** Continue, after the Up next card: compact rows with the next step's number on the right. */
-export function ContinueList({ items, total, href, onDismiss }: { items: UserItem[]; total: number; href: string; onDismiss?: (item: UserItem) => void }) {
+export function ContinueList({ items, total, href }: { items: UserItem[]; total: number; href: string }) {
   const shown = useLeaving(items.slice(0, MAX_ROWS), (i) => i.id)
   // A title moving up into a place one just left (dismissed, finished, moved to Up next) lifts in.
   const arrived = useArrivals(items.slice(0, MAX_ROWS).map((i) => i.id))
@@ -44,14 +43,14 @@ export function ContinueList({ items, total, href, onDismiss }: { items: UserIte
       <ListHeader id="continue" title="Continue" href={href} more={`All ${total}`} />
       <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface">
         {shown.map(({ item, key, leaving }) => (
-          <ContinueRow key={key} item={item} leaving={leaving} arriving={arrived.has(key)} onDismiss={onDismiss} />
+          <ContinueRow key={key} item={item} leaving={leaving} arriving={arrived.has(key)} />
         ))}
       </ul>
     </section>
   )
 }
 
-function ContinueRow({ item, leaving, arriving, onDismiss }: { item: UserItem; leaving: boolean; arriving?: boolean; onDismiss?: (item: UserItem) => void }) {
+function ContinueRow({ item, leaving, arriving }: { item: UserItem; leaving: boolean; arriving?: boolean }) {
   const update = useUpdateItem()
   const { title } = item
   const stat = continueStat(item)
@@ -62,7 +61,7 @@ function ContinueRow({ item, leaving, arriving, onDismiss }: { item: UserItem; l
   // Swipe left to mark the next episode (the check button does the same for keyboard, mouse and screen readers).
   const swipe = useSwipe<HTMLDivElement>({ dir: 'left', after: 'return', onCommit: mark, disabled: !ep })
   return (
-    <li className={clsx('group relative overflow-hidden', leaving && 'leave-y', arriving && !leaving && 'arrive')} inert={leaving}>
+    <li className={clsx('relative overflow-hidden', leaving && 'leave-y', arriving && !leaving && 'arrive')} inert={leaving}>
       {ep && (
         <div aria-hidden="true" className="swipe-action absolute inset-0 flex items-center justify-end gap-2 bg-accent pr-5 text-sm font-medium text-accent-fg">
           <Check className="size-[18px]" />
@@ -91,19 +90,18 @@ function ContinueRow({ item, leaving, arriving, onDismiss }: { item: UserItem; l
             onClick={mark}
             aria-label={`Mark ${episodeCode(ep)} of ${title.title} watched`}
             title={`Mark ${episodeCode(ep)} watched`}
-            className={clsx('grid size-11 flex-none place-items-center rounded-md text-muted hover:bg-raised hover:text-accent-ink', !onDismiss && 'mr-2')}
+            className="mr-2 grid size-11 flex-none place-items-center rounded-md text-muted hover:bg-raised hover:text-accent-ink"
           >
             <Check className="size-[18px]" />
           </button>
         )}
-        {onDismiss && <DismissButton label={`Dismiss ${title.title} from Continue`} onClick={() => onDismiss(item)} className="mr-2 ml-1" />}
       </div>
     </li>
   )
 }
 
 /** Next 7 days: a dated list of releases, premieres and new episodes. */
-export function WeekList({ upcoming, href, onDismiss }: { upcoming: Upcoming[]; href: string; onDismiss?: (u: Upcoming) => void }) {
+export function WeekList({ upcoming, href }: { upcoming: Upcoming[]; href: string }) {
   const shown = useLeaving(upcoming, (u) => u.item.id)
   const arrived = useArrivals(upcoming.map((u) => u.item.id))
   if (shown.length === 0) return null
@@ -115,14 +113,13 @@ export function WeekList({ upcoming, href, onDismiss }: { upcoming: Upcoming[]; 
           <li
             key={key}
             inert={leaving}
-            className={clsx('group flex items-center gap-2 border-b border-line last:border-b-0', leaving && 'leave-y', arrived.has(key) && !leaving && 'arrive')}
+            className={clsx('border-b border-line last:border-b-0', leaving && 'leave-y', arrived.has(key) && !leaving && 'arrive')}
           >
-            <Link to={`/title/${u.item.title.id}`} className="flex min-h-11 min-w-0 flex-1 items-center gap-3 py-2 hover:text-accent-ink">
+            <Link to={`/title/${u.item.title.id}`} className="flex min-h-11 items-center gap-3 py-2 hover:text-accent-ink">
               <span className="w-20 flex-none text-xs text-muted tabular-nums">{weekDay(u)}</span>
               <span className="min-w-0 flex-1 truncate text-sm text-fg">{u.item.title.title}</span>
               <span className={/^S\d/.test(u.label) ? 'font-mono text-xs text-muted' : 'text-xs text-muted'}>{u.label}</span>
             </Link>
-            {onDismiss && <DismissButton label={`Dismiss ${u.item.title.title} from Next 7 days`} onClick={() => onDismiss(u)} className="-mr-1.5" />}
           </li>
         ))}
       </ul>

@@ -8,7 +8,7 @@ import { undoable } from './toast'
 import type { UserItem } from '../types'
 
 /** Home's rows that take a dismissal here ("New for you" and "Pick it back up?" keep their own). */
-export type HomeRow = 'progress' | 'week' | 'ready' | 'deals'
+export type HomeRow = 'progress' | 'ready' | 'deals'
 
 type Entry = { sig: string; at: string }
 type Dismissed = Record<string, Entry>
@@ -20,7 +20,7 @@ const prune = (d: Dismissed): Dismissed => {
 }
 const keyOf = (row: HomeRow, item: UserItem) => `${row}:${item.id}`
 
-/** Why a title is in Up next / Continue: your latest activity on it. Watching, playing or a status change moves it. */
+/** Why a title is in Up next: your latest activity on it. Watching, playing or a status change moves it. */
 export const progressSig = (item: UserItem) => item.lastActivityAt ?? item.updatedAt ?? ''
 
 /**

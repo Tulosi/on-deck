@@ -21,13 +21,15 @@ import { useSampleCardOpen } from '../lib/sampleCard'
 import { progressSig, useHomeDismissed, type HomeRow } from '../lib/homeDismiss'
 import { cheapest } from '../lib/prices'
 import type { UserItem } from '../types'
-import type { Upcoming } from '../lib/home'
 
 /**
  * Home answers "what should I do next, and what's changed?" (docs/HOME.md). Browsing, filtering and sorting
  * everything lives on the Library page. Top to bottom: sync line, Up next cards, Continue and Next 7 days as lists,
  * then poster rows: New for you, Recently finished (rate it), Pick it back up?, Ready to start, Deals.
  */
+/** Dismiss under a poster: a small faint word, so the posters stay the loudest thing in the row. */
+const underPoster = 'hit mt-1 text-[11px] text-faint hover:text-fg'
+
 export function Home() {
   const { items: allItems, isLoading, isSample, error } = useItems()
   const profile = useProfile()
@@ -61,17 +63,15 @@ export function Home() {
     )
   }
 
-  // In progress but dismissed (from Up next or Continue: one dismissal covers both) until you next watch, play or
-  // change it. Leaving them out before picking means the next title moves up into Up next.
+  // Dismissed from Up next: off Home's in-progress lists (Continue too) until you next watch, play or change it.
+  // Leaving them out before picking means the next title moves up into Up next.
   const active = items.filter((i) => i.progress !== 'in_progress' || !gone.hidden('progress', i, progressSig(i)))
   const cont = continueItems(active)
   // Up next takes the best few; Continue lists the rest of what's in progress.
   const up = upNextItems(active)
   const upIds = new Set(up.map((i) => i.id))
   const rest = cont.filter((i) => !upIds.has(i.id))
-  // Next 7 days: back when a different date or episode is coming.
-  const weekSig = (u: Upcoming) => `${u.date}|${u.label}`
-  const week = thisWeek(items).filter((u) => !gone.hidden('week', u.item, weekSig(u)))
+  const week = thisWeek(items)
   // Ready to start: back if it turns up somewhere new (a service, your server, owned) or its priority is set again.
   const readySig = (i: UserItem) => [i.priority, (i.availableVia ?? []).join(','), i.plex ?? '', i.jellyfin ?? '', i.owned ? 'owned' : ''].join('|')
   const ready = readyToStart(items).filter((i) => !gone.hidden('ready', i, readySig(i)))
@@ -89,7 +89,7 @@ export function Home() {
       onClick={() => gone.dismiss(row, item, sig(item), rowName)}
       aria-label={`Dismiss ${item.title.title} from ${rowName}`}
       title="Remove from this row until something changes"
-      className="hit mt-1.5 text-xs text-muted hover:text-fg"
+      className={underPoster}
     >
       Dismiss
     </button>
@@ -120,13 +120,8 @@ export function Home() {
           36rem, so the two stay together instead of splitting to the page edges). */}
       {(rest.length > 0 || week.length > 0) && (
         <div className="grid items-start gap-10 xl:grid-cols-[repeat(2,minmax(0,36rem))]">
-          <ContinueList
-            items={rest}
-            total={cont.length}
-            href={`/library?status=in_progress${typeParam}`}
-            onDismiss={(i) => gone.dismiss('progress', i, progressSig(i), 'Continue')}
-          />
-          <WeekList upcoming={week} href="/calendar?view=month" onDismiss={(u) => gone.dismiss('week', u.item, weekSig(u), 'Next 7 days')} />
+          <ContinueList items={rest} total={cont.length} href={`/library?status=in_progress${typeParam}`} />
+          <WeekList upcoming={week} href="/calendar?view=month" />
         </div>
       )}
       {/* Wide screens: the two short-by-design rows (last 7 days, stalled lately) share a line. The first is only as wide
@@ -150,7 +145,7 @@ export function Home() {
               onClick={() => fresh.dismiss(item)}
               aria-label={`Dismiss ${item.title.title} from New for you`}
               title="Remove from this row until there’s more news"
-              className="hit mt-1.5 text-xs text-muted hover:text-fg"
+              className={underPoster}
             >
               Dismiss
             </button>
@@ -168,7 +163,7 @@ export function Home() {
               onClick={() => notNow.snooze(item)}
               aria-label={`Dismiss ${item.title.title} from Pick it back up? for a month`}
               title="Hide from this row for a month"
-              className="hit mt-1.5 text-xs text-muted hover:text-fg"
+              className={underPoster}
             >
               Dismiss
             </button>

@@ -48,7 +48,23 @@ export default defineConfig(({ mode }) => {
         registerType: 'prompt',
         includeAssets: ['icon.svg'],
         // Web Push: the generated service worker also loads the push handler (public/push-sw.js).
-        workbox: { importScripts: ['push-sw.js'] },
+        workbox: {
+          importScripts: ['push-sw.js'],
+          // Posters, backdrops and cast photos (TMDB, IGDB): kept after the first view so they show at once next time,
+          // even after the browser clears its own cache. Only good answers are kept (the images load with CORS, so a
+          // failure can't be stored as an unreadable response).
+          runtimeCaching: [
+            {
+              urlPattern: /^https:\/\/(image\.tmdb\.org|images\.igdb\.com)\//,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'cover-art',
+                expiration: { maxEntries: 1500, maxAgeSeconds: 60 * 24 * 60 * 60, purgeOnQuotaError: true },
+                cacheableResponse: { statuses: [200] },
+              },
+            },
+          ],
+        },
         manifest: {
           name: 'On Deck',
           short_name: 'On Deck',

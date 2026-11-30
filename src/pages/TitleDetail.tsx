@@ -261,7 +261,7 @@ function CastRow({ d }: { d: Record<string, unknown> }) {
               >
                 <span className="grid size-12 shrink-0 place-items-center overflow-hidden rounded-full border border-line bg-raised transition group-hover:border-accent">
                   {p.photo ? (
-                    <img src={p.photo} alt="" loading="lazy" className="size-full object-cover" />
+                    <img src={p.photo} alt="" crossOrigin="anonymous" decoding="async" className="size-full object-cover" />
                   ) : (
                     <span className="font-mono text-sm text-faint">{p.name.split(' ').map((w) => w[0]).slice(0, 2).join('')}</span>
                   )}
@@ -368,7 +368,7 @@ export function TitleBody({
       {/* Shorter band, and just room for Back when there's no backdrop image. */}
       <div className={clsx('relative overflow-hidden bg-surface', title.backdropUrl ? 'h-40 sm:h-52 md:h-60' : 'h-16')}>
         {title.backdropUrl && (
-          <img {...backdropProps(title.backdropUrl)} alt="" fetchPriority="high" className="size-full object-cover opacity-60" />
+          <img {...backdropProps(title.backdropUrl)} alt="" crossOrigin="anonymous" fetchPriority="high" className="size-full object-cover opacity-60" />
         )}
         <div className="absolute inset-0 bg-gradient-to-t from-bg via-bg/40 to-transparent" />
         {/* Lined up with the content block below, which is centred on wide screens. */}
@@ -391,6 +391,7 @@ export function TitleBody({
           <Cover
             title={title}
             sizes="(min-width: 768px) 160px, (min-width: 640px) 144px, 96px"
+            thumb
             fetchPriority="high"
             fallback={
               <div className="grid size-full place-items-center">

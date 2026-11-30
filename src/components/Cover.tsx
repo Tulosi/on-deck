@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { BookOpen, Film, Gamepad2, Tv, type LucideIcon } from 'lucide-react'
 import clsx from 'clsx'
 import { useAuth } from '../lib/auth'
-import { coverProps } from '../lib/images'
+import { coverProps, coverThumb } from '../lib/images'
 import { libraryKey, refreshTitle } from '../lib/library'
 import type { MediaType, Title } from '../types'
 
@@ -22,6 +22,7 @@ export function Cover({
   sizes,
   className = 'size-full object-cover',
   fallback,
+  thumb,
   ...img
 }: {
   title: Pick<Title, 'id' | 'mediaType' | 'coverUrl' | 'sourceKey'>
@@ -29,6 +30,8 @@ export function Cover({
   className?: string
   /** Shown with no cover, or once it has failed twice. Default: the type icon. */
   fallback?: ReactNode
+  /** Big covers: draw the small copy behind it until the sharp one has loaded. */
+  thumb?: boolean
   loading?: 'lazy' | 'eager'
   decoding?: 'async' | 'auto' | 'sync'
   fetchPriority?: 'high' | 'low' | 'auto'
@@ -72,15 +75,20 @@ export function Cover({
     if (n >= 2) refresh()
   }
 
+  const small = thumb && tries === 0 ? coverThumb(url) : null
   return (
     <img
-      // The retry asks for the plain size (no srcset), with a marker so the browser doesn't reuse the failed answer.
+      // The retry asks for the plain size (no srcset), with a marker so the browser doesn't reuse the failed answer,
+      // and without crossOrigin in case the host stopped allowing it.
       key={tries}
       {...(tries === 0 ? props : { src: `${props.src}${props.src.includes('?') ? '&' : '?'}retry=1` })}
       {...img}
+      // TMDB and IGDB allow it; it lets the service worker keep a copy, so a cover seen once shows at once after.
+      crossOrigin={tries === 0 && /^https:\/\/(image\.tmdb\.org|images\.igdb\.com)\//.test(url) ? 'anonymous' : undefined}
       alt=""
       onError={onError}
       className={clsx(className)}
+      style={small ? { backgroundImage: `url("${small}")`, backgroundSize: 'cover' } : undefined}
     />
   )
 }

@@ -32,6 +32,18 @@ export function coverProps(url: string, sizes: string): ImgProps {
   return { src: url }
 }
 
+/**
+ * The smallest copy of a cover (TMDB w185 / IGDB t_cover_small): quick to arrive, and often already loaded by search
+ * results or a list. Drawn behind a big cover until the sharp one is in. Null for hosts with only one size.
+ */
+export function coverThumb(url: string): string | null {
+  const t = TMDB.exec(url)
+  if (t) return `${t[1]}w185${t[3]}`
+  const g = IGDB.exec(url)
+  if (g) return `${g[1]}t_cover_small${g[3]}`
+  return null
+}
+
 /** Title-page backdrop: full width, so phones get a smaller file than desktops. */
 export function backdropProps(url: string): ImgProps {
   const t = TMDB.exec(url)

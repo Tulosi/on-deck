@@ -86,8 +86,7 @@ export function ConnectionsFold({ children }: { children: ReactNode }) {
   }, [open, set])
 
   useEffect(() => {
-    // Jellyfin and Emby share one item.
-    const id = (hash === '#emby' ? 'jellyfin' : hash.slice(1)) as ConnId
+    const id = hash.slice(1) as ConnId
     if (ids.includes(id)) set(id)
   }, [hash, set])
 
@@ -147,7 +146,7 @@ function Logo({ ids }: { ids: ConnId[] }) {
   return (
     <span
       aria-hidden="true"
-      className="flex size-9 shrink-0 items-center justify-center gap-0.5 rounded-lg bg-accent/12 text-[color-mix(in_srgb,var(--color-accent-ink)_50%,var(--color-fg))] ring-1 ring-accent/25 ring-inset"
+      className="flex size-9 shrink-0 group-data-[blocked]:opacity-50 items-center justify-center gap-0.5 rounded-lg bg-accent/12 text-[color-mix(in_srgb,var(--color-accent-ink)_50%,var(--color-fg))] ring-1 ring-accent/25 ring-inset"
     >
       {ids.map((x) => (
         <svg key={x} viewBox="0 0 24 24" fill="currentColor" className={ids.length > 1 ? 'size-[38%]' : 'size-[58%]'}>
@@ -163,6 +162,8 @@ export type ItemState =
   /** `synced`: when it last synced (null: not yet). `line`: the account details, shown in full when open. */
   | { kind: 'connected'; to: string; line?: string; synced: string | null; importTo: string }
   | { kind: 'setup' }
+  /** Can't be set up while another is linked (Emby while Jellyfin is): `note` says what to do. */
+  | { kind: 'blocked'; note: string }
 
 /**
  * One service. Closed, every item is the same height: its name, two one-line status lines, and one row of buttons
@@ -192,27 +193,29 @@ export function ConnectionItem({
   children?: ReactNode
 }) {
   const f = useFold()
-  const isOpen = f.open === id && state.kind !== 'loading'
+  const isOpen = f.open === id && state.kind !== 'loading' && state.kind !== 'blocked'
   const connected = state.kind === 'connected'
+  const blocked = state.kind === 'blocked'
   const btn = 'min-w-0 flex-auto justify-center gap-1.5 px-2.5'
   const synced = state.kind === 'connected' ? (state.synced ? `Synced ${ago(state.synced)}` : 'Not synced yet') : null
   const toggle = { 'data-fold-toggle': id, ref: f.toggleRef(id), 'aria-expanded': isOpen } as const
 
   return (
     <li
+      data-blocked={blocked || undefined}
       ref={f.itemRef(id)}
       id={id}
       tabIndex={-1}
       className={clsx(
-        'scroll-mt-20 outline-none lg:rounded-xl lg:border lg:bg-surface lg:p-3.5',
-        isOpen ? 'lg:border-accent-ink' : 'lg:border-line',
+        'group scroll-mt-20 outline-none lg:rounded-xl lg:border lg:bg-surface lg:p-3.5',
+        isOpen ? 'lg:border-accent-ink' : blocked ? 'lg:border-dashed lg:border-line' : 'lg:border-line',
       )}
     >
       <div className="flex min-h-16 items-center gap-3 px-4 py-3 lg:min-h-0 lg:items-start lg:p-0">
         <Logo ids={logo} />
         <div className="min-w-0 flex-1">
           <div className="flex items-baseline justify-between gap-2">
-            <h4 className="truncate text-base font-semibold text-fg lg:text-lg lg:leading-tight">{name}</h4>
+            <h4 className={clsx('truncate text-base font-semibold lg:text-lg lg:leading-tight', blocked ? 'text-muted' : 'text-fg')}>{name}</h4>
             {/* Rows: the sync time sits beside the name. */}
             {synced && <span className="shrink-0 text-xs text-faint lg:hidden">{synced}</span>}
           </div>
@@ -236,6 +239,13 @@ export function ConnectionItem({
               {/* Cards: the sync time is the second line. */}
               <span className="hidden truncate text-xs text-faint lg:block">{synced}</span>
             </>
+          ) : blocked ? (
+            <>
+              {/* Rows have room for the whole sentence; cards say it in the button row. */}
+              <span className="block text-sm text-muted lg:hidden">{state.note}</span>
+              <span className="hidden truncate text-sm text-muted lg:block">Not available</span>
+              <span className="hidden truncate text-xs text-faint lg:block">{tagline}</span>
+            </>
           ) : (
             <>
               <span className="block truncate text-sm text-muted">Not set up</span>
@@ -245,7 +255,7 @@ export function ConnectionItem({
         </div>
         {/* Rows: one trailing button. */}
         <div className="shrink-0 lg:hidden">
-          {state.kind !== 'loading' && (
+          {state.kind !== 'loading' && !blocked && (
                 <button
                   type="button"
                   {...toggle}
@@ -284,6 +294,8 @@ export function ConnectionItem({
               <ChevronDown className={clsx('size-4 transition-transform duration-200 motion-reduce:transition-none', isOpen && 'rotate-180')} />
             </button>
           </>
+        ) : blocked ? (
+          <p className="flex items-center text-[13px] leading-[18px] text-balance text-muted">{state.note}</p>
         ) : state.kind === 'setup' ? (
           <button
             type="button"

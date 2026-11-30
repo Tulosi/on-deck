@@ -3,11 +3,12 @@ import { usePageTitle } from '../lib/usePageTitle'
 import { Link, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { BookOpen, Film, Gamepad2, Heart, Loader2, Star, ThumbsDown, ThumbsUp, Tv, type LucideIcon } from 'lucide-react'
+import { BookOpen, Film, Gamepad2, Heart, Star, ThumbsDown, ThumbsUp, Tv, type LucideIcon } from 'lucide-react'
 import { Wordmark } from '../components/Logo'
 import { supabase } from '../lib/supabase'
 import { statusLabel } from '../lib/statusLabels'
 import type { MediaType, Progress } from '../types'
+import { Bone, BoneText, Loading } from '../components/Skeleton'
 
 interface SharedRow {
   media_type: MediaType
@@ -125,7 +126,18 @@ export function SharedList() {
         </div>
 
         {q.isLoading ? (
-          <Loader2 className="mx-auto mt-24 size-5 animate-spin text-muted" />
+          // The list's heading and a row of covers, where each will be.
+          <Loading label="Loading this list">
+            <div className="mt-8 mb-6">
+              <BoneText size="xl" w="w-56" />
+              <BoneText w="w-72 max-w-full" className="mt-1" />
+            </div>
+            <div className={grid}>
+              {Array.from({ length: 8 }, (_, i) => (
+                <Bone key={i} className="aspect-[2/3] rounded-lg" />
+              ))}
+            </div>
+          </Loading>
         ) : q.error ? (
           <p className="mt-24 text-center text-sm text-bad">Couldn’t load this list. Please try again later.</p>
         ) : !info ? (

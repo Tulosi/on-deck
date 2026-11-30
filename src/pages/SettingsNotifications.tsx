@@ -7,6 +7,7 @@ import { BUILTIN_COLLECTIONS } from '../lib/collections'
 import { useNavLayout } from '../lib/navLayout'
 import { usePush } from '../lib/push'
 import { undoable } from '../lib/toast'
+import { Bone, BoneText, Loading } from '../components/Skeleton'
 
 export const DEFAULT_DEAL_PCT = 30
 
@@ -211,7 +212,17 @@ export function NotificationsSection() {
       description="Get alerts under the bell for the movies, shows and games you track."
     >
       {profile.isLoading ? (
-        <LoadingRow label="Loading notifications" />
+        // The note, the price alerts heading and its switches, where each will be.
+        <Loading label="Loading notifications" className="space-y-3">
+          <BoneText size="xs" w="w-full max-w-md" />
+          <BoneText size="xs" w="w-40" />
+          {['w-36', 'w-52', 'w-44'].map((w, i) => (
+            <div key={i} className="flex items-start gap-3">
+              <Bone className="mt-1 size-4 shrink-0 rounded-sm" />
+              <BoneText w={w} />
+            </div>
+          ))}
+        </Loading>
       ) : (
         <div className="space-y-3">
           <p className="text-xs text-muted">

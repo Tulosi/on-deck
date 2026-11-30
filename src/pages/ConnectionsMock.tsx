@@ -912,10 +912,14 @@ function VersionE() {
 
 // ─── Built: the real Settings → Connections with sample data in its own query cache ──────────────────────────
 
-/** ?state=empty shows nothing linked; otherwise Plex (with Seerr), Jellyfin (with Seerr) and Steam are linked. */
+/**
+ * ?state=empty shows nothing linked; otherwise Plex (with Seerr), Jellyfin (with Seerr) and Steam are linked.
+ * ?state=checking leaves both Seerr checks loading forever, to see their skeletons.
+ */
 function Built() {
   const [client] = useState(() => {
-    const empty = new URLSearchParams(location.search).get('state') === 'empty'
+    const state = new URLSearchParams(location.search).get('state')
+    const empty = state === 'empty'
     const q = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } })
     const u = undefined
     q.setQueryData(['profile', u], {
@@ -936,6 +940,13 @@ function Built() {
       ? { linked: false, username: null, server: null, url: null, product: null }
       : { linked: true, username: 'admin', server: 'Jellyfin', url: 'https://jellyfin.averylongexamplehost.com', product: 'jellyfin' })
     q.setQueryData(['jellyfin-seerr', u], empty ? { configured: false, url: null, seerrUser: null } : { configured: true, url: 'https://seerr.averylongexamplehost.com', seerrUser: 'admin' })
+    if (state === 'checking') {
+      // A fetch that never ends keeps each query loading, whatever the component's own enabled flag says.
+      for (const key of [['seerr-test', u, 'https://requests.example.com'], ['jellyfin-seerr', u]]) {
+        q.removeQueries({ queryKey: key, exact: true })
+        void q.prefetchQuery({ queryKey: key, queryFn: () => new Promise(() => {}) })
+      }
+    }
     return q
   })
   return (

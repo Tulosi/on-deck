@@ -23,6 +23,7 @@ import type { MediaType } from '../types'
 import { TYPES } from '../lib/filters'
 import { TypeFilter } from '../components/TypeFilter'
 import { useSlidingIndicator } from '../lib/useSlidingIndicator'
+import { Bone, BoneText, Loading } from '../components/Skeleton'
 
 const typeIcon: Record<MediaType, LucideIcon> = { movie: Film, tv: Tv, game: Gamepad2, book: BookOpen }
 
@@ -112,6 +113,62 @@ function EntryList({ entries }: { entries: WaitlistEntry[] }) {
         <EntryRow key={`${e.item.id}:${e.event.kind}`} entry={e} />
       ))}
     </ul>
+  )
+}
+
+/** The list while the library loads: a heading and a few rows in EntryRow's shape. */
+function ListSkeleton() {
+  const rows: [string, string][] = [['w-48', 'w-20'], ['w-36', 'w-28'], ['w-56', 'w-16'], ['w-40', 'w-24'], ['w-32', 'w-20']]
+  return (
+    <Loading label="Loading your calendar" className="max-w-4xl space-y-2">
+      <BoneText w="w-24" />
+      <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface">
+        {rows.map(([title, line], i) => (
+          <li key={i} className="flex items-center gap-3 px-3 py-2">
+            <span className="hidden w-24 flex-none sm:block">
+              <BoneText size="xs" w="w-16" />
+            </span>
+            <Bone className="h-[42px] w-7 shrink-0 rounded" />
+            <div className="min-w-0 flex-1">
+              <BoneText w={title} />
+              <BoneText size="xs" w={line} className="mt-0.5" />
+            </div>
+            <BoneText size="xs" w="w-10" className="flex-none" />
+          </li>
+        ))}
+      </ul>
+    </Loading>
+  )
+}
+
+/** The month grid while the library loads: the same frame and cells, with the month and days still to come. */
+function MonthSkeleton() {
+  return (
+    <Loading label="Loading your calendar" className="space-y-4">
+      <div className="flex h-9 items-center justify-between gap-3 sm:h-8">
+        <BoneText size="lg" w="w-36" />
+        <div className="flex gap-1">
+          <Bone className="size-9 rounded-md sm:size-8" />
+          <Bone className="size-9 rounded-md sm:size-8" />
+        </div>
+      </div>
+      <div className="overflow-hidden rounded-lg border border-line">
+        <div className="grid grid-cols-7 border-b border-line bg-surface">
+          {Array.from({ length: 7 }, (_, i) => (
+            <div key={i} className="flex justify-center py-2">
+              <BoneText size="xs" w="w-6" />
+            </div>
+          ))}
+        </div>
+        <div className="grid grid-cols-7 gap-px bg-line">
+          {Array.from({ length: 35 }, (_, i) => (
+            <div key={i} className="min-h-12 bg-surface p-1 sm:min-h-20 sm:p-1.5 lg:min-h-28">
+              <Bone className="size-6 rounded-full" />
+            </div>
+          ))}
+        </div>
+      </div>
+    </Loading>
   )
 }
 
@@ -394,7 +451,9 @@ export function Waitlist() {
       </div>
       </div>
 
-      {isLoading ? null : view === 'month' ? (
+      {isLoading ? (
+        view === 'month' ? <MonthSkeleton /> : <ListSkeleton />
+      ) : view === 'month' ? (
         <CalendarView entries={entries} month={month} setMonth={(ym) => set('month', ym === todayIso().slice(0, 7) ? null : ym)} />
       ) : entries.length === 0 ? (
         <div className="max-w-4xl rounded-lg border border-dashed border-line px-4 py-8 text-center text-sm text-muted">

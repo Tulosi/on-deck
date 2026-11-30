@@ -5,6 +5,7 @@ import { Check, ChevronDown, Copy, Loader2, RefreshCw } from 'lucide-react'
 import { useAuth } from '../lib/auth'
 import { supabase } from '../lib/supabase'
 import type { FeedFilter } from '../../supabase/functions/_shared/releases.ts'
+import { Bone, Loading } from './Skeleton'
 
 /** Feed options. "New releases" is the default; the rest sit under "More options". */
 const MAIN: { value: FeedFilter; label: string; hint: string } = {
@@ -136,7 +137,9 @@ export function CalendarFeed() {
       </div>
 
       {feed.isLoading ? (
-        <Loader2 className="size-4 animate-spin text-muted" />
+        <Loading label="Loading your calendar link">
+          <Bone className="h-9 w-52 rounded-md" />
+        </Loading>
       ) : !urls ? (
         <button
           type="button"

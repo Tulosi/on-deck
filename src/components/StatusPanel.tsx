@@ -4,6 +4,7 @@ import { AlertTriangle, Check, CircleDashed, Loader2, RefreshCw, X } from 'lucid
 import { useAuth } from '../lib/auth'
 import { callFn, useProfile } from '../lib/integrations'
 import { supabase } from '../lib/supabase'
+import { BoneText } from './Skeleton'
 
 type State = 'ok' | 'limited' | 'refused' | 'error' | 'off'
 interface Check {
@@ -160,9 +161,12 @@ export function StatusPanel() {
                     {j.label} <span className="ml-1 text-xs text-faint">{j.every}</span>
                   </p>
                   <p className="text-xs text-muted">
-                    {jobs.isLoading
-                      ? 'Loading…'
-                      : !run
+                    {jobs.isLoading ? (
+                      <>
+                        <span className="sr-only">Loading…</span>
+                        <BoneText size="xs" w="w-48 max-w-full" />
+                      </>
+                    ) : !run
                         ? 'No runs recorded yet'
                         : `Last run ${ago(run.ran_at)}, ${run.ok ? 'no problems' : limited ? 'rate limited' : 'had errors'}`}
                   </p>

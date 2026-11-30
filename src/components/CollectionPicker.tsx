@@ -4,6 +4,7 @@ import clsx from 'clsx'
 import { Check, Loader2, Plus } from 'lucide-react'
 import { useCollectionActions, useCollections } from '../lib/collections'
 import type { UserItem } from '../types'
+import { Bone, Loading } from './Skeleton'
 
 /** Title page: which collections this title is in. Tap a collection to add / remove; or make a new one with it. */
 export function CollectionPicker({ item }: { item: UserItem }) {
@@ -35,7 +36,11 @@ export function CollectionPicker({ item }: { item: UserItem }) {
         </Link>
       </div>
       {isLoading ? (
-        <Loader2 className="size-4 animate-spin text-muted" />
+        <Loading label="Loading collections" className="flex flex-wrap gap-2">
+          {['w-24', 'w-20', 'w-28'].map((w) => (
+            <Bone key={w} className={`h-8 rounded-md ${w}`} />
+          ))}
+        </Loading>
       ) : (
         <div className="flex flex-wrap gap-2">
           {collections.filter((c) => c.rules == null).map((c) => {

@@ -40,7 +40,7 @@ export function lazyPage<K extends string>(load: () => Promise<Record<K, Compone
 /** Shown while a page's code loads: a title bar and a few blocks, no spinner. */
 export function PageSkeleton() {
   return (
-    <div aria-busy="true" aria-label="Loading" className="animate-pulse motion-reduce:animate-none">
+    <div aria-busy="true" aria-label="Loading" className="motion-safe:animate-skeleton">
       <div className="h-8 w-48 rounded-md bg-raised" />
       <div className="mt-2 h-4 w-72 max-w-full rounded bg-surface" />
       <div className="mt-8 grid grid-cols-2 gap-4 sm:grid-cols-4 lg:grid-cols-6">
@@ -52,7 +52,7 @@ export function PageSkeleton() {
   )
 }
 
-const pulse = 'animate-pulse motion-reduce:animate-none'
+const pulse = 'motion-safe:animate-skeleton'
 
 /** Home while the library loads: the Up next card and two short lists, in their real places. */
 export function HomeSkeleton() {

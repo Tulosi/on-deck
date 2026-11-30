@@ -15,6 +15,7 @@ import { useSlidingIndicator } from '../lib/useSlidingIndicator'
 import { inputClass, LoadingRow, Section } from './settingsParts'
 import { Connections } from './SettingsConnections'
 import { DefaultCollectionsSection, NotificationsSection } from './SettingsNotifications'
+import { Bone, BoneText, Loading } from '../components/Skeleton'
 
 // Regions offered for streaming availability (and, later, game prices).
 const COUNTRIES = [
@@ -121,7 +122,19 @@ function StreamingSection() {
       description="Select your streaming services, and On Deck will flag what’s available where."
     >
       {profile.isLoading || list.isLoading ? (
-        <LoadingRow label="Loading services" />
+        // The search field, a few service buttons and the count, where each will be.
+        <Loading label="Loading services" className="space-y-3">
+          <Bone className="h-11 w-full rounded-md sm:h-9" />
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {['w-24', 'w-32', 'w-20', 'w-28', 'w-36', 'w-24'].map((w, i) => (
+              <div key={i} className="flex h-11 items-center gap-3 rounded-lg border border-line px-2">
+                <Bone className="size-7 shrink-0 rounded-md" />
+                <BoneText w={w} />
+              </div>
+            ))}
+          </div>
+          <BoneText size="xs" w="w-36" />
+        </Loading>
       ) : list.error ? (
         <p className="text-sm text-bad">Couldn’t load services: {friendlyError(list.error)}</p>
       ) : (

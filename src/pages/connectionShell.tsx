@@ -6,6 +6,7 @@ import { Check, ChevronDown, Plus, X } from 'lucide-react'
 import clsx from 'clsx'
 import { buttonClass, primaryButtonClass } from './settingsParts'
 import { ago } from '../components/SyncLine'
+import { Bone, BoneText, Loading } from '../components/Skeleton'
 
 export type ConnId = 'plex' | 'jellyfin' | 'emby' | 'steam' | 'gog'
 const ids: ConnId[] = ['plex', 'jellyfin', 'emby', 'steam', 'gog']
@@ -212,9 +213,9 @@ export function ConnectionItem({
           </div>
           {state.kind === 'loading' ? (
             <>
-              <span role="status" className="my-1 block h-3.5 w-28 animate-pulse rounded bg-raised">
-                <span className="sr-only">Loading {name}…</span>
-              </span>
+              <Loading label={`Loading ${name}`}>
+                <BoneText w="w-28" />
+              </Loading>
               <span className="block truncate text-xs text-faint">{tagline}</span>
             </>
           ) : connected ? (
@@ -368,6 +369,21 @@ export function Breakable({ text }: { text: string }) {
 }
 
 /** "✓ Connected to <name>" with the account and details on a smaller line under it. */
+/** Connected's shape while it loads: a dot for the check, a long pill for the address, a short one for the line. */
+export function ConnectedSkeleton({ label, line = true }: { label: string; line?: boolean }) {
+  return (
+    <Loading label={label} className="flex items-start gap-1.5">
+      <span className="flex h-5 items-center">
+        <Bone className="size-4 rounded-full" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <BoneText w="w-44" />
+        {line && <BoneText size="xs" w="w-28" />}
+      </span>
+    </Loading>
+  )
+}
+
 export function Connected({ to, line }: { to: string; line?: string }) {
   return (
     <div className="min-w-0">

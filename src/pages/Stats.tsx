@@ -13,6 +13,7 @@ import { hoursToBeat } from '../lib/filters'
 import { completion, seasonsOf } from '../lib/seasons'
 import { mediaLabels, type MediaType, type Priority, type UserItem } from '../types'
 import { playedOf } from '../lib/gameSource'
+import { Bone, BoneText, Loading } from '../components/Skeleton'
 
 type Kind = MediaType
 const KINDS: { id: Kind; label: string }[] = [
@@ -765,8 +766,36 @@ export function Stats() {
   if (isLoading) {
     return (
       <div className="mx-auto max-w-6xl space-y-5">
-        <h1 className="text-2xl font-semibold tracking-tight text-fg">Stats</h1>
-        <p className="text-sm text-muted">Loading your library…</p>
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight text-fg">Stats</h1>
+          <p className="text-sm text-muted">What you’ve finished, what’s waiting, and whether the list is shrinking.</p>
+        </div>
+        {/* The filters, the four headline tiles and the first charts, where each will be. */}
+        <Loading label="Loading your stats" className="space-y-5">
+          <div className="flex flex-wrap gap-3">
+            <Bone className="h-11 w-72 max-w-full rounded-md sm:h-9" />
+            <Bone className="h-11 w-56 max-w-full rounded-md sm:h-9" />
+          </div>
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            {['w-16', 'w-20', 'w-14', 'w-24'].map((w, i) => (
+              <div key={i} className="rounded-lg border border-line bg-surface p-4">
+                <BoneText w={w} />
+                <div className="mt-1 flex h-9 items-center">
+                  <Bone className="h-5 w-16 rounded-full" />
+                </div>
+                <BoneText size="xs" w="w-3/4" className="mt-1" />
+              </div>
+            ))}
+          </div>
+          <div className="grid gap-4 lg:grid-cols-2">
+            {['h-72 lg:col-span-2', 'h-64', 'h-64'].map((c, i) => (
+              <div key={i} className={`rounded-lg border border-line bg-surface p-4 ${c}`}>
+                <BoneText size="base" w="w-40" />
+                <BoneText size="xs" w="w-56 max-w-full" className="mt-1" />
+              </div>
+            ))}
+          </div>
+        </Loading>
       </div>
     )
   }

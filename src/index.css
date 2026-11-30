@@ -37,6 +37,18 @@
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
   --default-transition-duration: 160ms;
   --default-transition-timing-function: var(--ease-out);
+
+  /* Skeletons: a slow breathe between faint and a little less faint (Skeleton.tsx). */
+  --animate-skeleton: skeleton 1.6s ease-in-out infinite;
+  @keyframes skeleton {
+    0%,
+    100% {
+      opacity: 0.5;
+    }
+    50% {
+      opacity: 1;
+    }
+  }
 }
 
 :root,

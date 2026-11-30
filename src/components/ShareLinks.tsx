@@ -3,6 +3,7 @@ import { Check, Copy, ExternalLink, Link2, Loader2, Share2 } from 'lucide-react'
 import { useCollections } from '../lib/collections'
 import { copyText, shareUrl, useShareActions, useShareLinks, type ShareLink, type ShareScope } from '../lib/shares'
 import type { MediaType } from '../types'
+import { BoneText, Loading } from './Skeleton'
 
 const TYPE_NAME: Record<MediaType, string> = { movie: 'Movies', tv: 'TV shows', game: 'Games', book: 'Books' }
 const btn = 'flex h-8 items-center gap-1.5 rounded-md border border-line px-3 text-xs text-fg hover:border-accent disabled:opacity-60'
@@ -105,7 +106,9 @@ export function ShareLinksSettings() {
       </div>
       <p className="text-xs text-faint">The link is copied when you create it. Each list has one link at a time.</p>
       {isLoading ? (
-        <Loader2 className="size-4 animate-spin text-muted" />
+        <Loading label="Loading your links" className="rounded-lg border border-line px-3 py-2.5">
+          <BoneText w="w-32" />
+        </Loading>
       ) : links.length > 0 ? (
         <ul className="space-y-2">
           {links.map((l) => (

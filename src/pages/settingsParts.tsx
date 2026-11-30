@@ -1,5 +1,6 @@
 // Layout pieces shared by the Settings page and its sections.
 import { useId, type ReactNode } from 'react'
+import { Bone, Loading } from '../components/Skeleton'
 
 // Phones: 44px tall controls and 16px text in fields (smaller text makes iOS zoom in on focus). From sm: compact.
 export const inputClass =
@@ -94,12 +95,12 @@ export function Toggle({
   )
 }
 
-/** Placeholder while a row loads: about the height of what replaces it, so nothing jumps. */
+/** Placeholder for one field or button while it loads: the height of what replaces it, so nothing jumps. */
 export function LoadingRow({ label = 'Loading' }: { label?: string }) {
   return (
-    <div role="status" className="h-11 w-48 max-w-full animate-pulse rounded-md bg-raised sm:h-9">
-      <span className="sr-only">{label}…</span>
-    </div>
+    <Loading label={label}>
+      <Bone className="h-11 w-48 max-w-full rounded-md sm:h-9" />
+    </Loading>
   )
 }
 

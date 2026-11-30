@@ -1,7 +1,6 @@
 // The frame Settings → Connections draws each service in: rows that unfold on phones and tablets, cards that grow
 // in place from 1024px. One item is open at a time, across both groups.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { flushSync } from 'react-dom'
 import { Link, useLocation } from 'react-router-dom'
 import { Check, ChevronDown, Plus, X } from 'lucide-react'
 import clsx from 'clsx'
@@ -11,13 +10,6 @@ import { ago } from '../components/SyncLine'
 export type ConnId = 'plex' | 'jellyfin' | 'emby' | 'steam' | 'gog'
 const ids: ConnId[] = ['plex', 'jellyfin', 'emby', 'steam', 'gog']
 
-/** Swap state inside a view transition when the browser has one, so rows and cards reflow smoothly. */
-function smoothly(fn: () => void) {
-  const d = document as Document & { startViewTransition?: (cb: () => void) => unknown }
-  if (!d.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return fn()
-  d.startViewTransition(() => flushSync(fn))
-}
-
 /** The visible one of an item's buttons (phones and cards each have their own). */
 const visible = (els: Set<HTMLElement> | undefined) => [...(els ?? [])].find((el) => el.getClientRects().length > 0)
 
@@ -25,8 +17,6 @@ type Fold = {
   open: ConnId | null
   toggle: (id: ConnId, focusSetup?: boolean) => void
   close: (focusBack?: boolean) => void
-  /** Open another item (Emby's "Manage Jellyfin") and move focus to its button. */
-  show: (id: ConnId) => void
   /** Open an item without moving focus (returning from Steam's sign-in); `hold` keeps it open on click-away. */
   openItem: (id: ConnId, hold?: boolean) => void
   /** Something is under way or typed in the open item: click-away leaves it open. */
@@ -44,6 +34,9 @@ export function useFold() {
 }
 
 /**
+ * No view transition here on purpose: the page-wide snapshot crossfade drew each card's old and new picture over
+ * each other while it resized. The panel's own CSS transition does the opening instead (see ConnectionItem).
+ *
  * Click-away folds the open item (unless something was typed into it or is under way); Escape folds it and puts
  * focus back on its button (with typing in progress, the first Escape only leaves the field). Opening a setup puts
  * focus on its first field or Connect button. /settings#plex (etc.) opens that item.
@@ -58,10 +51,8 @@ export function ConnectionsFold({ children }: { children: ReactNode }) {
   const { hash } = useLocation()
 
   const set = useCallback((id: ConnId | null, hold = false) => {
-    smoothly(() => {
-      setOpen(id)
-      setDirty(hold)
-    })
+    setOpen(id)
+    setDirty(hold)
   }, [])
 
   const fold = useMemo<Fold>(() => {
@@ -72,16 +63,12 @@ export function ConnectionsFold({ children }: { children: ReactNode }) {
         const opening = openRef.current !== id
         set(opening ? id : null)
         if (opening && focusSetup)
-          setTimeout(() => items.current.get(id)?.querySelector<HTMLElement>('[data-setup-focus], form input, form button[type=submit]')?.focus(), 350)
+          setTimeout(() => items.current.get(id)?.querySelector<HTMLElement>('[data-setup-focus], form input, form button[type=submit]')?.focus(), 60)
       },
       close: (focusBack = true) => {
         const was = openRef.current
         set(null)
         if (focusBack && was) focusToggle(was)
-      },
-      show: (id) => {
-        set(id)
-        setTimeout(() => visible(toggles.current.get(id))?.focus(), 50)
       },
       openItem: (id, hold) => set(id, hold),
       keepOpen: () => setDirty(true),
@@ -99,7 +86,8 @@ export function ConnectionsFold({ children }: { children: ReactNode }) {
   }, [open, set])
 
   useEffect(() => {
-    const id = hash.slice(1) as ConnId
+    // Jellyfin and Emby share one item.
+    const id = (hash === '#emby' ? 'jellyfin' : hash.slice(1)) as ConnId
     if (ids.includes(id)) set(id)
   }, [hash, set])
 
@@ -154,18 +142,18 @@ const logoPaths: Record<ConnId, string> = {
   gog: 'M7.15 15.24H4.36a.4.4 0 0 0-.4.4v2c0 .21.18.4.4.4h2.8v1.32h-3.5c-.56 0-1.02-.46-1.02-1.030v-3.39c0-.56.46-1.02 1.03-1.02h3.48v1.32zM8.16 11.54c0 .58-.47 1.05-1.05 1.05H2.63v-1.35h3.78a.4.4 0 0 0 .4-.4V6.39a.4.4 0 0 0-.4-.4H4.39a.4.4 0 0 0-.41.4v2.02c0 .23.18.4.4.4H6v1.35H3.68c-.58 0-1.05-.46-1.05-1.04V5.68c0-.57.47-1.04 1.05-1.04H7.1c.58 0 1.05.47 1.05 1.04v5.86zM21.36 19.36h-1.32v-4.12h-.93a.4.4 0 0 0-.4.4v3.72h-1.33v-4.12h-.93a.4.4 0 0 0-.4.4v3.72h-1.33v-4.42c0-.56.46-1.02 1.03-1.020h5.61v5.44zM21.37 11.54c0 .58-.47 1.05-1.05 1.05h-4.48v-1.35h3.78a.4.4 0 0 0 .4-.4V6.39a.4.4 0 0 0-.4-.4h-2.03a.4.4 0 0 0-.4.4v2.02c0 .23.18.4.4.4h1.62v1.35H16.9c-.58 0-1.05-.46-1.05-1.04V5.68c0-.57.47-1.04 1.050-1.04h3.43c.58 0 1.05.47 1.05 1.04v5.86zM13.72 4.64h-3.44c-.58 0-1.04.47-1.04 1.04v3.44c0 .58.46 1.04 1.04 1.04h3.44c.57 0 1.04-.46 1.04-1.04V5.68c0-.57-.47-1.04-1.04-1.04m-.3 1.75v2.02a.4.4 0 0 1-.4.4h-2.03a.4.4 0 0 1-.4-.4V6.4c0-.22.17-.4.4-.4H13c.23 0 .4.18.4.4zM12.63 13.92H9.24c-.57 0-1.03.46-1.03 1.02v3.39c0 .57.46 1.03 1.03 1.03h3.39c.57 0 1.03-.46 1.03-1.03v-3.39c0-.56-.46-1.02-1.030-1.02m-.3 1.72v2a.4.4 0 0 1-.4.4v-.01H9.94a.4.4 0 0 1-.4-.4v-1.99c0-.22.18-.4.4-.4h2c.22 0 .4.18.4.4z',
 }
 
-function Logo({ id, dim }: { id: ConnId; dim?: boolean }) {
+/** One logo, or two side by side for a slot that takes either (Jellyfin or Emby). */
+function Logo({ ids }: { ids: ConnId[] }) {
   return (
     <span
       aria-hidden="true"
-      className={clsx(
-        'grid size-9 shrink-0 place-items-center rounded-lg bg-accent/12 text-[color-mix(in_srgb,var(--color-accent-ink)_50%,var(--color-fg))] ring-1 ring-accent/25 ring-inset',
-        dim && 'opacity-50',
-      )}
+      className="flex size-9 shrink-0 items-center justify-center gap-0.5 rounded-lg bg-accent/12 text-[color-mix(in_srgb,var(--color-accent-ink)_50%,var(--color-fg))] ring-1 ring-accent/25 ring-inset"
     >
-      <svg viewBox="0 0 24 24" fill="currentColor" className="size-[58%]">
-        <path d={logoPaths[id]} />
-      </svg>
+      {ids.map((x) => (
+        <svg key={x} viewBox="0 0 24 24" fill="currentColor" className={ids.length > 1 ? 'size-[38%]' : 'size-[58%]'}>
+          <path d={logoPaths[x]} />
+        </svg>
+      ))}
     </span>
   )
 }
@@ -175,8 +163,6 @@ export type ItemState =
   /** `synced`: when it last synced (null: not yet). `line`: the account details, shown in full when open. */
   | { kind: 'connected'; to: string; line?: string; synced: string | null; importTo: string }
   | { kind: 'setup' }
-  /** The other of Jellyfin / Emby is linked. */
-  | { kind: 'blocked'; by: ConnId; byName: string }
 
 /**
  * One service. Closed, every item is the same height: its name, two one-line status lines, and one row of buttons
@@ -185,6 +171,8 @@ export type ItemState =
 export function ConnectionItem({
   id,
   name,
+  logo = [id],
+  setupName = name,
   tagline,
   blurb,
   state,
@@ -192,6 +180,10 @@ export function ConnectionItem({
 }: {
   id: ConnId
   name: string
+  /** Logos in the tile (default: this item's own). */
+  logo?: ConnId[]
+  /** For the cards' "Set up …" button; '' for just "Set up" when the name is long. */
+  setupName?: string
   /** Second line while not set up ("Your Plex library"). */
   tagline: string
   /** Shown above the setup form. */
@@ -200,35 +192,27 @@ export function ConnectionItem({
   children?: ReactNode
 }) {
   const f = useFold()
-  const isOpen = f.open === id && state.kind !== 'blocked' && state.kind !== 'loading'
+  const isOpen = f.open === id && state.kind !== 'loading'
   const connected = state.kind === 'connected'
-  const blocked = state.kind === 'blocked'
   const btn = 'min-w-0 flex-auto justify-center gap-1.5 px-2.5'
   const synced = state.kind === 'connected' ? (state.synced ? `Synced ${ago(state.synced)}` : 'Not synced yet') : null
   const toggle = { 'data-fold-toggle': id, ref: f.toggleRef(id), 'aria-expanded': isOpen } as const
-
-  const manageOther = blocked && (
-    <button type="button" data-fold-toggle={`${state.by}-via-${id}`} onClick={() => f.show(state.by)} className={clsx(buttonClass, 'shrink-0 justify-center text-muted hover:text-fg')}>
-      Manage {state.byName}
-    </button>
-  )
 
   return (
     <li
       ref={f.itemRef(id)}
       id={id}
       tabIndex={-1}
-      style={{ viewTransitionName: `conn-${id}` }}
       className={clsx(
         'scroll-mt-20 outline-none lg:rounded-xl lg:border lg:bg-surface lg:p-3.5',
-        isOpen ? 'lg:border-accent-ink' : blocked ? 'lg:border-dashed lg:border-line' : 'lg:border-line',
+        isOpen ? 'lg:border-accent-ink' : 'lg:border-line',
       )}
     >
       <div className="flex min-h-16 items-center gap-3 px-4 py-3 lg:min-h-0 lg:items-start lg:p-0">
-        <Logo id={id} dim={blocked} />
+        <Logo ids={logo} />
         <div className="min-w-0 flex-1">
           <div className="flex items-baseline justify-between gap-2">
-            <h4 className={clsx('text-base font-semibold lg:text-lg lg:leading-tight', blocked ? 'text-muted' : 'text-fg')}>{name}</h4>
+            <h4 className="truncate text-base font-semibold text-fg lg:text-lg lg:leading-tight">{name}</h4>
             {/* Rows: the sync time sits beside the name. */}
             {synced && <span className="shrink-0 text-xs text-faint lg:hidden">{synced}</span>}
           </div>
@@ -254,16 +238,14 @@ export function ConnectionItem({
             </>
           ) : (
             <>
-              <span className="block truncate text-sm text-muted">{blocked ? 'Not available' : 'Not set up'}</span>
-              <span className="block truncate text-xs text-faint">{blocked ? `${state.byName} is connected` : tagline}</span>
+              <span className="block truncate text-sm text-muted">Not set up</span>
+              <span className="block truncate text-xs text-faint">{tagline}</span>
             </>
           )}
         </div>
         {/* Rows: one trailing button. */}
         <div className="shrink-0 lg:hidden">
-          {blocked
-            ? manageOther
-            : state.kind !== 'loading' && (
+          {state.kind !== 'loading' && (
                 <button
                   type="button"
                   {...toggle}
@@ -272,7 +254,7 @@ export function ConnectionItem({
                   className={clsx(buttonClass, 'min-w-11 justify-center px-2.5', connected && 'border-transparent text-muted')}
                 >
                   {connected ? (
-                    <ChevronDown className={clsx('size-5 transition-transform motion-reduce:transition-none', isOpen && 'rotate-180')} />
+                    <ChevronDown className={clsx('size-5 transition-transform duration-200 motion-reduce:transition-none', isOpen && 'rotate-180')} />
                   ) : isOpen ? (
                     <X className="size-4" />
                   ) : (
@@ -299,11 +281,9 @@ export function ConnectionItem({
               className={clsx(buttonClass, btn, 'text-muted hover:text-fg', isOpen && 'border-accent-ink text-fg')}
             >
               Manage
-              <ChevronDown className={clsx('size-4 transition-transform motion-reduce:transition-none', isOpen && 'rotate-180')} />
+              <ChevronDown className={clsx('size-4 transition-transform duration-200 motion-reduce:transition-none', isOpen && 'rotate-180')} />
             </button>
           </>
-        ) : blocked ? (
-          <div className="flex w-full [&>button]:w-full">{manageOther}</div>
         ) : state.kind === 'setup' ? (
           <button
             type="button"
@@ -317,13 +297,17 @@ export function ConnectionItem({
               </>
             ) : (
               <>
-                <Plus className="size-4" /> Set up {name}
+                <Plus className="size-4" /> Set up{setupName && ` ${setupName}`}
               </>
             )}
           </button>
         ) : null}
       </div>
       {isOpen && (
+        // Opening: the panel's height grows from nothing and its content fades in (real layout, so the cards and
+        // headings below move with it and nothing is drawn twice). Closing is instant: exits shouldn't make you wait.
+        <div className="grid grid-rows-[1fr] transition-[grid-template-rows,opacity] duration-200 starting:grid-rows-[0fr] starting:opacity-0 motion-reduce:transition-none">
+        <div className="min-h-0 overflow-clip [overflow-clip-margin:6px]">
         <div className="border-t border-line bg-bg/40 px-4 py-4 lg:mt-3 lg:bg-transparent lg:px-0 lg:pt-3 lg:pb-0" onInput={f.keepOpen}>
           {connected ? (
             <div className="space-y-3">
@@ -338,6 +322,8 @@ export function ConnectionItem({
               {children}
             </div>
           )}
+        </div>
+        </div>
         </div>
       )}
     </li>

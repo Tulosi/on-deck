@@ -90,8 +90,7 @@ export function Connections() {
       <div className="space-y-5">
         <ConnectionGroup title="Media">
           <PlexSection />
-          <MediaServerSection product="jellyfin" />
-          <MediaServerSection product="emby" />
+          <MediaServerSection />
         </ConnectionGroup>
         <ConnectionGroup title="Games">
           <SteamSection />
@@ -689,21 +688,23 @@ function PlexSeerrPart({ plexLinked }: { plexLinked: boolean }) {
 }
 
 // ─── Jellyfin and Emby ─────────────────────────────────────────────────────
-// They share one connection (Jellyfin began as a fork of Emby), so a user links one or the other. Each gets its
-// own item; the one that isn't linked says so while the other is, with a button to the one that is.
+// They share one connection (Jellyfin began as a fork of Emby), so they share one item: "Jellyfin or Emby" until one
+// is linked, with a choice at the top of its setup; then it takes that one's name, and "Switch to …" swaps.
 
 /**
  * Jellyfin: the server's address, then Quick Connect. On Deck shows a code, you enter it in Jellyfin (your
  * profile → Quick Connect), and the server signs On Deck in. No password is typed here.
  * Emby has no Quick Connect: address, username and password. The server keeps only the token Emby returns.
  */
-function MediaServerSection({ product }: { product: JfProduct }) {
+function MediaServerSection() {
   const queryClient = useQueryClient()
   const { user } = useAuth()
   const fold = useFold()
   const profile = useProfile()
   const jf = useJellyfinStatus()
-  const name = productLabel(product)
+  const { hash } = useLocation()
+  /** Which one to set up (when neither is linked). /settings#emby picks Emby. */
+  const [pick, setPick] = useState<JfProduct>(() => (hash === '#emby' ? 'emby' : 'jellyfin'))
   const change = useChangeAddress()
   const [url, setUrl] = useState('')
   const [username, setUsername] = useState('')
@@ -715,11 +716,18 @@ function MediaServerSection({ product }: { product: JfProduct }) {
   const field = useFieldError(note)
   const abort = useRef<AbortController | null>(null)
   useEffect(() => () => abort.current?.abort(), [])
-  const anyLinked = !!jf.data?.linked && !gone
-  const linkedProduct: JfProduct = jf.data?.product ?? 'jellyfin'
-  const linked = anyLinked && linkedProduct === product
-  /** The other one is linked: this item can't be used until it's disconnected. */
-  const otherLinked = anyLinked && linkedProduct !== product
+  const linked = !!jf.data?.linked && !gone
+  const product: JfProduct = linked ? (jf.data?.product ?? 'jellyfin') : pick
+  const name = productLabel(product)
+  const other: JfProduct = product === 'jellyfin' ? 'emby' : 'jellyfin'
+
+  function choose(p: JfProduct) {
+    setPick(p)
+    setUrl('')
+    setUsername('')
+    setPassword('')
+    setNote(null)
+  }
 
   async function linkedNow() {
     setUrl('')
@@ -758,9 +766,13 @@ function MediaServerSection({ product }: { product: JfProduct }) {
     }
   }
 
-  function disconnect() {
+  /** `switching`: keep the item open on the other one's setup ("Switch to Emby"). */
+  function disconnect(switching = false) {
     setNote(null)
-    fold.close()
+    if (switching) {
+      choose(other)
+      fold.keepOpen()
+    } else fold.close()
     undoable({
       message: `Disconnected ${name}`,
       failMessage: `Couldn’t disconnect ${name}. Try again.`,
@@ -786,9 +798,7 @@ function MediaServerSection({ product }: { product: JfProduct }) {
     ? { kind: 'loading' }
     : linked
       ? { kind: 'connected', to: serverName, line: details, synced: profile.data?.jellyfin_synced_at ?? null, importTo: '/import/jellyfin' }
-      : otherLinked
-        ? { kind: 'blocked', by: linkedProduct, byName: productLabel(linkedProduct) }
-        : { kind: 'setup' }
+      : { kind: 'setup' }
 
   // The address form: setting up, or changing the server of a linked one (that signs in again).
   const form = pending ? (
@@ -827,7 +837,7 @@ function MediaServerSection({ product }: { product: JfProduct }) {
           autoFocus={change.editing}
           name={`${product}-url`}
           aria-label={`${name} address`}
-          placeholder={linkedHost || `${product}.example.com`}
+          placeholder={(linked && linkedHost) || `${product}.example.com`}
           value={url}
           onChange={(e) => setUrl(e.target.value)}
           className={`${inputClass} min-w-0 flex-[1_1_100%]`}
@@ -878,10 +888,12 @@ function MediaServerSection({ product }: { product: JfProduct }) {
 
   return (
     <ConnectionItem
-      id={product}
-      name={name}
-      tagline={`Your ${name} library`}
-      blurb={`See what’s on your ${name}, sync what you’ve watched, and request what isn’t there.`}
+      id="jellyfin"
+      name={linked ? name : 'Jellyfin or Emby'}
+      logo={linked ? [product] : ['jellyfin', 'emby']}
+      setupName=""
+      tagline="Link one or the other"
+      blurb="See what’s on your server, sync what you’ve watched, and request what isn’t there. On Deck links one of Jellyfin or Emby."
       state={state}
     >
       {linked ? (
@@ -896,7 +908,7 @@ function MediaServerSection({ product }: { product: JfProduct }) {
                   <button ref={change.changeRef} type="button" onClick={change.start} aria-label={`Change ${name} server`} className={buttonClass}>
                     Change
                   </button>
-                  <button type="button" onClick={disconnect} aria-label={`Disconnect ${name}`} className={quietButtonClass}>
+                  <button type="button" onClick={() => disconnect()} aria-label={`Disconnect ${name}`} className={quietButtonClass}>
                     Disconnect
                   </button>
                 </RowActions>
@@ -905,9 +917,39 @@ function MediaServerSection({ product }: { product: JfProduct }) {
             <RowMessage id={field.msgId} note={note} />
           </Part>
           <JellyfinSeerrPart serverLinked={linked} name={name} />
+          <Part label={`Use ${productLabel(other)} instead`}>
+            <p className="text-sm text-muted">
+              On Deck links one of the two. Switching disconnects {name}, with Undo.
+            </p>
+            <RowActions>
+              <button type="button" onClick={() => disconnect(true)} className={clsx(buttonClass, 'text-muted hover:text-fg')}>
+                Switch to {productLabel(other)}
+              </button>
+            </RowActions>
+          </Part>
         </>
       ) : (
-        <div className="space-y-2">
+        <div className="space-y-3">
+          {!pending && (
+            <fieldset disabled={busy}>
+              <legend className="mb-1.5 text-sm font-semibold text-fg">Which server do you use?</legend>
+              <div className="flex gap-2">
+                {(['jellyfin', 'emby'] as const).map((p) => (
+                  <label
+                    key={p}
+                    className={clsx(
+                      buttonClass,
+                      'cursor-pointer has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent',
+                      pick === p ? 'border-accent-ink bg-accent/12 font-medium text-fg' : 'text-muted hover:text-fg',
+                    )}
+                  >
+                    <input type="radio" name="jf-product" value={p} checked={pick === p} onChange={() => choose(p)} className="sr-only" />
+                    {productLabel(p)}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          )}
           {form}
           <RowMessage id={field.msgId} note={note} />
         </div>

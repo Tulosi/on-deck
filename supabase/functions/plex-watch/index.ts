@@ -10,7 +10,7 @@
 // Side effect: when Plex has a later "last watched" time than the library entry's last_activity_at, it's saved,
 // so Home's Continue reflects when you actually watched (not when the sync ran).
 import { HttpError, json, requireUser, serve } from '../_shared/http.ts'
-import { saveActivity } from '../_shared/activity.ts'
+import { saveActivity, stampSynced } from '../_shared/activity.ts'
 import { loadIntegration } from '../_shared/plex.ts'
 import { plexGet, servers } from '../_shared/plexServers.ts'
 
@@ -68,6 +68,7 @@ serve(async (req) => {
     for (const uri of server.uris) {
       const show = await findItem(uri, server.token, title, tmdbId, isMovie ? 'movie' : 'show')
       if (show === undefined) continue // connection failed → try the next connection
+      await stampSynced(user.id, 'plex') // reached the server
       if (show === null) break // reachable, but this server doesn't have it → next server
 
       // Latest time this user watched any of it (Plex keeps lastViewedAt per user, partial plays included).

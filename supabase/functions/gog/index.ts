@@ -9,6 +9,7 @@
 // GOG has no official API for other apps, and no sign-in is used: the profile's game list must be public
 // (GOG → Settings → Privacy → "Who can see my profile": Everyone). See _shared/gog.ts.
 import { admin, HttpError, json, requireUser, serve } from '../_shared/http.ts'
+import { stampSynced } from '../_shared/activity.ts'
 import { GOG_USERNAME, gogLibrary } from '../_shared/gog.ts'
 import { GOG_SOURCE, igdb } from '../_shared/igdb.ts'
 
@@ -82,10 +83,14 @@ serve(async (req) => {
       const { data: rows, error } = await query
       if (error) throw new HttpError(500, 'load_failed')
       const games = ((rows ?? []) as unknown as Json[]).filter((r) => r.title?.media_type === 'game')
-      if (games.length === 0) return json({ checked: 0, newlyOwned: 0, newlyStarted: 0, linked: true })
+      if (games.length === 0) {
+        await stampSynced(user.id, 'gog')
+        return json({ checked: 0, newlyOwned: 0, newlyStarted: 0, linked: true })
+      }
 
       const lib = await gogLibrary(username)
       if (!lib.ok) return json({ checked: games.length, newlyOwned: 0, newlyStarted: 0, linked: true, private: lib.reason === 'private' })
+      await stampSynced(user.id, 'gog')
       await fillGogIds(games)
 
       let newlyOwned = 0

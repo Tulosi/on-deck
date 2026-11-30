@@ -12,7 +12,7 @@
 // The server URL must be public https (Supabase can't reach a home network). The Jellyfin token is stored
 // server-side only (user_integrations, no client grants). Caller must be signed in (or the daily job).
 // Side effect of sync: Jellyfin's later "last played" time moves the item's last_activity_at forward.
-import { saveActivity } from '../_shared/activity.ts'
+import { saveActivity, stampSynced } from '../_shared/activity.ts'
 import { admin, HttpError, json, requireUser, serve } from '../_shared/http.ts'
 import {
   findByTmdb,
@@ -147,6 +147,7 @@ serve(async (req) => {
         const s: JfServer = { url: j.jellyfin_url, deviceId, token: j.jellyfin_token, product: j.jellyfin_product }
         const server = j.jellyfin_server_name ?? productName(j.jellyfin_product)
         const item = await findByTmdb(s, j.jellyfin_user_id, kind, title, tmdbId)
+        await stampSynced(user.id, 'jellyfin') // reached the server
         if (!item) return json({ configured: true, found: false, reason: 'not_on_server' })
         const w = await watchState(s, j.jellyfin_user_id, kind, item)
         if (w.lastPlayed) await saveActivity(user.id, tmdbId, kind, new Date(w.lastPlayed).toISOString())

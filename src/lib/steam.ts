@@ -68,7 +68,12 @@ export function useSteamOwnershipCheck() {
     ownershipStarted.add(user.id)
     // Also refreshes playtime, so always reload the list afterwards.
     checkSteamOwned()
-      .then((r) => (r.linked ? queryClient.invalidateQueries({ queryKey: libraryKey(user.id) }) : undefined))
+      .then((r) =>
+        // The profile carries the new sync time shown in Settings.
+        r.linked
+          ? Promise.all([queryClient.invalidateQueries({ queryKey: libraryKey(user.id) }), queryClient.invalidateQueries({ queryKey: ['profile', user.id] })])
+          : undefined,
+      )
       .catch(() => undefined)
   }, [user, queryClient])
 }

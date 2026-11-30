@@ -1,11 +1,8 @@
-// Settings → Connections: Plex, Jellyfin (each with its own optional Seerr), Steam and GOG.
+// Settings → Connections: Plex, Jellyfin or Emby (each with its own optional Seerr), Steam and GOG.
 import {
-  ConnectedTo,
   LoadingRow,
   RowActions,
   RowMessage,
-  ServerBox,
-  ServerRow,
   Toggle,
   buttonClass,
   inputClass,
@@ -15,7 +12,7 @@ import {
   type Note,
 } from './settingsParts'
 import { useEffect, useId, useRef, useState } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { Loader2, X } from 'lucide-react'
 import { useAuth } from '../lib/auth'
@@ -43,6 +40,7 @@ import { checkSteamOwned, startSteamLogin, steamReplyParams, unlinkSteam, verify
 import { undoable } from '../lib/toast'
 import { checkGogOwned, linkGog, unlinkGog } from '../lib/gog'
 import clsx from 'clsx'
+import { ConnectionGroup, ConnectionItem, ConnectionsFold, Connected, Part, useFold, type ItemState } from './connectionShell'
 
 /** A typed server address: trims it, drops trailing slashes, and adds https:// when no scheme was typed (blank stays blank). */
 function cleanUrl(raw: string): string {
@@ -85,13 +83,79 @@ function useFieldError(note: Note) {
   return { ref, msgId: id, fieldProps: { 'aria-invalid': failed || undefined, 'aria-describedby': failed ? id : undefined } }
 }
 
+/** Every connection, in two groups. One item is open at a time. */
+export function Connections() {
+  return (
+    <ConnectionsFold>
+      <div className="space-y-5">
+        <ConnectionGroup title="Media">
+          <PlexSection />
+          <MediaServerSection product="jellyfin" />
+          <MediaServerSection product="emby" />
+        </ConnectionGroup>
+        <ConnectionGroup title="Games">
+          <SteamSection />
+          <GogSection />
+        </ConnectionGroup>
+      </div>
+    </ConnectionsFold>
+  )
+}
+
+/** Disconnect on its own (no Change beside it): lined up with the panel's edge. */
+const loneQuiet = clsx(quietButtonClass, '-ml-2')
+
+/** Library check result: "2 newly owned. 1 moved to In progress." */
+function libraryResult(r: { private?: boolean; newlyOwned?: number; newlyStarted?: number }, privateText: string): Note {
+  if (r.private) return { ok: false, text: privateText }
+  return {
+    ok: true,
+    text: [r.newlyOwned ? `${r.newlyOwned} newly owned.` : '', r.newlyStarted ? `${r.newlyStarted} moved to In progress.` : ''].filter(Boolean).join(' ') || 'Nothing new.',
+  }
+}
+
+/** Library and New games parts, shared by Steam and GOG. */
+function GameParts({
+  store,
+  checking,
+  onCheck,
+  libraryNote,
+  sync,
+  onSync,
+}: {
+  store: string
+  checking: boolean
+  onCheck: () => void
+  libraryNote: Note
+  sync: boolean
+  onSync: (on: boolean) => void
+}) {
+  return (
+    <>
+      <Part label="Library">
+        <RowActions>
+          <button type="button" onClick={onCheck} disabled={checking} className={buttonClass}>
+            {checking && <Loader2 className="size-4 animate-spin" />}
+            Check library now
+          </button>
+        </RowActions>
+        <RowMessage note={libraryNote} />
+      </Part>
+      <Part label="New games">
+        <Toggle checked={sync} onChange={onSync} label={`Suggest your new ${store} games on Home`} />
+      </Part>
+    </>
+  )
+}
+
 // ─── Steam ─────────────────────────────────────────────────────────────────
 
-export function SteamSection() {
+function SteamSection() {
   const queryClient = useQueryClient()
   const { user } = useAuth()
   const profile = useProfile()
   const updateProfile = useUpdateProfile()
+  const fold = useFold()
   const location = useLocation()
   const navigate = useNavigate()
   const [verifying, setVerifying] = useState(false)
@@ -113,20 +177,7 @@ export function SteamSection() {
     try {
       const r = await checkSteamOwned()
       await refresh()
-      setLibraryNote(
-        r.private
-          ? { ok: false, text: 'Your Steam game details are private. Set them to Public in Steam’s privacy settings.' }
-          : {
-              ok: true,
-              text:
-                [
-                  r.newlyOwned ? `${r.newlyOwned} newly owned.` : '',
-                  r.newlyStarted ? `${r.newlyStarted} moved to In progress.` : '',
-                ]
-                  .filter(Boolean)
-                  .join(' ') || 'Nothing new.',
-            },
-      )
+      setLibraryNote(libraryResult(r, 'Your Steam game details are private. Set them to Public in Steam’s privacy settings.'))
     } catch (err) {
       setLibraryNote({ ok: false, text: friendlyError(err) })
     } finally {
@@ -134,12 +185,13 @@ export function SteamSection() {
     }
   }
 
-  // Returning from Steam's sign-in page: verify the reply on the server, then tidy the URL.
+  // Returning from Steam's sign-in page: open Steam, verify the reply on the server, then tidy the URL.
   useEffect(() => {
     const params = steamReplyParams(location.search)
     if (!params || handled.current) return
     handled.current = true
     navigate('/settings', { replace: true })
+    fold.openItem('steam', true)
     setVerifying(true)
     verifySteam(params)
       .then(async () => {
@@ -154,6 +206,7 @@ export function SteamSection() {
   function disconnect() {
     setNote(null)
     setLibraryNote(null)
+    fold.close()
     undoable({
       message: 'Disconnected Steam',
       failMessage: 'Couldn’t disconnect Steam. Try again.',
@@ -168,69 +221,57 @@ export function SteamSection() {
   }
 
   const linked = !!profile.data?.steam_id && !gone
+  const name = profile.data?.steam_name ?? profile.data?.steam_id ?? 'Steam'
+  const state: ItemState = profile.isLoading ? { kind: 'loading' } : linked ? { kind: 'connected', to: name, synced: profile.data?.steam_synced_at ?? null, importTo: '/import/steam' } : { kind: 'setup' }
   return (
-    <ServerBox id="steam" title="Steam" description="Mark the games you own and move ones you’ve played to In progress.">
-      <ServerRow label="Account">
-        {profile.isLoading ? (
-          <LoadingRow label="Loading Steam" />
-        ) : linked ? (
-          <>
-            <ConnectedTo name={profile.data?.steam_name ?? profile.data?.steam_id ?? 'Steam'} />
+    <ConnectionItem id="steam" name="Steam" tagline="Games and play time" blurb="Mark the games you own and move ones you’ve played to In progress." state={state}>
+      {linked ? (
+        <>
+          <Part label="Account">
+            <Connected to={name} />
             <RowActions>
-              <Link to="/import/steam" className={primaryButtonClass}>
-                Import from Steam…
-              </Link>
-              <button type="button" onClick={disconnect} aria-label="Disconnect Steam" className={quietButtonClass}>
+              <button type="button" onClick={disconnect} aria-label="Disconnect Steam" className={loneQuiet}>
                 Disconnect
               </button>
             </RowActions>
-          </>
-        ) : verifying ? (
-          <p role="status" className="flex items-center gap-2 text-sm text-muted sm:min-h-9">
-            <Loader2 className="size-4 animate-spin" /> Verifying with Steam…
-          </p>
-        ) : (
-          <>
-            <button type="button" onClick={startSteamLogin} className={primaryButtonClass}>
-              Connect Steam
-            </button>
-            <p className="text-xs text-faint">Your Steam profile’s game details must be set to Public.</p>
-          </>
-        )}
-        <RowMessage note={note} />
-      </ServerRow>
-      {linked && (
-        <ServerRow label="Library">
-          <RowActions>
-            <button type="button" onClick={() => void checkLibrary()} disabled={checking} className={buttonClass}>
-              {checking && <Loader2 className="size-4 animate-spin" />}
-              Check library now
-            </button>
-          </RowActions>
-          <RowMessage note={libraryNote} />
-        </ServerRow>
+            <RowMessage note={note} />
+          </Part>
+          <GameParts
+            store="Steam"
+            checking={checking}
+            onCheck={() => void checkLibrary()}
+            libraryNote={libraryNote}
+            sync={!!profile.data?.steam_sync}
+            onSync={async (on) => {
+              setNote(null)
+              try {
+                // Switching on takes a fresh baseline: only games bought from now on are offered.
+                await updateProfile({ steam_sync: on, ...(on ? { steam_seen_appids: null } : {}) })
+                await queryClient.invalidateQueries({ queryKey: ['steam-new'] })
+              } catch (err) {
+                setNote({ ok: false, text: friendlyError(err) })
+              }
+            }}
+          />
+        </>
+      ) : (
+        <div className="space-y-2">
+          {verifying ? (
+            <p role="status" className="flex items-center gap-2 text-sm text-muted">
+              <Loader2 className="size-4 animate-spin" /> Verifying with Steam…
+            </p>
+          ) : (
+            <>
+              <button type="button" data-setup-focus onClick={startSteamLogin} className={primaryButtonClass}>
+                Connect Steam
+              </button>
+              <p className="text-xs text-faint">Your Steam profile’s game details must be set to Public.</p>
+            </>
+          )}
+          <RowMessage note={note} />
+        </div>
       )}
-      {linked && (
-        <ServerRow label="New games">
-          <div className="sm:pt-2">
-            <Toggle
-              checked={!!profile.data?.steam_sync}
-              onChange={async (on) => {
-                setNote(null)
-                try {
-                  // Switching on takes a fresh baseline: only games bought from now on are offered.
-                  await updateProfile({ steam_sync: on, ...(on ? { steam_seen_appids: null } : {}) })
-                  await queryClient.invalidateQueries({ queryKey: ['steam-new'] })
-                } catch (err) {
-                  setNote({ ok: false, text: friendlyError(err) })
-                }
-              }}
-              label="Suggest your new Steam games on Home"
-            />
-          </div>
-        </ServerRow>
-      )}
-    </ServerBox>
+    </ConnectionItem>
   )
 }
 
@@ -240,11 +281,12 @@ export function SteamSection() {
  * GOG has no sign-in for other apps, so this links a public GOG profile by username: its game list gives ownership,
  * play time (time played through GOG Galaxy) and last played.
  */
-export function GogSection() {
+function GogSection() {
   const queryClient = useQueryClient()
   const { user } = useAuth()
   const profile = useProfile()
   const updateProfile = useUpdateProfile()
+  const fold = useFold()
   const [username, setUsername] = useState('')
   const [linking, setLinking] = useState(false)
   const [checking, setChecking] = useState(false)
@@ -265,20 +307,7 @@ export function GogSection() {
     try {
       const r = await checkGogOwned()
       await refresh()
-      setLibraryNote(
-        r.private
-          ? { ok: false, text: 'Your GOG profile is private. In GOG’s privacy settings, let everyone see your profile.' }
-          : {
-              ok: true,
-              text:
-                [
-                  r.newlyOwned ? `${r.newlyOwned} newly owned.` : '',
-                  r.newlyStarted ? `${r.newlyStarted} moved to In progress.` : '',
-                ]
-                  .filter(Boolean)
-                  .join(' ') || 'Nothing new.',
-            },
-      )
+      setLibraryNote(libraryResult(r, 'Your GOG profile is private. In GOG’s privacy settings, let everyone see your profile.'))
     } catch (err) {
       setLibraryNote({ ok: false, text: friendlyError(err) })
     } finally {
@@ -289,6 +318,7 @@ export function GogSection() {
   async function connect(e: React.FormEvent) {
     e.preventDefault()
     if (!username.trim()) return
+    fold.keepOpen()
     setLinking(true)
     setNote(null)
     try {
@@ -308,6 +338,7 @@ export function GogSection() {
   function disconnect() {
     setNote(null)
     setLibraryNote(null)
+    fold.close()
     undoable({
       message: 'Disconnected GOG',
       failMessage: 'Couldn’t disconnect GOG. Try again.',
@@ -322,83 +353,70 @@ export function GogSection() {
   }
 
   const linked = !!profile.data?.gog_username && !gone
+  const state: ItemState = profile.isLoading
+    ? { kind: 'loading' }
+    : linked
+      ? { kind: 'connected', to: profile.data!.gog_username!, synced: profile.data?.gog_synced_at ?? null, importTo: '/import/gog' }
+      : { kind: 'setup' }
   return (
-    <ServerBox id="gog" title="GOG" description="Mark the games you own on GOG and pick up their play time from GOG Galaxy.">
-      <ServerRow label="Profile">
-        {profile.isLoading ? (
-          <LoadingRow label="Loading GOG" />
-        ) : linked ? (
-          <>
-            <ConnectedTo name={profile.data!.gog_username!} />
+    <ConnectionItem id="gog" name="GOG" tagline="Games and play time" blurb="Mark the games you own on GOG and pick up their play time from GOG Galaxy." state={state}>
+      {linked ? (
+        <>
+          <Part label="Profile">
+            <Connected to={profile.data!.gog_username!} />
             <RowActions>
-              <Link to="/import/gog" className={primaryButtonClass}>
-                Import from GOG…
-              </Link>
-              <button type="button" onClick={disconnect} aria-label="Disconnect GOG" className={quietButtonClass}>
+              <button type="button" onClick={disconnect} aria-label="Disconnect GOG" className={loneQuiet}>
                 Disconnect
               </button>
             </RowActions>
-          </>
-        ) : (
-          <form onSubmit={(e) => void connect(e)} className="space-y-2">
-            <div className="flex flex-wrap gap-2">
-              <input
-                ref={field.ref}
-                {...field.fieldProps}
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                placeholder="GOG username"
-                aria-label="GOG username"
-                autoCapitalize="off"
-                autoCorrect="off"
-                spellCheck={false}
-                className={clsx(inputClass, 'min-w-0 flex-1 basis-48')}
-              />
-              <button type="submit" disabled={linking || !username.trim()} className={primaryButtonClass}>
-                {linking && <Loader2 className="size-4 animate-spin" />}
-                Connect GOG
-              </button>
-            </div>
-            <p className="text-xs text-faint">
-              GOG has no sign-in for other apps, so On Deck reads your public profile. In GOG’s privacy settings, let everyone see
-              your profile. Play time counts only games started through GOG Galaxy.
-            </p>
-          </form>
-        )}
-        <RowMessage note={note} id={field.msgId} />
-      </ServerRow>
-      {linked && (
-        <ServerRow label="Library">
-          <RowActions>
-            <button type="button" onClick={() => void checkLibrary()} disabled={checking} className={buttonClass}>
-              {checking && <Loader2 className="size-4 animate-spin" />}
-              Check library now
-            </button>
-          </RowActions>
-          <RowMessage note={libraryNote} />
-        </ServerRow>
-      )}
-      {linked && (
-        <ServerRow label="New games">
-          <div className="sm:pt-2">
-            <Toggle
-              checked={!!profile.data?.gog_sync}
-              onChange={async (on) => {
-                setNote(null)
-                try {
-                  // Switching on takes a fresh baseline: only games bought from now on are offered.
-                  await updateProfile({ gog_sync: on, ...(on ? { gog_seen_ids: null } : {}) })
-                  await queryClient.invalidateQueries({ queryKey: ['gog-new'] })
-                } catch (err) {
-                  setNote({ ok: false, text: friendlyError(err) })
-                }
-              }}
-              label="Suggest your new GOG games on Home"
+            <RowMessage note={note} id={field.msgId} />
+          </Part>
+          <GameParts
+            store="GOG"
+            checking={checking}
+            onCheck={() => void checkLibrary()}
+            libraryNote={libraryNote}
+            sync={!!profile.data?.gog_sync}
+            onSync={async (on) => {
+              setNote(null)
+              try {
+                // Switching on takes a fresh baseline: only games bought from now on are offered.
+                await updateProfile({ gog_sync: on, ...(on ? { gog_seen_ids: null } : {}) })
+                await queryClient.invalidateQueries({ queryKey: ['gog-new'] })
+              } catch (err) {
+                setNote({ ok: false, text: friendlyError(err) })
+              }
+            }}
+          />
+        </>
+      ) : (
+        <form onSubmit={(e) => void connect(e)} className="space-y-2">
+          <div className="flex flex-wrap gap-2">
+            <input
+              ref={field.ref}
+              {...field.fieldProps}
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              placeholder="GOG username"
+              aria-label="GOG username"
+              autoCapitalize="off"
+              autoCorrect="off"
+              spellCheck={false}
+              className={clsx(inputClass, 'min-w-0 flex-1 basis-48')}
             />
+            <button type="submit" disabled={linking || !username.trim()} className={primaryButtonClass}>
+              {linking && <Loader2 className="size-4 animate-spin" />}
+              Connect GOG
+            </button>
           </div>
-        </ServerRow>
+          <p className="text-xs text-faint">
+            GOG has no sign-in for other apps, so On Deck reads your public profile. In GOG’s privacy settings, let everyone see
+            your profile. Play time counts only games started through GOG Galaxy.
+          </p>
+          <RowMessage note={note} id={field.msgId} />
+        </form>
       )}
-    </ServerBox>
+    </ConnectionItem>
   )
 }
 
@@ -418,9 +436,11 @@ function plexDetails(username: string | null, servers: { name: string; owned: bo
   return parts.filter(Boolean).join(' · ') || undefined
 }
 
-export function PlexSection() {
+function PlexSection() {
   const queryClient = useQueryClient()
   const { user } = useAuth()
+  const fold = useFold()
+  const profile = useProfile()
   const plex = usePlexStatus()
   const [gone, setGone] = useState(false)
   const plexLinked = !!plex.data?.linked && !gone
@@ -432,6 +452,7 @@ export function PlexSection() {
 
   async function connect() {
     setNote(null)
+    fold.keepOpen()
     setLinking(true)
     abort.current = new AbortController()
     try {
@@ -452,6 +473,7 @@ export function PlexSection() {
 
   function disconnect() {
     setNote(null)
+    fold.close()
     undoable({
       message: 'Disconnected Plex',
       failMessage: 'Couldn’t disconnect Plex. Try again.',
@@ -473,54 +495,85 @@ export function PlexSection() {
     })
   }
 
+  const serverName = plexServerLabel(servers.data?.servers)
+  const details = plexDetails(plex.data?.username ?? null, servers.data?.servers)
+  const state: ItemState =
+    plex.isLoading || (plexLinked && servers.isLoading)
+      ? { kind: 'loading' }
+      : plexLinked
+        ? { kind: 'connected', to: serverName, line: details, synced: profile.data?.plex_synced_at ?? null, importTo: '/import/plex' }
+        : { kind: 'setup' }
   return (
-    <ServerBox id="plex" title="Plex" description="See what’s on your Plex, sync what you’ve watched, and request what isn’t there.">
-      <ServerRow label="Server">
-        {plex.isLoading || (plexLinked && servers.isLoading) ? (
-          <LoadingRow label="Loading Plex" />
-        ) : plexLinked ? (
-          <>
-            <ConnectedTo name={plexServerLabel(servers.data?.servers)} details={plexDetails(plex.data?.username ?? null, servers.data?.servers)} />
-            <RowActions>
-              <Link to="/import/plex" className={primaryButtonClass}>
-                Import from Plex…
-              </Link>
-              <button type="button" onClick={disconnect} aria-label="Disconnect Plex" className={quietButtonClass}>
-                Disconnect
-              </button>
-            </RowActions>
-          </>
-        ) : linking ? (
-          <div role="status" className="space-y-2">
-            <p className="flex items-center gap-2 text-sm text-muted sm:min-h-9">
-              <Loader2 className="size-4 shrink-0 animate-spin" />
-              <span>Approve On Deck in the Plex window…</span>
-            </p>
-            {/* Focus moves here: the Connect button that had it is gone. */}
-            <button type="button" autoFocus onClick={() => abort.current?.abort()} className={buttonClass}>
-              Cancel
+    <ConnectionItem id="plex" name="Plex" tagline="Your Plex library" blurb="See what’s on your Plex, sync what you’ve watched, and request what isn’t there." state={state}>
+      {plexLinked ? (
+        <Part label="Server">
+          <Connected to={serverName} line={details} />
+          <RowActions>
+            <button type="button" onClick={disconnect} aria-label="Disconnect Plex" className={loneQuiet}>
+              Disconnect
             </button>
-          </div>
-        ) : (
-          <button type="button" onClick={() => void connect()} className={primaryButtonClass}>
-            Connect Plex
-          </button>
-        )}
-        <RowMessage note={note} />
-      </ServerRow>
-      <PlexSeerrRow plexLinked={plexLinked} />
-    </ServerBox>
+          </RowActions>
+          <RowMessage note={note} />
+        </Part>
+      ) : (
+        <div className="space-y-2">
+          {linking ? (
+            <div role="status" className="space-y-2">
+              <p className="flex items-center gap-2 text-sm text-muted">
+                <Loader2 className="size-4 shrink-0 animate-spin" />
+                <span>Approve On Deck in the Plex window…</span>
+              </p>
+              {/* Focus moves here: the Connect button that had it is gone. */}
+              <button type="button" autoFocus onClick={() => abort.current?.abort()} className={buttonClass}>
+                Cancel
+              </button>
+            </div>
+          ) : (
+            <button type="button" data-setup-focus onClick={() => void connect()} className={primaryButtonClass}>
+              Connect Plex
+            </button>
+          )}
+          <RowMessage note={note} />
+        </div>
+      )}
+      <PlexSeerrPart plexLinked={plexLinked} />
+    </ConnectionItem>
   )
 }
 
+/** Change opens the address in place; Cancel or Escape puts focus back on Change. */
+function useChangeAddress() {
+  const [editing, setEditing] = useState(false)
+  const changeRef = useRef<HTMLButtonElement>(null)
+  const stop = () => {
+    setEditing(false)
+    requestAnimationFrame(() => changeRef.current?.focus())
+  }
+  return {
+    editing,
+    start: () => setEditing(true),
+    stop,
+    done: () => setEditing(false),
+    changeRef,
+    /** On the form: Escape cancels the change only; the item stays open. */
+    onKeyDown: (e: React.KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation()
+        e.preventDefault()
+        stop()
+      }
+    },
+  }
+}
+
 /** The Seerr paired with Plex. Signs in with the Plex account, so only its address is needed. */
-function PlexSeerrRow({ plexLinked }: { plexLinked: boolean }) {
+function PlexSeerrPart({ plexLinked }: { plexLinked: boolean }) {
   const queryClient = useQueryClient()
   const { user } = useAuth()
   const profile = useProfile()
   const update = useUpdateProfile()
+  const change = useChangeAddress()
   const [url, setUrl] = useState('')
-  const [editing, setEditing] = useState(false)
   const [busy, setBusy] = useState(false)
   const [gone, setGone] = useState(false)
   const [note, setNote] = useState<Note>(null)
@@ -546,7 +599,7 @@ function PlexSeerrRow({ plexLinked }: { plexLinked: boolean }) {
       queryClient.setQueryData(['seerr-test', user?.id, next], result)
       await update({ seerr_url: next })
       setUrl('')
-      setEditing(false)
+      change.done()
     } catch (err) {
       setNote({ ok: false, text: friendlyError(err) })
     } finally {
@@ -569,26 +622,27 @@ function PlexSeerrRow({ plexLinked }: { plexLinked: boolean }) {
     })
   }
 
-  if (!plexLinked && !savedUrl) return <ServerRow label="Requests" note="Seerr · optional" off="Connect Plex first." />
+  // Before Plex is linked, the setup panel stays about Plex (unless a Seerr address is already saved).
+  if (!plexLinked && !savedUrl) return null
   return (
-    <ServerRow label="Requests" note="Seerr · optional">
+    <Part label="Requests" note="Seerr, optional">
       {profile.isLoading ? (
         <LoadingRow label="Loading Seerr" />
-      ) : savedUrl && !editing ? (
+      ) : savedUrl && !change.editing ? (
         <>
           {!plexLinked ? (
-            <p className="text-sm text-muted sm:min-h-9 sm:pt-2">Saved ({savedHost}). Connect Plex to use it.</p>
+            <p className="text-sm text-muted">Saved ({savedHost}). Connect Plex to use it.</p>
           ) : check.isLoading ? (
             <LoadingRow label={`Checking ${savedHost}`} />
           ) : check.data?.ok ? (
-            <ConnectedTo name={savedHost} details={check.data.seerrUser ? `requests as ${check.data.seerrUser}` : undefined} />
+            <Connected to={savedHost} line={check.data.seerrUser ? `requests as ${check.data.seerrUser}` : undefined} />
           ) : (
-            <p role="alert" className="flex items-start gap-1.5 text-sm text-bad sm:min-h-9 sm:pt-2">
+            <p role="alert" className="flex items-start gap-1.5 text-sm text-bad">
               <X className="mt-0.5 size-4 shrink-0" /> {savedHost}: {check.error ? friendlyError(check.error) : 'couldn’t connect.'}
             </p>
           )}
           <RowActions>
-            <button type="button" onClick={() => setEditing(true)} aria-label="Change Seerr address for Plex" className={buttonClass}>
+            <button ref={change.changeRef} type="button" onClick={change.start} aria-label="Change Seerr address for Plex" className={buttonClass}>
               Change
             </button>
             <button type="button" onClick={disconnect} aria-label="Disconnect Seerr for Plex" className={quietButtonClass}>
@@ -599,6 +653,7 @@ function PlexSeerrRow({ plexLinked }: { plexLinked: boolean }) {
       ) : (
         <form
           className="flex flex-wrap gap-2"
+          onKeyDown={savedUrl ? change.onKeyDown : undefined}
           onSubmit={(e) => {
             e.preventDefault()
             void save()
@@ -608,19 +663,20 @@ function PlexSeerrRow({ plexLinked }: { plexLinked: boolean }) {
             {...urlInputProps}
             {...field.fieldProps}
             ref={field.ref}
+            autoFocus={change.editing}
             name="seerr-url"
             aria-label="Seerr address"
             placeholder={savedHost || 'requests.example.com'}
             value={url}
             onChange={(e) => setUrl(e.target.value)}
-            className={`${inputClass} min-w-0 flex-[1_1_100%] sm:flex-[1_1_12rem]`}
+            className={`${inputClass} min-w-0 flex-[1_1_100%]`}
           />
           <button type="submit" disabled={busy || !url.trim()} className={buttonClass}>
             {busy && <Loader2 className="size-4 animate-spin" />}
             Connect Seerr
           </button>
           {savedUrl && (
-            <button type="button" onClick={() => setEditing(false)} className={quietButtonClass}>
+            <button type="button" onClick={change.stop} className={quietButtonClass}>
               Cancel
             </button>
           )}
@@ -628,32 +684,27 @@ function PlexSeerrRow({ plexLinked }: { plexLinked: boolean }) {
       )}
       <RowMessage id={field.msgId} note={note} />
       {!savedUrl && <p className="text-xs text-faint">Signs in with your Plex account, so no API key is needed.</p>}
-    </ServerRow>
+    </Part>
   )
 }
 
 // ─── Jellyfin and Emby ─────────────────────────────────────────────────────
 // They share one connection (Jellyfin began as a fork of Emby), so a user links one or the other. Each gets its
-// own box; the one that isn't linked says so while the other is.
+// own item; the one that isn't linked says so while the other is, with a button to the one that is.
 
 /**
  * Jellyfin: the server's address, then Quick Connect. On Deck shows a code, you enter it in Jellyfin (your
  * profile → Quick Connect), and the server signs On Deck in. No password is typed here.
+ * Emby has no Quick Connect: address, username and password. The server keeps only the token Emby returns.
  */
-export function JellyfinSection() {
-  return <MediaServerSection product="jellyfin" />
-}
-
-/** Emby has no Quick Connect: address, username and password. The server keeps only the token Emby returns. */
-export function EmbySection() {
-  return <MediaServerSection product="emby" />
-}
-
 function MediaServerSection({ product }: { product: JfProduct }) {
   const queryClient = useQueryClient()
   const { user } = useAuth()
+  const fold = useFold()
+  const profile = useProfile()
   const jf = useJellyfinStatus()
   const name = productLabel(product)
+  const change = useChangeAddress()
   const [url, setUrl] = useState('')
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
@@ -667,13 +718,14 @@ function MediaServerSection({ product }: { product: JfProduct }) {
   const anyLinked = !!jf.data?.linked && !gone
   const linkedProduct: JfProduct = jf.data?.product ?? 'jellyfin'
   const linked = anyLinked && linkedProduct === product
-  /** The other one is linked: this box can't be used until it's disconnected. */
+  /** The other one is linked: this item can't be used until it's disconnected. */
   const otherLinked = anyLinked && linkedProduct !== product
 
   async function linkedNow() {
     setUrl('')
     setUsername('')
     setPassword('')
+    change.done()
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ['jellyfin', user?.id] }),
       queryClient.invalidateQueries({ queryKey: ['jellyfin-watch'] }),
@@ -683,6 +735,7 @@ function MediaServerSection({ product }: { product: JfProduct }) {
 
   async function connect() {
     setNote(null)
+    fold.keepOpen()
     setBusy(true)
     const base = cleanUrl(url)
     try {
@@ -707,6 +760,7 @@ function MediaServerSection({ product }: { product: JfProduct }) {
 
   function disconnect() {
     setNote(null)
+    fold.close()
     undoable({
       message: `Disconnected ${name}`,
       failMessage: `Couldn’t disconnect ${name}. Try again.`,
@@ -725,112 +779,140 @@ function MediaServerSection({ product }: { product: JfProduct }) {
   }
 
   const canSubmit = !!url.trim() && (product === 'jellyfin' || !!username.trim())
+  const linkedHost = jf.data?.url ? hostOf(jf.data.url) : ''
+  const details = [jf.data?.username ? `as ${jf.data.username}` : '', linkedHost].filter(Boolean).join(' · ') || undefined
+  const serverName = jf.data?.server ?? name
+  const state: ItemState = jf.isLoading
+    ? { kind: 'loading' }
+    : linked
+      ? { kind: 'connected', to: serverName, line: details, synced: profile.data?.jellyfin_synced_at ?? null, importTo: '/import/jellyfin' }
+      : otherLinked
+        ? { kind: 'blocked', by: linkedProduct, byName: productLabel(linkedProduct) }
+        : { kind: 'setup' }
 
-  return (
-    <ServerBox id={product} title={name} description={`See what’s on your ${name}, sync what you’ve watched, and request what isn’t there.`}>
-      <ServerRow label="Server" off={otherLinked ? `You’re connected to ${productLabel(linkedProduct)}. On Deck links one of Jellyfin or Emby at a time.` : undefined}>
-        {jf.isLoading ? (
-          <LoadingRow label={`Loading ${name}`} />
-        ) : linked ? (
+  // The address form: setting up, or changing the server of a linked one (that signs in again).
+  const form = pending ? (
+    <div role="status" className="space-y-2">
+      <p className="text-sm text-fg">
+        In {pending.server}: your profile → <span className="font-medium">Quick Connect</span>, enter
+      </p>
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="rounded-md border border-line bg-bg px-3 py-1.5 font-mono text-lg tracking-[0.2em] text-fg">
+          <span aria-hidden="true">{pending.code}</span>
+          <span className="sr-only">the code {pending.code.split('').join(' ')}</span>
+        </span>
+        <span className="flex items-center gap-1.5 text-sm text-muted">
+          <Loader2 className="size-4 animate-spin" /> Waiting…
+        </span>
+      </div>
+      {/* Focus moves here: the Connect button that had it is gone. */}
+      <button type="button" autoFocus onClick={() => abort.current?.abort()} className={buttonClass}>
+        Cancel
+      </button>
+    </div>
+  ) : (
+    <>
+      <form
+        className="flex flex-wrap gap-2"
+        onKeyDown={linked ? change.onKeyDown : undefined}
+        onSubmit={(e) => {
+          e.preventDefault()
+          void connect()
+        }}
+      >
+        <input
+          {...urlInputProps}
+          {...field.fieldProps}
+          ref={field.ref}
+          autoFocus={change.editing}
+          name={`${product}-url`}
+          aria-label={`${name} address`}
+          placeholder={linkedHost || `${product}.example.com`}
+          value={url}
+          onChange={(e) => setUrl(e.target.value)}
+          className={`${inputClass} min-w-0 flex-[1_1_100%]`}
+        />
+        {product === 'emby' && (
           <>
-            <ConnectedTo
-              name={jf.data?.server ?? name}
-              details={[jf.data?.username ? `as ${jf.data.username}` : '', jf.data?.url ? hostOf(jf.data.url) : ''].filter(Boolean).join(' · ') || undefined}
+            <input
+              name="emby-username"
+              autoComplete="username"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              aria-label="Emby username"
+              placeholder="Username"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              className={`${inputClass} min-w-0 flex-[1_1_100%] sm:flex-[1_1_8rem]`}
             />
-            <RowActions>
-              <Link to="/import/jellyfin" className={primaryButtonClass}>
-                Import from {name}…
-              </Link>
-              <button type="button" onClick={disconnect} aria-label={`Disconnect ${name}`} className={quietButtonClass}>
-                Disconnect
-              </button>
-            </RowActions>
-          </>
-        ) : pending ? (
-          <div role="status" className="space-y-2">
-            <p className="text-sm text-fg">
-              In {pending.server}: your profile → <span className="font-medium">Quick Connect</span>, enter
-            </p>
-            <div className="flex flex-wrap items-center gap-3">
-              <span className="rounded-md border border-line bg-bg px-3 py-1.5 font-mono text-lg tracking-[0.2em] text-fg">
-                <span aria-hidden="true">{pending.code}</span>
-                <span className="sr-only">the code {pending.code.split('').join(' ')}</span>
-              </span>
-              <span className="flex items-center gap-1.5 text-sm text-muted">
-                <Loader2 className="size-4 animate-spin" /> Waiting…
-              </span>
-            </div>
-            {/* Focus moves here: the Connect button that had it is gone. */}
-            <button type="button" autoFocus onClick={() => abort.current?.abort()} className={buttonClass}>
-              Cancel
-            </button>
-          </div>
-        ) : (
-          <>
-            <form
-              className="flex flex-wrap gap-2"
-              onSubmit={(e) => {
-                e.preventDefault()
-                void connect()
-              }}
-            >
-              <input
-                {...urlInputProps}
-                {...field.fieldProps}
-                ref={field.ref}
-                name={`${product}-url`}
-                aria-label={`${name} address`}
-                placeholder={`${product}.example.com`}
-                value={url}
-                onChange={(e) => setUrl(e.target.value)}
-                className={`${inputClass} min-w-0 flex-[1_1_100%] ${product === 'emby' ? '' : 'sm:flex-[1_1_12rem]'}`}
-              />
-              {product === 'emby' && (
-                <>
-                  <input
-                    name="emby-username"
-                    autoComplete="username"
-                    autoCapitalize="none"
-                    autoCorrect="off"
-                    spellCheck={false}
-                    aria-label="Emby username"
-                    placeholder="Username"
-                    value={username}
-                    onChange={(e) => setUsername(e.target.value)}
-                    className={`${inputClass} min-w-0 flex-[1_1_100%] sm:flex-[1_1_8rem]`}
-                  />
-                  <input
-                    type="password"
-                    name="emby-password"
-                    autoComplete="current-password"
-                    aria-label="Emby password"
-                    placeholder="Password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    className={`${inputClass} min-w-0 flex-[1_1_100%] sm:flex-[1_1_8rem]`}
-                  />
-                </>
-              )}
-              <button type="submit" disabled={busy || !canSubmit} className={primaryButtonClass}>
-                {busy && <Loader2 className="size-4 animate-spin" />}
-                Connect {name}
-              </button>
-            </form>
-            <p className="text-xs text-faint">
-              {product === 'emby'
-                ? 'Needs a public https address. Your password goes to your Emby once; On Deck keeps only the sign-in Emby returns.'
-                : 'Needs a public https address, with Quick Connect turned on in Jellyfin.'}
-            </p>
+            <input
+              type="password"
+              name="emby-password"
+              autoComplete="current-password"
+              aria-label="Emby password"
+              placeholder="Password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className={`${inputClass} min-w-0 flex-[1_1_100%] sm:flex-[1_1_8rem]`}
+            />
           </>
         )}
-        <RowMessage id={field.msgId} note={note} />
-      </ServerRow>
-      {otherLinked ? (
-        <ServerRow label="Requests" note="Seerr · optional" off={`Connect ${name} first.`} />
+        <button type="submit" disabled={busy || !canSubmit} className={primaryButtonClass}>
+          {busy && <Loader2 className="size-4 animate-spin" />}
+          {linked ? 'Save' : `Connect ${name}`}
+        </button>
+        {linked && (
+          <button type="button" onClick={change.stop} className={quietButtonClass}>
+            Cancel
+          </button>
+        )}
+      </form>
+      <p className="text-xs text-faint">
+        {product === 'emby'
+          ? 'Needs a public https address. Your password goes to your Emby once; On Deck keeps only the sign-in Emby returns.'
+          : 'Needs a public https address, with Quick Connect turned on in Jellyfin.'}
+      </p>
+    </>
+  )
+
+  return (
+    <ConnectionItem
+      id={product}
+      name={name}
+      tagline={`Your ${name} library`}
+      blurb={`See what’s on your ${name}, sync what you’ve watched, and request what isn’t there.`}
+      state={state}
+    >
+      {linked ? (
+        <>
+          <Part label="Server">
+            {change.editing || pending ? (
+              form
+            ) : (
+              <>
+                <Connected to={serverName} line={details} />
+                <RowActions>
+                  <button ref={change.changeRef} type="button" onClick={change.start} aria-label={`Change ${name} server`} className={buttonClass}>
+                    Change
+                  </button>
+                  <button type="button" onClick={disconnect} aria-label={`Disconnect ${name}`} className={quietButtonClass}>
+                    Disconnect
+                  </button>
+                </RowActions>
+              </>
+            )}
+            <RowMessage id={field.msgId} note={note} />
+          </Part>
+          <JellyfinSeerrPart serverLinked={linked} name={name} />
+        </>
       ) : (
-        <JellyfinSeerrRow serverLinked={linked} name={name} />
+        <div className="space-y-2">
+          {form}
+          <RowMessage id={field.msgId} note={note} />
+        </div>
       )}
-    </ServerBox>
+    </ConnectionItem>
   )
 }
 
@@ -838,13 +920,13 @@ function MediaServerSection({ product }: { product: JfProduct }) {
  * The Seerr paired with Jellyfin (a different one from Plex's). Signs in with its API key, which stays on the
  * server; requests are made as the Seerr user linked to your Jellyfin account when Seerr has one.
  */
-function JellyfinSeerrRow({ serverLinked, name }: { serverLinked: boolean; name: string }) {
+function JellyfinSeerrPart({ serverLinked, name }: { serverLinked: boolean; name: string }) {
   const queryClient = useQueryClient()
   const { user } = useAuth()
   const info = useJellyfinSeerr()
+  const change = useChangeAddress()
   const [url, setUrl] = useState('')
   const [key, setKey] = useState('')
-  const [editing, setEditing] = useState(false)
   const [busy, setBusy] = useState(false)
   const [gone, setGone] = useState(false)
   const [note, setNote] = useState<Note>(null)
@@ -866,7 +948,7 @@ function JellyfinSeerrRow({ serverLinked, name }: { serverLinked: boolean; name:
       if (!r.matched) setNote({ ok: true, text: `No Seerr user is linked to your ${name} account, so requests go in as ${r.seerrUser ?? 'the key’s owner'}.` })
       setUrl('')
       setKey('')
-      setEditing(false)
+      change.done()
       await refresh()
     } catch (err) {
       setNote({ ok: false, text: friendlyError(err) })
@@ -890,19 +972,17 @@ function JellyfinSeerrRow({ serverLinked, name }: { serverLinked: boolean; name:
     })
   }
 
-  if (!serverLinked && !configured && !info.isLoading) return <ServerRow label="Requests" note="Seerr · optional" off={`Connect ${name} first.`} />
+  if (!serverLinked && !configured && !info.isLoading) return null
+  const host = info.data?.url ? hostOf(info.data.url) : ''
   return (
-    <ServerRow label="Requests" note="Seerr · optional">
+    <Part label="Requests" note="Seerr, optional">
       {info.isLoading ? (
         <LoadingRow label="Loading Seerr" />
-      ) : configured && !editing ? (
+      ) : configured && !change.editing ? (
         <>
-          <ConnectedTo
-            name={info.data?.url ? hostOf(info.data.url) : 'Seerr'}
-            details={info.data?.seerrUser ? `requests as ${info.data.seerrUser}` : undefined}
-          />
+          <Connected to={host || 'Seerr'} line={info.data?.seerrUser ? `requests as ${info.data.seerrUser}` : undefined} />
           <RowActions>
-            <button type="button" onClick={() => setEditing(true)} aria-label={`Change Seerr for ${name}`} className={buttonClass}>
+            <button ref={change.changeRef} type="button" onClick={change.start} aria-label={`Change Seerr for ${name}`} className={buttonClass}>
               Change
             </button>
             <button type="button" onClick={disconnect} aria-label={`Disconnect Seerr for ${name}`} className={quietButtonClass}>
@@ -914,6 +994,7 @@ function JellyfinSeerrRow({ serverLinked, name }: { serverLinked: boolean; name:
         <>
           <form
             className="flex flex-wrap gap-2"
+            onKeyDown={configured ? change.onKeyDown : undefined}
             onSubmit={(e) => {
               e.preventDefault()
               void save()
@@ -923,12 +1004,13 @@ function JellyfinSeerrRow({ serverLinked, name }: { serverLinked: boolean; name:
               {...urlInputProps}
               {...field.fieldProps}
               ref={field.ref}
+              autoFocus={change.editing}
               name="jellyfin-seerr-url"
               aria-label="Seerr address"
-              placeholder={info.data?.url ? hostOf(info.data.url) : 'requests.example.com'}
+              placeholder={host || 'requests.example.com'}
               value={url}
               onChange={(e) => setUrl(e.target.value)}
-              className={`${inputClass} min-w-0 flex-[1_1_100%] sm:flex-[2_1_12rem]`}
+              className={`${inputClass} min-w-0 flex-[1_1_100%]`}
             />
             <input
               type="password"
@@ -941,14 +1023,14 @@ function JellyfinSeerrRow({ serverLinked, name }: { serverLinked: boolean; name:
               placeholder="API key"
               value={key}
               onChange={(e) => setKey(e.target.value)}
-              className={`${inputClass} min-w-0 flex-[1_1_100%] sm:flex-[1_1_8rem]`}
+              className={`${inputClass} min-w-0 flex-[1_1_100%]`}
             />
             <button type="submit" disabled={busy || !url.trim() || !key.trim()} className={buttonClass}>
               {busy && <Loader2 className="size-4 animate-spin" />}
               Connect Seerr
             </button>
-            {info.data?.configured && (
-              <button type="button" onClick={() => setEditing(false)} className={quietButtonClass}>
+            {configured && (
+              <button type="button" onClick={change.stop} className={quietButtonClass}>
                 Cancel
               </button>
             )}
@@ -957,6 +1039,6 @@ function JellyfinSeerrRow({ serverLinked, name }: { serverLinked: boolean; name:
         </>
       )}
       <RowMessage id={field.msgId} note={note} />
-    </ServerRow>
+    </Part>
   )
 }

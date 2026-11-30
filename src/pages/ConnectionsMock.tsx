@@ -6,6 +6,8 @@ import { Check, ChevronDown, Plus, X } from 'lucide-react'
 import clsx from 'clsx'
 import { buttonClass, inputClass, primaryButtonClass, quietButtonClass, Toggle, urlInputProps } from './settingsParts'
 import { undoable } from '../lib/toast'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { Connections } from './SettingsConnections'
 
 type Id = 'plex' | 'jellyfin' | 'emby' | 'steam' | 'gog'
 type Svc = {
@@ -908,9 +910,45 @@ function VersionE() {
   )
 }
 
+// ─── Built: the real Settings → Connections with sample data in its own query cache ──────────────────────────
+
+/** ?state=empty shows nothing linked; otherwise Plex (with Seerr), Jellyfin (with Seerr) and Steam are linked. */
+function Built() {
+  const [client] = useState(() => {
+    const empty = new URLSearchParams(location.search).get('state') === 'empty'
+    const q = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } })
+    const u = undefined
+    q.setQueryData(['profile', u], {
+      seerr_url: empty ? null : 'https://requests.example.com',
+      steam_id: empty ? null : '76561198000000000',
+      steam_name: empty ? null : 'deckhand',
+      steam_sync: true,
+      gog_username: null,
+      gog_sync: false,
+      plex_synced_at: new Date(Date.now() - 12 * 60_000).toISOString(),
+      jellyfin_synced_at: new Date(Date.now() - 3 * 60_000).toISOString(),
+      steam_synced_at: null,
+    })
+    q.setQueryData(['plex', u], { linked: !empty, username: 'plexfan' })
+    q.setQueryData(['plex-servers', u], { servers: [{ name: 'TulosNAS', owned: true }, { name: 'Basement', owned: false }] })
+    q.setQueryData(['seerr-test', u, 'https://requests.example.com'], { ok: true, seerrUser: 'plexfan' })
+    q.setQueryData(['jellyfin', u], empty
+      ? { linked: false, username: null, server: null, url: null, product: null }
+      : { linked: true, username: 'admin', server: 'Living Room', url: 'https://media.example.com', product: 'jellyfin' })
+    q.setQueryData(['jellyfin-seerr', u], { configured: false, url: null, seerrUser: null })
+    return q
+  })
+  return (
+    <QueryClientProvider client={client}>
+      <Connections />
+    </QueryClientProvider>
+  )
+}
+
 // ─── Page ────────────────────────────────────────────────────────────────────
 
 const versions = [
+  { key: 'R', label: 'Built', el: <Built /> },
   { key: 'E', label: 'E · Rows on phone, cards on desktop', el: <VersionE /> },
   { key: 'D', label: 'D · Cards that grow', el: <VersionD /> },
   { key: 'A', label: 'A · Rows that unfold', el: <VersionA /> },

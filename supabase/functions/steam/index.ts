@@ -9,6 +9,7 @@
 // The Steam Web API key stays server-side. Library visibility depends on the user's Steam privacy setting
 // ("Game details" must be Public).
 import { admin, HttpError, json, requireUser, secret, serve } from '../_shared/http.ts'
+import { stampSynced } from '../_shared/activity.ts'
 
 // deno-lint-ignore no-explicit-any
 type Json = Record<string, any>
@@ -119,10 +120,14 @@ serve(async (req) => {
       const games = ((rows ?? []) as unknown as Json[]).filter(
         (r) => r.title?.media_type === 'game' && r.title?.external_ids?.steam_appid,
       )
-      if (games.length === 0) return json({ checked: 0, newlyOwned: 0, newlyStarted: 0, linked: true })
+      if (games.length === 0) {
+        await stampSynced(user.id, 'steam')
+        return json({ checked: 0, newlyOwned: 0, newlyStarted: 0, linked: true })
+      }
 
       const library = await ownedGames(steamId)
       if (!library) return json({ checked: games.length, newlyOwned: 0, newlyStarted: 0, linked: true, private: true })
+      await stampSynced(user.id, 'steam')
 
       let newlyOwned = 0
       let newlyStarted = 0

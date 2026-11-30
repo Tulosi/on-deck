@@ -18,3 +18,24 @@ export async function saveActivity(userId: string, tmdbId: number, mediaType: 'm
     // not worth failing the sync over
   }
 }
+
+export type SyncService = 'plex' | 'jellyfin' | 'steam' | 'gog'
+
+/**
+ * Notes that a sync with `service` just reached it (profiles.<service>_synced_at, shown in Settings → Connections).
+ * Written at most once a minute per user, since a sync run checks many titles. Best effort.
+ */
+export async function stampSynced(userId: string, service: SyncService) {
+  try {
+    const col = `${service}_synced_at`
+    const now = new Date()
+    const minuteAgo = new Date(now.getTime() - 60_000).toISOString()
+    await admin()
+      .from('profiles')
+      .update({ [col]: now.toISOString() })
+      .eq('user_id', userId)
+      .or(`${col}.is.null,${col}.lt."${minuteAgo}"`)
+  } catch {
+    // not worth failing the sync over
+  }
+}

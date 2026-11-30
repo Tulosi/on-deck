@@ -30,7 +30,12 @@ export function useGogOwnershipCheck() {
     if (!user || !supabase || ownershipStarted.has(user.id)) return
     ownershipStarted.add(user.id)
     checkGogOwned()
-      .then((r) => (r.linked ? queryClient.invalidateQueries({ queryKey: libraryKey(user.id) }) : undefined))
+      .then((r) =>
+        // The profile carries the new sync time shown in Settings.
+        r.linked
+          ? Promise.all([queryClient.invalidateQueries({ queryKey: libraryKey(user.id) }), queryClient.invalidateQueries({ queryKey: ['profile', user.id] })])
+          : undefined,
+      )
       .catch(() => undefined)
   }, [user, queryClient])
 }

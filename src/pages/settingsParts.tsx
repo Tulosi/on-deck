@@ -117,68 +117,6 @@ export function RowMessage({ id, note }: { id?: string; note: Note }) {
   )
 }
 
-/**
- * One connected service (Plex, Jellyfin, Steam): a titled box. Pieces that belong to it (its server, its Seerr)
- * are ServerRows inside, so a Seerr reads as part of the server it requests for.
- */
-export function ServerBox({ id, title, description, children }: { id?: string; title: string; description?: string; children: ReactNode }) {
-  const headingId = useId()
-  return (
-    <section id={id} tabIndex={-1} aria-labelledby={headingId} className="scroll-mt-20 overflow-hidden rounded-lg border border-line bg-surface outline-none">
-      <div className="bg-raised px-4 py-3">
-        <h3 id={headingId} className="text-base font-semibold text-fg">
-          {title}
-        </h3>
-        {description && <p className="mt-0.5 text-sm text-muted">{description}</p>}
-      </div>
-      <div className="divide-y divide-line">{children}</div>
-    </section>
-  )
-}
-
-/**
- * A labelled row in a ServerBox: label on the left from sm up, above the content on phones. `off` replaces the
- * content with a one-line reason (e.g. Seerr before its server is connected) instead of showing dead controls.
- */
-export function ServerRow({
-  label,
-  note,
-  off,
-  children,
-}: {
-  label: string
-  /** Small text under the label (e.g. "Seerr · optional"). */
-  note?: string
-  /** Why the row can't be used yet. */
-  off?: string
-  children?: ReactNode
-}) {
-  return (
-    <div className="grid gap-2 px-4 py-3.5 sm:grid-cols-[7.5rem_1fr] sm:gap-4">
-      <div>
-        <p className={`text-sm font-semibold sm:pt-2 ${off ? 'text-muted' : 'text-fg'}`}>{label}</p>
-        {note && <p className="text-xs text-faint">{note}</p>}
-      </div>
-      <div className="min-w-0 space-y-2">{off ? <p className="text-sm text-muted sm:pt-2">{off}</p> : children}</div>
-    </div>
-  )
-}
-
-/** "✓ Connected to <server>" with the account and details on a smaller line underneath. */
-export function ConnectedTo({ name, details }: { name: string; details?: string }) {
-  return (
-    <div className="min-w-0">
-      <p className="flex items-center gap-1.5 text-sm font-medium text-good sm:min-h-9">
-        <svg viewBox="0 0 24 24" className="size-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <path d="M20 6 9 17l-5-5" />
-        </svg>
-        <span className="min-w-0 break-words">Connected to {name}</span>
-      </p>
-      {details && <p className="pl-5.5 text-xs break-words text-muted sm:-mt-1.5">{details}</p>}
-    </div>
-  )
-}
-
 /** The buttons under a row's status line: always on their own line, in the same place in every row. */
 export function RowActions({ children }: { children: ReactNode }) {
   return <div className="flex flex-wrap items-center gap-2">{children}</div>

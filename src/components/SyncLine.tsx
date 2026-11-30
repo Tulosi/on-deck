@@ -3,7 +3,8 @@ import { useAuth } from '../lib/auth'
 import { useJellyfinStatus, usePlexStatus, useProfile } from '../lib/integrations'
 import { productLabel } from '../lib/jfName'
 
-function ago(iso: string): string {
+/** "just now", "12 min ago", "3 h ago", "2 days ago". */
+export function ago(iso: string): string {
   const mins = Math.round((Date.now() - Date.parse(iso)) / 60_000)
   if (mins < 1) return 'just now'
   if (mins < 60) return `${mins} min ago`

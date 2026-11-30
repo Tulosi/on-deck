@@ -13,7 +13,7 @@ import { BackupPanel } from '../components/BackupPanel'
 import { useTheme, type Theme } from '../lib/theme'
 import { useSlidingIndicator } from '../lib/useSlidingIndicator'
 import { inputClass, LoadingRow, Section } from './settingsParts'
-import { EmbySection, GogSection, JellyfinSection, SteamSection, PlexSection } from './SettingsConnections'
+import { Connections } from './SettingsConnections'
 import { DefaultCollectionsSection, NotificationsSection } from './SettingsNotifications'
 
 // Regions offered for streaming availability (and, later, game prices).
@@ -408,13 +408,7 @@ export function Settings() {
             </ul>
           </nav>
           <Section bare id="accounts" title="Connections" description="Link your media servers, Steam and GOG. Each one is optional.">
-            <div className="space-y-4">
-              <PlexSection />
-              <JellyfinSection />
-              <EmbySection />
-              <SteamSection />
-              <GogSection />
-            </div>
+            <Connections />
           </Section>
           <RegionSection />
           <StreamingSection />

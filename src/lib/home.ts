@@ -191,22 +191,22 @@ export interface UpNext {
   bar?: { done: number; total: number; text: string; label: string }
   /** The episode a one-tap "Mark watched" would save, when that's offered. */
   watchable?: { season: number; episode: number } | null
-  /** Games: when you last played, from Steam or GOG ("Played yesterday", "Played Nov 2"). */
+  /** Games: when you last played, from Steam or GOG ("Yesterday", "Nov 2"). */
   lastPlayed?: string
 }
 
-/** "Played today", "Played yesterday", "Played 3 days ago", then the date (with the year once it's not this one). */
+/** "Today", "Yesterday", "3 days ago", then the date (with the year once it's not this one). */
 export function playedWhen(iso: string, now = new Date()): string | undefined {
   // A bare date ("2026-11-29") is that day here, not midnight UTC (which is the day before west of London).
   const then = new Date(/^\d{4}-\d{2}-\d{2}$/.test(iso) ? `${iso}T00:00` : iso)
   if (!(then.getTime() > 0)) return undefined
   const day = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
   const days = Math.round((day(now) - day(then)) / 86_400_000)
-  if (days <= 0) return 'Played today'
-  if (days === 1) return 'Played yesterday'
-  if (days < 7) return `Played ${days} days ago`
+  if (days <= 0) return 'Today'
+  if (days === 1) return 'Yesterday'
+  if (days < 7) return `${days} days ago`
   const sameYear = then.getFullYear() === now.getFullYear()
-  return `Played ${then.toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(sameYear ? {} : { year: 'numeric' }) })}`
+  return then.toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(sameYear ? {} : { year: 'numeric' }) })
 }
 
 /** Home's Up next card: the most recent thing you're in the middle of, with its next concrete step. */

@@ -13,9 +13,11 @@ import { useAuth } from '../lib/auth'
 import { useServerLink } from '../lib/integrations'
 import { markWatched } from '../lib/markWatched'
 import { serverLabel } from '../lib/servers'
+import { gameSourceName, playedOf } from '../lib/gameSource'
 import { statusLabel } from '../lib/statusLabels'
 import type { MediaType } from '../types'
 import { Cover } from './Cover'
+import { DismissButton } from './DismissButton'
 
 const NOUN: Record<MediaType, string> = { movie: 'movie', tv: 'show', game: 'game', book: 'book' }
 const KIND: Record<MediaType, string> = { movie: 'Movie', tv: 'TV show', game: 'Game', book: 'Book' }
@@ -30,7 +32,7 @@ const KIND: Record<MediaType, string> = { movie: 'Movie', tv: 'TV show', game: '
 const fade = (left: boolean, right: boolean) =>
   `linear-gradient(to right, ${left ? 'transparent, black 3rem' : 'black'}, ${right ? 'black calc(100% - 3rem), transparent' : 'black'})`
 
-export function UpNext({ items }: { items: UserItem[] }) {
+export function UpNext({ items, onDismiss }: { items: UserItem[]; onDismiss?: (item: UserItem) => void }) {
   const row = useRef<HTMLUListElement>(null)
   const [active, setActive] = useState(0)
   const [edges, setEdges] = useState({ start: true, end: true })
@@ -203,7 +205,7 @@ export function UpNext({ items }: { items: UserItem[] }) {
             )}
           >
             {/* The first card is the pick: only its main button is lemon, the rest read as alternatives. */}
-            <UpNextCard item={item} lead={i === 0} />
+            <UpNextCard item={item} lead={i === 0} onDismiss={onDismiss} />
           </li>
         ))}
       </ul>
@@ -252,7 +254,7 @@ function movieFacts(item: UserItem) {
 }
 
 /** One card: cover, the next step set large, plain facts and the actions. */
-function UpNextCard({ item, lead }: { item: UserItem; lead: boolean }) {
+function UpNextCard({ item, lead, onDismiss }: { item: UserItem; lead: boolean; onDismiss?: (item: UserItem) => void }) {
   const { user } = useAuth()
   const { title } = item
   const next = upNext(item)
@@ -260,7 +262,14 @@ function UpNextCard({ item, lead }: { item: UserItem; lead: boolean }) {
   const movie = title.mediaType === 'movie' && !next.value ? movieFacts(item) : null
 
   return (
-    <div className="relative flex h-full flex-col overflow-hidden rounded-lg border border-line bg-surface">
+    <div className="group relative flex h-full flex-col overflow-hidden rounded-lg border border-line bg-surface">
+      {onDismiss && (
+        <DismissButton
+          label={`Dismiss ${title.title} from Up next`}
+          onClick={() => onDismiss(item)}
+          className="absolute top-2 right-2 z-10"
+        />
+      )}
       {/* A new title taking the card arrives with a short lift; the same title updating doesn't. */}
       <div key={item.id} className="arrive flex gap-4 p-4">
         <Link to={`/title/${title.id}`} className="hit block w-20 flex-none sm:w-24" aria-label={title.title}>
@@ -269,7 +278,7 @@ function UpNextCard({ item, lead }: { item: UserItem; lead: boolean }) {
           </div>
         </Link>
         <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <Link to={`/title/${title.id}`} className="hit truncate text-base font-semibold text-fg hover:underline">
+          <Link to={`/title/${title.id}`} className={clsx('hit truncate text-base font-semibold text-fg hover:underline', onDismiss && 'mr-7')}>
             {title.title}
           </Link>
           {next.value ? (
@@ -291,25 +300,17 @@ function UpNextCard({ item, lead }: { item: UserItem; lead: boolean }) {
             <p className="text-sm text-muted">{KIND[title.mediaType]}</p>
           )}
           {next.note && <p className="text-sm text-muted">{next.note}</p>}
-          {(next.bar || next.lastPlayed) && (
+          {next.bar && (
             <div className="mt-auto pt-2">
-              {next.bar && (
-                <div className="h-1 rounded-full bg-raised" role="img" aria-label={next.bar.label}>
-                  <div
-                    className="bar-fill h-1 rounded-full bg-accent-ink"
-                    style={{ width: `${Math.round((next.bar.done / Math.max(1, next.bar.total)) * 100)}%` }}
-                  />
-                </div>
-              )}
-              {/* The bar's percentage on the left, when you last played on the right. */}
-              <div className="mt-1 flex items-baseline justify-between gap-3 text-xs text-muted">
-                {next.bar && (
-                  <span className="font-mono" aria-hidden="true">
-                    {next.bar.text}
-                  </span>
-                )}
-                {next.lastPlayed && <span className="ml-auto truncate">{next.lastPlayed}</span>}
+              <div className="h-1 rounded-full bg-raised" role="img" aria-label={next.bar.label}>
+                <div
+                  className="bar-fill h-1 rounded-full bg-accent-ink"
+                  style={{ width: `${Math.round((next.bar.done / Math.max(1, next.bar.total)) * 100)}%` }}
+                />
               </div>
+              <p className="mt-1 font-mono text-xs text-muted" aria-hidden="true">
+                {next.bar.text}
+              </p>
             </div>
           )}
         </div>
@@ -336,11 +337,19 @@ const shortDate = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateStrin
 function Facts({ item }: { item: UserItem }) {
   const d = (item.title.details ?? {}) as Record<string, unknown>
   const type = item.title.mediaType
-  if (type !== 'tv' && type !== 'movie') return null
+  if (type !== 'tv' && type !== 'movie' && type !== 'game') return null
   const last = d.last_episode_to_air as { air_date?: string | null } | null | undefined
   const where = serverLabel(item) ?? item.availableVia?.[0]
-  const facts: { k: string; v?: string; mono?: boolean }[] =
-    type === 'tv'
+  const play = type === 'game' ? playedOf(item) : null
+  // `extra`: left out when the card is too narrow for three (phones, three cards across on a small laptop).
+  const facts: { k: string; v?: string; mono?: boolean; extra?: boolean }[] =
+    type === 'game'
+      ? [
+          { k: 'Last played', v: upNext(item).lastPlayed },
+          { k: 'Played on', v: play?.source && play.minutes ? gameSourceName(play.source) : undefined },
+          { k: 'Developer', v: item.title.byline ?? undefined, extra: true },
+        ]
+      : type === 'tv'
       ? [
           { k: 'Watch on', v: where },
           { k: 'Network', v: Array.isArray(d.networks) ? (d.networks as string[])[0] : undefined },
@@ -350,14 +359,26 @@ function Facts({ item }: { item: UserItem }) {
   const shown = facts.filter((f) => f.v)
   if (shown.length === 0) return null
   return (
-    <dl className="grid border-t border-line" style={{ gridTemplateColumns: `repeat(${shown.length}, minmax(0, 1fr))` }}>
-      {shown.map((f) => (
-        <div key={f.k} className="min-w-0 border-r border-line px-4 py-2 last:border-r-0">
-          <dt className="text-xs text-muted">{f.k}</dt>
+    // Columns share the width equally, however many are showing.
+    <div className="@container border-t border-line">
+    <dl className="grid auto-cols-[minmax(0,1fr)] grid-flow-col">
+      {shown.map((f, i) => (
+        <div
+          key={f.k}
+          className={clsx(
+            'min-w-0 border-line px-4 py-2',
+            i < shown.length - 1 && 'border-r',
+            // A dropped last cell leaves the one before it as the last: no border on its right then.
+            f.extra && 'hidden @[22rem]:block',
+            shown[i + 1]?.extra && i + 2 === shown.length && '@max-[22rem]:border-r-0',
+          )}
+        >
+          <dt className="truncate text-xs text-muted">{f.k}</dt>
           <dd className={f.mono ? 'mt-0.5 truncate font-mono text-xs text-fg' : 'mt-0.5 truncate text-sm text-fg'}>{f.v}</dd>
         </div>
       ))}
     </dl>
+    </div>
   )
 }
 

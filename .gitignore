@@ -8,3 +8,4 @@ dev-dist/
 *.log
 supabase/.temp/
 supabase/.branches/
+.playwright-mcp/

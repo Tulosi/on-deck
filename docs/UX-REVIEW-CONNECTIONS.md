@@ -1,0 +1,75 @@
+# UX review: Settings → Connections mockup (version E): 2026-11-30
+
+A review of the proposed Connections layout before it's built. The mockup is in `src/pages/ConnectionsMock.tsx` and is shown in dev only at `/mock-connections?v=E`. It uses sample data and isn't wired to anything.
+
+The layout:
+- **Below 1024px:** rows that unfold.
+- **From 1024px:** cards that grow in place.
+- **Logos:** one colour, with a faint lemon tint.
+
+**How it was done**
+- **Screen-size sweep:** 15 widths from 320 to 2000px, with an item closed and open each time. It checked:
+  - horizontal overflow;
+  - clipped text;
+  - small tap targets;
+  - card widths.
+- **Impeccable critique, two independent reviewers:**
+  - A: a design review with Nielsen scores. It checked 390, 900 and 1280px, in dark and light, using mouse and keyboard.
+  - B: the detector on the source, and on the live page at 390×844 and 1280×900. It also took measurements in a real browser: contrast, targets, focus rings and `aria-expanded`. The overlay was skipped because the browser pane was hidden.
+- **Web Interface Guidelines pass** on version E's code.
+- **Limits:**
+  - Sample data only.
+  - There was no screen-reader pass.
+  - The real Settings column is 672px wide, so the mockup was narrowed to match after the sweep.
+
+## 1. Screen sizes
+
+| Width | Layout | Result |
+|---|---|---|
+| 320–767 | Rows (phone, no sidebar) | No overflow. 44px targets. |
+| 768–1023 | Rows (sidebar showing) | Cards were 147–191px wide here and clipped the server name and sync time. **Fixed:** cards now start at 1024px. |
+| 1024–2000 | Cards (3 across, 216px each in the 672px Settings column) | No clipped text after the fixes. |
+
+## 2. Scores (before the fixes)
+
+| Lens | Result |
+|---|---|
+| Nielsen | **23 / 40**. Lowest: control & freedom 2, consistency 2, error prevention 2, recognition 2, flexibility 2, error recovery 1. |
+| Detector | 0 in source. 1 live: the Emby "Jellyfin is connected" line was 3.3:1 in dark and 2.8:1 in light, because `opacity-60` was stacked on muted text. Also 1 advisory about the flat type scale. |
+| Probe | No overflow. No unnamed controls. Focus rings on everything. Desktop "Set up GOG" dropped focus to the page. |
+
+## 3. Issues found, and what was done
+
+| # | Sev | Issue | Fix (done in the mockup) |
+|---|---|---|---|
+| 1 | P0 | **Switching from one open item to another closed both.** The click-away handler and the button's toggle raced, so a second click was needed. | The click-away ignores the item buttons, so a click on another item swaps straight to it. Checked on phone and desktop. |
+| 2 | P1 | **Focus was lost.** Desktop "Set up GOG" removed itself on open, and Escape or Cancel left focus on the page. | Opening a setup form focuses its first field. Closing returns focus to the item's button. The setup button stays in place and becomes "Close". |
+| 3 | P1 | **Escape threw away typed text**, though click-away protected it. | With typing in progress, the first Escape only leaves the field and the second closes. Escape no longer closes items when pressed elsewhere, such as in search. |
+| 4 | P1 | **Emby was a dead end.** It had a disabled button on desktop with no announced reason, an enabled "Add" on phones, and low-contrast text. | No button on either layout. It says "Disconnect Jellyfin to use Emby" in full-contrast text; only the logo is dimmed. |
+| 5 | P2 | **Three lemon "Import…" buttons competed**, and settings and Disconnect hid behind an unlabelled chevron on desktop. | Import is now a plain button, next to a labelled "Manage ⌄" button. Lemon is left for real primary actions. |
+| 6 | P2 | **Things production has that the mockup lacked.** | Added Change for Seerr. Disconnect lines up with the panel edge. The real build reuses production's undo toast, result lines and loading rows. |
+| 7 | P3 | **In light theme, the open card and logo tint were too faint.** | The open card uses the darker accent ink for its border. The logo tile tint was raised slightly. |
+| 8 | P3 | Inconsistent wording: "Add" vs "Set up", and "details" vs "settings". | "Set up" everywhere. The chevron is named "<Service> settings". |
+
+## 4. After the fixes
+
+- **Detector:**
+  - 0 findings at 1280×900.
+  - At 390×844, only the flat-type advisory remains. It's the same as the current Settings page: group labels are 14px semibold.
+- **Behaviour, scripted on phone and desktop:**
+  - switching items works in one click;
+  - the GOG form gets focus;
+  - the first Escape keeps the typed text, and the second closes;
+  - focus returns to the item's button;
+  - Emby has no buttons.
+- **No overflow** at any width.
+
+## 5. Still open (for the real build)
+
+- **Last-sync times** are sample text. On Deck doesn't store them yet, so each connection needs a "last synced" time that its sync updates.
+- **Error states:** the real build should keep production's result line under each form, for a bad address, a private Steam or GOG profile, or an unreachable server.
+- **Plex server choice:** "1 of 2 servers" has no way to switch. That matches production today.
+- **Card width:** at 1280px and wider, the cards stay in the 672px Settings column. Widening only Connections would give the cards more room.
+- **Reviewer's questions worth a thought:**
+  - Should Import live here at all, or only on Home or Import?
+  - Should Emby and Jellyfin share one slot with a switch, instead of Emby showing as blocked?

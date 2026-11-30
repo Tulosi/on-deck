@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
+import { SkelDot, SkelText, Skeleton } from './Skeleton'
 import clsx from 'clsx'
 import { Check, Loader2, Plus } from 'lucide-react'
 import { useCollectionActions, useCollections } from '../lib/collections'
@@ -35,7 +36,14 @@ export function CollectionPicker({ item }: { item: UserItem }) {
         </Link>
       </div>
       {isLoading ? (
-        <Loader2 className="size-4 animate-spin text-muted" />
+        <Skeleton label="Loading collections" className="flex flex-wrap gap-2">
+          {['w-16', 'w-24', 'w-20'].map((w) => (
+            <span key={w} className="flex h-8 items-center gap-1.5 rounded-md border border-line px-3">
+              <SkelDot className="size-3.5" />
+              <SkelText className={`text-xs ${w}`} />
+            </span>
+          ))}
+        </Skeleton>
       ) : (
         <div className="flex flex-wrap gap-2">
           {collections.filter((c) => c.rules == null).map((c) => {

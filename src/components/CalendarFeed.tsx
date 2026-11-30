@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { SkelField, Skeleton } from './Skeleton'
 import clsx from 'clsx'
 import { Check, ChevronDown, Copy, Loader2, RefreshCw } from 'lucide-react'
 import { useAuth } from '../lib/auth'
@@ -136,7 +137,9 @@ export function CalendarFeed() {
       </div>
 
       {feed.isLoading ? (
-        <Loader2 className="size-4 animate-spin text-muted" />
+        <Skeleton label="Loading your calendar link">
+          <SkelField className="w-56 max-w-full" text="w-40" />
+        </Skeleton>
       ) : !urls ? (
         <button
           type="button"

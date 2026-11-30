@@ -1,4 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
+import { SkelText, Skeleton } from './Skeleton'
 import clsx from 'clsx'
 import { AlertTriangle, Check, CircleDashed, Loader2, RefreshCw, X } from 'lucide-react'
 import { useAuth } from '../lib/auth'
@@ -160,11 +161,15 @@ export function StatusPanel() {
                     {j.label} <span className="ml-1 text-xs text-faint">{j.every}</span>
                   </p>
                   <p className="text-xs text-muted">
-                    {jobs.isLoading
-                      ? 'Loading…'
-                      : !run
-                        ? 'No runs recorded yet'
-                        : `Last run ${ago(run.ran_at)}, ${run.ok ? 'no problems' : limited ? 'rate limited' : 'had errors'}`}
+                    {jobs.isLoading ? (
+                      <Skeleton as="span" className="block">
+                        <SkelText className="w-48 max-w-full" />
+                      </Skeleton>
+                    ) : !run ? (
+                      'No runs recorded yet'
+                    ) : (
+                      `Last run ${ago(run.ran_at)}, ${run.ok ? 'no problems' : limited ? 'rate limited' : 'had errors'}`
+                    )}
                   </p>
                   {late && <p className="mt-0.5 text-xs text-warn">Overdue: it should have run again by now.</p>}
                   {run && (errorText || typeof run.summary.error === 'string') && (
@@ -182,15 +187,24 @@ export function StatusPanel() {
         <p className="text-xs font-medium text-muted">Last updated</p>
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
           <dt className="text-muted">Alerts & refresh</dt>
-          <dd className="text-fg">{fresh.isLoading ? '…' : ago(fresh.data?.daily)}</dd>
+          <dd className="text-fg">{fresh.isLoading ? <DdSkeleton /> : ago(fresh.data?.daily)}</dd>
           <dt className="text-muted">Where to watch / Plex availability</dt>
-          <dd className="text-fg">{fresh.isLoading ? '…' : ago(fresh.data?.availability)}</dd>
+          <dd className="text-fg">{fresh.isLoading ? <DdSkeleton /> : ago(fresh.data?.availability)}</dd>
           <dt className="text-muted">Plex / Jellyfin / Emby watch progress</dt>
-          <dd className="text-fg">{fresh.isLoading ? '…' : ago(fresh.data?.plex)}</dd>
+          <dd className="text-fg">{fresh.isLoading ? <DdSkeleton /> : ago(fresh.data?.plex)}</dd>
           <dt className="text-muted">Price region</dt>
-          <dd className="text-fg">{profile.data?.country_code ?? '…'}</dd>
+          <dd className="text-fg">{profile.isLoading ? <DdSkeleton /> : (profile.data?.country_code ?? '—')}</dd>
         </dl>
       </div>
     </div>
+  )
+}
+
+/** A "Last updated" value while it loads. */
+function DdSkeleton() {
+  return (
+    <Skeleton as="span" className="block">
+      <SkelText className="w-20" />
+    </Skeleton>
   )
 }

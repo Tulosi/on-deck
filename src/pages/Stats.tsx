@@ -1,4 +1,5 @@
 // Stats: what you've finished, what's waiting, and whether the list is shrinking. Everything is worked out
+import { SkelBox, SkelText, Skeleton } from '../components/Skeleton'
 // in the browser from the library already loaded (no extra requests). Hours are estimates: runtimes, episode
 // counts, time to beat and page counts, with Steam / GOG playtime where it's linked.
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
@@ -766,7 +767,26 @@ export function Stats() {
     return (
       <div className="mx-auto max-w-6xl space-y-5">
         <h1 className="text-2xl font-semibold tracking-tight text-fg">Stats</h1>
-        <p className="text-sm text-muted">Loading your library…</p>
+        <Skeleton label="Loading your library" className="space-y-5">
+          <SkelText className="w-96 max-w-full text-sm" />
+          <div className="flex flex-wrap gap-1.5">
+            {['w-44', 'w-20', 'w-20', 'w-20', 'w-20'].map((w, i) => (
+              <SkelBox key={i} className={`h-11 rounded-full border border-line sm:h-8 ${w}`} />
+            ))}
+          </div>
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            {Array.from({ length: 4 }, (_, i) => (
+              <div key={i} className="space-y-2 rounded-lg border border-line bg-surface p-4">
+                <SkelText className="w-20 text-xs" />
+                <SkelText className="w-12 text-2xl" />
+              </div>
+            ))}
+          </div>
+          <div className="grid gap-4 lg:grid-cols-2">
+            <SkelBox className="h-64 rounded-lg border border-line bg-surface" />
+            <SkelBox className="h-64 rounded-lg border border-line bg-surface max-lg:hidden" />
+          </div>
+        </Skeleton>
       </div>
     )
   }

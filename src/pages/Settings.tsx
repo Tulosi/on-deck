@@ -13,6 +13,7 @@ import { BackupPanel } from '../components/BackupPanel'
 import { useTheme, type Theme } from '../lib/theme'
 import { useSlidingIndicator } from '../lib/useSlidingIndicator'
 import { inputClass, LoadingRow, Section } from './settingsParts'
+import { SkelBox, SkelField, SkelText, Skeleton } from '../components/Skeleton'
 import { Connections } from './SettingsConnections'
 import { DefaultCollectionsSection, NotificationsSection } from './SettingsNotifications'
 
@@ -121,7 +122,7 @@ function StreamingSection() {
       description="Select your streaming services, and On Deck will flag what’s available where."
     >
       {profile.isLoading || list.isLoading ? (
-        <LoadingRow label="Loading services" />
+        <ServicesSkeleton />
       ) : list.error ? (
         <p className="text-sm text-bad">Couldn’t load services: {friendlyError(list.error)}</p>
       ) : (
@@ -427,5 +428,26 @@ export function Settings() {
         </>
       )}
     </div>
+  )
+}
+
+/** Streaming services while they load: the search field and a few service buttons, greeked. */
+function ServicesSkeleton() {
+  const names = ['w-24', 'w-16', 'w-28', 'w-20', 'w-24', 'w-14']
+  return (
+    <Skeleton label="Loading services" className="space-y-3">
+      <SkelField className="w-full" text="w-56 max-w-full" />
+      <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        {names.map((w, i) => (
+          <li key={i} className={i > 3 ? 'max-sm:hidden' : undefined}>
+            <span className="flex h-11 items-center gap-3 rounded-lg border border-line px-2">
+              <SkelBox className="size-7 rounded-md bg-raised" />
+              <SkelText className={`text-sm ${w}`} />
+            </span>
+          </li>
+        ))}
+      </ul>
+      <SkelText className="w-32 text-xs" />
+    </Skeleton>
   )
 }

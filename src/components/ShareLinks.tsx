@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Check, Copy, ExternalLink, Link2, Loader2, Share2 } from 'lucide-react'
+import { SkelBox, SkelDot, SkelText, Skeleton } from './Skeleton'
 import { useCollections } from '../lib/collections'
 import { copyText, shareUrl, useShareActions, useShareLinks, type ShareLink, type ShareScope } from '../lib/shares'
 import type { MediaType } from '../types'
@@ -105,7 +106,15 @@ export function ShareLinksSettings() {
       </div>
       <p className="text-xs text-faint">The link is copied when you create it. Each list has one link at a time.</p>
       {isLoading ? (
-        <Loader2 className="size-4 animate-spin text-muted" />
+        <Skeleton label="Loading share links" className="rounded-lg border border-line px-3 py-2.5">
+          <span className="flex flex-wrap items-center justify-between gap-2">
+            <span className="flex items-center gap-1.5 text-sm">
+              <SkelDot className="size-3.5" />
+              <SkelText className="w-32" />
+            </span>
+            <SkelBox className="h-8 w-40 rounded-md bg-raised" />
+          </span>
+        </Skeleton>
       ) : links.length > 0 ? (
         <ul className="space-y-2">
           {links.map((l) => (

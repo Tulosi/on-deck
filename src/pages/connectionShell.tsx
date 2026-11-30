@@ -1,6 +1,7 @@
 // The frame Settings → Connections draws each service in: rows that unfold on phones and tablets, cards that grow
 // in place from 1024px. Any number can be open at once.
 import { Fragment, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { SkelDot, SkelField, SkelText, Skeleton, skelPulse } from '../components/Skeleton'
 import { Link, useLocation } from 'react-router-dom'
 import { Check, ChevronDown, Plus, X } from 'lucide-react'
 import clsx from 'clsx'
@@ -212,9 +213,9 @@ export function ConnectionItem({
           </div>
           {state.kind === 'loading' ? (
             <>
-              <span role="status" className="my-1 block h-3.5 w-28 animate-pulse rounded bg-raised">
-                <span className="sr-only">Loading {name}…</span>
-              </span>
+              <Skeleton as="span" label={`Loading ${name}`} className="block">
+                <SkelText className="w-36 max-w-full text-sm" />
+              </Skeleton>
               <span className="block truncate text-xs text-faint">{tagline}</span>
             </>
           ) : connected ? (
@@ -368,6 +369,31 @@ export function Breakable({ text }: { text: string }) {
 }
 
 /** "✓ Connected to <name>" with the account and details on a smaller line under it. */
+/** `Connected` while it loads: the check's dot and the two lines, greeked, at their real sizes. */
+export function ConnectedSkeleton({ label, line = true }: { label: string; line?: boolean }) {
+  return (
+    <Skeleton label={label} className="min-w-0">
+      <span className="flex items-start gap-1.5 text-sm">
+        <SkelDot className="mt-0.5 size-4" />
+        <SkelText className="w-48 max-w-full" />
+      </span>
+      {line && <SkelText className="ml-5.5 w-28 max-w-full text-xs" />}
+    </Skeleton>
+  )
+}
+
+/** Change / Disconnect while their row loads: the same shapes, so the row doesn't grow when they arrive. */
+export function ActionsSkeleton() {
+  return (
+    <div aria-hidden="true" className={`flex items-center gap-2 ${skelPulse}`}>
+      <SkelField text="w-14" />
+      <span className="flex h-11 items-center px-2 sm:h-9">
+        <SkelText className="w-20 text-sm" />
+      </span>
+    </div>
+  )
+}
+
 export function Connected({ to, line }: { to: string; line?: string }) {
   return (
     <div className="min-w-0">

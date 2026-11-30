@@ -1,5 +1,6 @@
 // Layout pieces shared by the Settings page and its sections.
 import { useId, type ReactNode } from 'react'
+import { SkelBox, SkelField, SkelText, Skeleton } from '../components/Skeleton'
 
 // Phones: 44px tall controls and 16px text in fields (smaller text makes iOS zoom in on focus). From sm: compact.
 export const inputClass =
@@ -94,12 +95,25 @@ export function Toggle({
   )
 }
 
-/** Placeholder while a row loads: about the height of what replaces it, so nothing jumps. */
-export function LoadingRow({ label = 'Loading' }: { label?: string }) {
+/** Placeholder while a one-control row loads (a select, a field): its outline with the text greeked, at its size. */
+export function LoadingRow({ label = 'Loading', className = 'w-48', text = 'w-28' }: { label?: string; className?: string; text?: string }) {
   return (
-    <div role="status" className="h-11 w-48 max-w-full animate-pulse rounded-md bg-raised sm:h-9">
-      <span className="sr-only">{label}…</span>
-    </div>
+    <Skeleton label={label}>
+      <SkelField className={`max-w-full ${className}`} text={text} />
+    </Skeleton>
+  )
+}
+
+/** A checkbox row (`Toggle`) while it loads: the box and its label, greeked. */
+export function ToggleSkeleton({ text = 'w-40', hint }: { text?: string; hint?: string }) {
+  return (
+    <span aria-hidden="true" className="flex items-start gap-3">
+      <SkelBox className="mt-1 size-4 shrink-0 rounded-sm bg-raised" />
+      <span className="min-w-0 flex-1">
+        <SkelText className={`text-sm ${text}`} />
+        {hint && <SkelText className={`text-xs ${hint}`} />}
+      </span>
+    </span>
   )
 }
 

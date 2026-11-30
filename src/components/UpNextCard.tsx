@@ -291,17 +291,25 @@ function UpNextCard({ item, lead }: { item: UserItem; lead: boolean }) {
             <p className="text-sm text-muted">{KIND[title.mediaType]}</p>
           )}
           {next.note && <p className="text-sm text-muted">{next.note}</p>}
-          {next.bar && (
+          {(next.bar || next.lastPlayed) && (
             <div className="mt-auto pt-2">
-              <div className="h-1 rounded-full bg-raised" role="img" aria-label={next.bar.label}>
-                <div
-                  className="bar-fill h-1 rounded-full bg-accent-ink"
-                  style={{ width: `${Math.round((next.bar.done / Math.max(1, next.bar.total)) * 100)}%` }}
-                />
+              {next.bar && (
+                <div className="h-1 rounded-full bg-raised" role="img" aria-label={next.bar.label}>
+                  <div
+                    className="bar-fill h-1 rounded-full bg-accent-ink"
+                    style={{ width: `${Math.round((next.bar.done / Math.max(1, next.bar.total)) * 100)}%` }}
+                  />
+                </div>
+              )}
+              {/* The bar's percentage on the left, when you last played on the right. */}
+              <div className="mt-1 flex items-baseline justify-between gap-3 text-xs text-muted">
+                {next.bar && (
+                  <span className="font-mono" aria-hidden="true">
+                    {next.bar.text}
+                  </span>
+                )}
+                {next.lastPlayed && <span className="ml-auto truncate">{next.lastPlayed}</span>}
               </div>
-              <p className="mt-1 font-mono text-xs text-muted" aria-hidden="true">
-                {next.bar.text}
-              </p>
             </div>
           )}
         </div>

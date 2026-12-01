@@ -68,11 +68,13 @@ export function AppShell() {
         )}
         <main id="main" className="flex-1 px-4 py-6 pb-24 md:px-6 md:pb-10">
           {/* Keyed by path so a slow page never leaves the previous one's placeholder up. */}
-          {/* A quick fade as each page arrives (and when a page's code finishes loading); the skeleton just goes. */}
+          {/* A quick fade as each page arrives (and when a page's code finishes loading); the skeleton just goes.
+              A CSS animation, not a view transition: a view transition freezes the page into a picture until it
+              ends, so a click right after a poster opened a title (a season, say) didn't land. */}
           <Suspense key={pathname} fallback={<ViewTransition default="none"><PageSkeleton /></ViewTransition>}>
-            <ViewTransition enter="page-in" exit="none" default="none">
+            <div className="page-in">
               <Outlet />
-            </ViewTransition>
+            </div>
           </Suspense>
         </main>
       </div>

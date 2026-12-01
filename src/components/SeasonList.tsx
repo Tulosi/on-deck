@@ -139,10 +139,11 @@ function SeasonRow({
   save: Save
 }) {
   const n = s.season_number
-  // Names are fetched from a hover or focus on the season, so they're usually in by the time it opens.
-  const [warm, setWarm] = useState(false)
+  // Names are fetched when the season first opens (skeleton rows until they're in), and kept once fetched.
+  // Not on hover: on iPhone a tap "hovers" first, and if that starts work (a fetch, a re-render) while the page
+  // is still changing, Safari treats the tap as a hover and drops the click, so the season didn't open.
   const [requesting, setRequesting] = useState(false)
-  const info = useSeasonEpisodes(item.title, n, open || warm)
+  const info = useSeasonEpisodes(item.title, n, open)
   const loadingNames = open && info.isLoading
   const ignored = overrideOf(item, n) === 'ignored'
   const w = ignored ? 0 : watchedIn(item, s, aired)
@@ -273,8 +274,6 @@ function SeasonRow({
           aria-expanded={open}
           aria-controls={listId}
           onClick={onToggle}
-          onPointerEnter={() => setWarm(true)}
-          onFocus={() => setWarm(true)}
           className="group flex min-h-10 w-full items-center gap-3 rounded text-left hover:[&>span:first-child]:text-accent-ink sm:min-h-9"
         >
           {header}

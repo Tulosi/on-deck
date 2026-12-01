@@ -427,9 +427,14 @@ details[open]::details-content {
   overflow: clip;
 }
 
-/* A page arriving: a short fade with a small lift. */
-::view-transition-new(.page-in) {
-  animation: vt-page-in var(--vt-quick) var(--ease-out) both;
+/* A page arriving: a short fade with a small lift (a plain animation on the page, so it can be clicked at once). */
+.page-in {
+  animation: vt-page-in var(--vt-quick) var(--ease-out) backwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .page-in {
+    animation: none;
+  }
 }
 @keyframes vt-page-in {
   from {
@@ -533,9 +538,14 @@ details[open]::details-content {
  * hidden outright (not just left un-animated): otherwise, wherever the new page's picture lets it through, the
  * old page stays visible under the arriving one (Home's rows showing around the Library's posters). The overlay
  * gets the page colour, so nothing else can show through either.
+ *
+ * Clicks go through the overlay to the live page underneath. Without this the overlay takes every click until
+ * the animation ends (longer on a slow first load), so a season clicked right after a poster opened the title
+ * page pressed but didn't open. The new page's picture is live, so what a click changes still shows at once.
  */
 ::view-transition {
   background: var(--color-bg);
+  pointer-events: none;
 }
 ::view-transition-old(root) {
   display: none;

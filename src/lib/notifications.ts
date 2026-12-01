@@ -11,6 +11,8 @@ export interface Notification {
   message: string
   createdAt: string
   readAt: string | null
+  /** Cleared from the bell: hidden there, still stored (the daily job reads it to alert about each thing once). */
+  clearedAt: string | null
 }
 
 const key = (userId: string | undefined) => ['notifications', userId]
@@ -24,7 +26,7 @@ export function useNotifications() {
     queryFn: async (): Promise<Notification[]> => {
       const { data, error } = await supabase!
         .from('notifications')
-        .select('id, title_id, kind, message, created_at, read_at, payload')
+        .select('id, title_id, kind, message, created_at, read_at, cleared_at, payload')
         .order('created_at', { ascending: false })
         .limit(60)
       if (error) throw error
@@ -40,6 +42,7 @@ export function useNotifications() {
             message: n.message as string,
             createdAt: n.created_at as string,
             readAt: n.read_at as string | null,
+            clearedAt: n.cleared_at as string | null,
           }))
       )
     },
@@ -63,6 +66,31 @@ export function useMarkRead() {
       const now = new Date().toISOString()
       queryClient.setQueryData<Notification[]>(key(user?.id), (list) =>
         list?.map((n) => (!n.readAt && (!ids || ids.includes(n.id)) ? { ...n, readAt: now } : n)),
+      )
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: key(user?.id) }),
+  })
+}
+
+/**
+ * Clears notifications from the bell (or, with `restore`, brings them back: Undo). They're hidden, not deleted, so
+ * the daily job still knows what it already said.
+ */
+export function useClearNotifications() {
+  const { user } = useAuth()
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ ids, restore = false }: { ids: string[]; restore?: boolean }) => {
+      const { error } = await supabase!
+        .from('notifications')
+        .update({ cleared_at: restore ? null : new Date().toISOString() })
+        .in('id', ids)
+      if (error) throw error
+    },
+    onMutate: ({ ids, restore = false }) => {
+      const now = new Date().toISOString()
+      queryClient.setQueryData<Notification[]>(key(user?.id), (list) =>
+        list?.map((n) => (ids.includes(n.id) ? { ...n, clearedAt: restore ? null : now } : n)),
       )
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: key(user?.id) }),

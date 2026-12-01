@@ -15,16 +15,15 @@ const sourceName = (s: ImportSource) => (s === 'jellyfin' ? jfName() : s === 'st
 const btn = 'flex h-8 items-center gap-1.5 rounded-md border border-line px-3 text-xs text-fg hover:border-accent disabled:opacity-50'
 
 /** Poster tile (grid view). */
-function Tile({ c, on, inLib, skipped, onToggle }: { c: Candidate; on: boolean; inLib: boolean; skipped: boolean; onToggle: () => void }) {
+function Tile({ c, on, skipped, onToggle }: { c: Candidate; on: boolean; skipped: boolean; onToggle: () => void }) {
   const Icon = c.mediaType === 'game' ? Gamepad2 : Tv
   return (
     <button
       type="button"
       onClick={onToggle}
-      disabled={inLib}
       aria-pressed={on}
-      title={inLib ? `${c.title} is already in your library` : c.title}
-      className={clsx('group relative block text-left disabled:cursor-default', inLib && 'opacity-45')}
+      title={c.title}
+      className="group relative block text-left"
     >
       <div
         className={clsx(
@@ -48,9 +47,9 @@ function Tile({ c, on, inLib, skipped, onToggle }: { c: Candidate; on: boolean; 
         >
           <Check className="size-3.5" />
         </span>
-        {(inLib || c.suggested || skipped) && (
+        {(c.suggested || skipped) && (
           <span className="absolute bottom-1.5 left-1.5 rounded bg-black/75 px-1.5 py-0.5 font-mono text-[11px] text-white">
-            {inLib ? 'IN LIBRARY' : skipped ? 'SKIPPED BEFORE' : 'SUGGESTED'}
+            {skipped ? 'SKIPPED BEFORE' : 'SUGGESTED'}
           </span>
         )}
       </div>
@@ -61,19 +60,19 @@ function Tile({ c, on, inLib, skipped, onToggle }: { c: Candidate; on: boolean; 
 }
 
 /** Compact row (list view). */
-function Row({ c, on, inLib, skipped, onToggle }: { c: Candidate; on: boolean; inLib: boolean; skipped: boolean; onToggle: () => void }) {
+function Row({ c, on, skipped, onToggle }: { c: Candidate; on: boolean; skipped: boolean; onToggle: () => void }) {
   return (
     <li>
-      <label className={clsx('flex cursor-pointer items-center gap-3 px-3 py-2 hover:bg-raised/60', inLib && 'cursor-default opacity-45')}>
-        <input type="checkbox" checked={on} disabled={inLib} onChange={onToggle} className="size-4 shrink-0 accent-[var(--color-accent)]" />
+      <label className="flex cursor-pointer items-center gap-3 px-3 py-2 hover:bg-raised/60">
+        <input type="checkbox" checked={on} onChange={onToggle} className="size-4 shrink-0 accent-[var(--color-accent)]" />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm text-fg">
             {c.title} {c.year && <span className="text-faint">({c.year})</span>}
           </span>
           <span className="block truncate text-xs text-muted">{c.detail}</span>
         </span>
-        {(inLib || c.suggested || skipped) && (
-          <span className="shrink-0 text-xs text-faint">{inLib ? 'In library' : skipped ? 'Skipped before' : 'Suggested'}</span>
+        {(c.suggested || skipped) && (
+          <span className="shrink-0 text-xs text-faint">{skipped ? 'Skipped before' : 'Suggested'}</span>
         )}
       </label>
     </li>
@@ -128,7 +127,9 @@ export function ImportPage() {
 
   const inLibrary = useMemo(() => new Set(allItems.map((i) => i.title.sourceKey)), [allItems])
   const list = useMemo(() => cands.data?.candidates ?? [], [cands.data])
+  // Titles already in the library aren't shown at all (they'd only be noise to scroll past); just counted at the end.
   const pickable = useMemo(() => list.filter((c) => !inLibrary.has(c.key)), [list, inLibrary])
+  const alreadyIn = list.length - pickable.length
 
   // Start with the suggestions ticked (minus anything skipped before or already in the library).
   // Until you tick or untick anything, the selection is the suggestions (worked out here, not copied in by an effect).
@@ -147,7 +148,7 @@ export function ImportPage() {
   const q = filter.trim().toLowerCase()
   const groups = useMemo(() => {
     const m = new Map<string, Candidate[]>()
-    for (const c of list) {
+    for (const c of pickable) {
       if (q && !c.title.toLowerCase().includes(q)) continue
       if (!m.has(c.group)) m.set(c.group, [])
       m.get(c.group)!.push(c)
@@ -155,7 +156,7 @@ export function ImportPage() {
     // Suggested first, then by the source's order value (playtime, episodes, most recent).
     for (const v of m.values()) v.sort((a, b) => Number(b.suggested) - Number(a.suggested) || b.sortValue - a.sortValue)
     return [...m.entries()]
-  }, [list, q])
+  }, [pickable, q])
 
   const doImport = async () => {
     const chosen = pickable.filter((c) => sel.has(c.key))
@@ -190,7 +191,7 @@ export function ImportPage() {
   const count = [...sel].filter((k) => !inLibrary.has(k)).length
   return (
     <div className="pb-24">
-      <PageHeader title={`Import from ${sourceName(source)}`} meta={cands.data ? `${list.length} found` : undefined} />
+      <PageHeader title={`Import from ${sourceName(source)}`} meta={cands.data ? `${pickable.length} to pick from` : undefined} />
 
       <div className="mb-5 flex items-start gap-3 rounded-lg border border-accent/50 bg-accent/5 px-4 py-3">
         <Sparkles className="mt-0.5 size-4 shrink-0 text-accent-ink" />
@@ -267,7 +268,7 @@ export function ImportPage() {
           </div>
 
           {groups.map(([group, items]) => {
-            const picked = items.filter((c) => sel.has(c.key) && !inLibrary.has(c.key)).length
+            const picked = items.filter((c) => sel.has(c.key)).length
             const isCollapsed = collapsed.has(group)
             const bodyId = `import-${group.replace(/\W+/g, '-').toLowerCase()}`
             return (
@@ -296,13 +297,13 @@ export function ImportPage() {
                     {view === 'grid' ? (
                       <div className="grid grid-cols-[repeat(auto-fill,minmax(6.5rem,1fr))] gap-x-3 gap-y-4 sm:grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))]">
                         {items.map((c) => (
-                          <Tile key={c.key} c={c} on={sel.has(c.key)} inLib={inLibrary.has(c.key)} skipped={!!skips.data?.has(c.key)} onToggle={() => toggle(c.key)} />
+                          <Tile key={c.key} c={c} on={sel.has(c.key)} skipped={!!skips.data?.has(c.key)} onToggle={() => toggle(c.key)} />
                         ))}
                       </div>
                     ) : (
                       <ul className="divide-y divide-line rounded-lg border border-line">
                         {items.map((c) => (
-                          <Row key={c.key} c={c} on={sel.has(c.key)} inLib={inLibrary.has(c.key)} skipped={!!skips.data?.has(c.key)} onToggle={() => toggle(c.key)} />
+                          <Row key={c.key} c={c} on={sel.has(c.key)} skipped={!!skips.data?.has(c.key)} onToggle={() => toggle(c.key)} />
                         ))}
                       </ul>
                     )}
@@ -311,6 +312,14 @@ export function ImportPage() {
               </section>
             )
           })}
+          {pickable.length === 0 && (
+            <p className="py-8 text-sm text-muted">{list.length ? 'Everything here is already in your library.' : 'Nothing to import yet.'}</p>
+          )}
+          {alreadyIn > 0 && pickable.length > 0 && (
+            <p className="mb-1 text-xs text-faint">
+              {alreadyIn} already in your library {alreadyIn === 1 ? 'isn’t' : 'aren’t'} shown.
+            </p>
+          )}
           {!!cands.data?.unmatched && (
             <p className="text-xs text-faint">{cands.data.unmatched} {source === 'gog' ? 'GOG games' : 'Steam apps'} aren’t in IGDB (On Deck’s game source) and can’t be added.</p>
           )}

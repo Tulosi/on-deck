@@ -245,7 +245,7 @@ function SeasonRow({
         />
         Season {n}
         {/* The year it started airing (or is due to), quieter than the name. */}
-        {s.air_date && <span className="ml-1 text-xs text-faint tabular-nums">{s.air_date.slice(0, 4)}</span>}
+        {s.air_date && <span className="ml-1 text-xs text-faint tabular-nums sm:ml-2.5">{s.air_date.slice(0, 4)}</span>}
       </span>
       <span
         role="img"

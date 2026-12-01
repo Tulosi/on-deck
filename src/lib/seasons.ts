@@ -185,14 +185,14 @@ export function watchEpisodePatch(
 }
 
 /**
- * Marks an episode the server says you've watched as unwatched here anyway: "!<season>:<episode>" tells sync to
- * leave it (shared rule in plexApply.ts). Ticking it again removes the mark.
+ * An episode set by hand against what the synced server says (watched elsewhere, or unwatched here though watched
+ * there): "!<season>:<episode>" holds the value, and sync leaves it until the server agrees (plexApply.ts).
  */
 export const holdKey = (season: number, episode: number) => `!${episodeKey(season, episode)}`
 
 /**
  * The save that sets one episode to watched or not, as a tick by hand (dropped when it matches the rest).
- * `hold`: an unwatch that sync should keep (see holdKey).
+ * `hold`: a value sync should keep (see holdKey).
  */
 export function tickEpisodePatch(
   item: UserItem,
@@ -203,9 +203,9 @@ export function tickEpisodePatch(
 ): { episodeOverrides: Record<string, boolean> } {
   const ticks = { ...(item.episodeOverrides ?? {}) }
   delete ticks[holdKey(season, episode)]
-  if (hold && !watched) {
-    ticks[episodeKey(season, episode)] = false
-    ticks[holdKey(season, episode)] = false
+  if (hold) {
+    ticks[episodeKey(season, episode)] = watched
+    ticks[holdKey(season, episode)] = watched
   } else if (baseWatched(item, season, episode) === watched) delete ticks[episodeKey(season, episode)]
   else ticks[episodeKey(season, episode)] = watched
   return { episodeOverrides: ticks }

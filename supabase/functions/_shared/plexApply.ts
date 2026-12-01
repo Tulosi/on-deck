@@ -2,8 +2,9 @@
 // the app's background sync and the `daily` job, so all three apply exactly the same rules.
 //  - TV: Watched-up-to mirrors Plex exactly (forwards or backwards), and so do single episodes: every episode
 //    the server has is ticked as watched there (an unwatched one before the last watched is a gap, not
-//    watched), except one watched there that you've marked unwatched here. Episodes the server doesn't have keep
-//    whatever you ticked. Progress: Wanted → In Progress once
+//    watched), except ones you've set by hand against it ("!s:e" holds that value: e.g. earlier seasons watched
+//    on another service). A hand-set episode goes back to following the server once the server agrees.
+//    Episodes the server doesn't have keep whatever you ticked. Progress: Wanted → In Progress once
 //    anything is watched; Watched once the final episode of an ended / cancelled show is watched.
 //  - Movies (forward only): started → In Progress (from Wanted); finished → Watched (from Wanted / In Progress).
 //  - Never touches Dropped titles, or anything with Plex sync switched off for it.
@@ -59,13 +60,14 @@ export function syncedTicks(item: PlexItemState, pointer: Ep | null, w: PlexWatc
     const seen = new Set(w.seen[season] ?? [])
     for (const e of eps) {
       const key = `${s}:${e}`
-      // Watched there, but marked unwatched here (after a check, which adds "!s:e"): stays until you tick it again.
-      if (`!${key}` in ticks) {
-        if (seen.has(e)) {
-          ticks[key] = false
+      // Set by hand against the server ("!s:e" holds the value): kept until the server agrees, then let go.
+      const held = ticks[`!${key}`]
+      if (held !== undefined) {
+        if (seen.has(e) !== held) {
+          ticks[key] = held
           continue
         }
-        delete ticks[`!${key}`] // not watched there any more either: nothing left to hold
+        delete ticks[`!${key}`]
       }
       delete ticks[key]
       const base =

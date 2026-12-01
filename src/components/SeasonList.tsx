@@ -9,7 +9,7 @@ import type { ItemPatch } from '../lib/library'
 import { useSeasonEpisodes } from '../lib/episodes'
 import { nextEpisode } from '../lib/home'
 import { episodeCode } from '../lib/release'
-import { airedCounter, airingDates, episodeWatched, overrideOf, tickEpisodePatch, watchedIn, type SeasonMeta } from '../lib/seasons'
+import { airedCounter, airingDates, episodeWatched, holdKey, overrideOf, tickEpisodePatch, watchedIn, type SeasonMeta } from '../lib/seasons'
 import { toast } from '../lib/toast'
 import type { UserItem } from '../types'
 
@@ -212,20 +212,20 @@ function SeasonRow({
 
   const availOf = (e: number): Avail | null =>
     !have || e > aired ? null : have.has(e) ? 'available' : seerr?.requested ? 'requested' : 'missing'
-  // While sync is on, an episode the server has is ticked by what you've watched there: one you haven't watched
-  // there can't be ticked here, and unticking one you have asks first (sync won't tick it again).
+  // While sync is on, an episode the server has follows what you've watched there, unless you set it here: a
+  // tick against the server is held (e.g. earlier seasons watched on another service) until the server agrees.
+  // Unticking one the server has as watched asks first.
   const onServer = (e: number) => synced && !!have?.has(e)
-  const locked = (e: number) => onServer(e) && !seen?.has(e)
+  const patchFor = (cur: UserItem, e: number, on: boolean) =>
+    tickEpisodePatch(cur, n, e, on, onServer(e) && on !== !!seen?.has(e))
   let missing = 0
-  let free = 0
-  let freeWatched = 0
+  let watchedCount = 0
+  let anyOnServer = false
   for (let e = 1; e <= aired; e++) {
     if (availOf(e) === 'missing') missing++
-    if (onServer(e)) continue
-    free++
-    if (episodeWatched(item, n, e)) freeWatched++
+    if (onServer(e)) anyOnServer = true
+    if (episodeWatched(item, n, e)) watchedCount++
   }
-  const anyLocked = free < aired
 
   const count = Math.max(s.episode_count, info.data?.length ?? 0)
   const upcoming = Math.max(0, count - aired)
@@ -234,15 +234,16 @@ function SeasonRow({
   const later = upcoming - 1
   const laterDate = later > 0 ? dateOf(aired + 2) : null
 
+  const held = (e: number) => holdKey(n, e) in (item.episodeOverrides ?? {})
   const startsShow = item.progress === 'wanted' && { progress: 'in_progress' as const }
-  const tick = (e: number, on: boolean) => void save({ ...tickEpisodePatch(item, n, e, on), ...(on && startsShow) })
+  const tick = (e: number, on: boolean) => void save({ ...patchFor(item, e, on), ...(on && startsShow) })
   // A whole season at once is a lot to put back by hand: it gets Undo.
   const markAll = (on: boolean) => {
     // An older per-season setting ("Watched" / "Unwatched") gives way to the ticks.
     const seasonOverrides = { ...(item.seasonOverrides ?? {}) }
     const hadSetting = delete seasonOverrides[String(n)]
     let cur: UserItem = { ...item, seasonOverrides }
-    for (let e = 1; e <= aired; e++) if (!onServer(e)) cur = { ...cur, ...tickEpisodePatch(cur, n, e, on) }
+    for (let e = 1; e <= aired; e++) cur = { ...cur, ...patchFor(cur, e, on) }
     const before = {
       seasonOverrides: item.seasonOverrides ?? {},
       episodeOverrides: item.episodeOverrides ?? {},
@@ -375,22 +376,15 @@ function SeasonRow({
               )
               return (
                 <li key={e} className="flex min-h-10 items-center gap-3 sm:min-h-8">
-                  {out && locked(e) ? (
-                    <span
-                      title={on ? `Watched on ${server}` : `Not watched on ${server}`}
-                      aria-label={`${episodeCode({ season: n, episode: e })} ${name}: ${on ? 'watched' : 'not watched'} on ${server}${isNext ? ' (next up)' : ''}`}
-                      className="flex min-w-0 flex-1 items-center gap-2.5"
-                    >
-                      {label}
-                    </span>
-                  ) : out ? (
+                  {out ? (
                     // The tick, number and name are one target: click anywhere on them to mark just this episode.
                     <button
                       type="button"
                       role="checkbox"
                       aria-checked={on}
                       aria-label={`${episodeCode({ season: n, episode: e })} ${name}${isNext ? ' (next up)' : ''}`}
-                      onClick={() => (on && onServer(e) ? onConfirmUnwatch(e, name) : tick(e, !on))}
+                      title={held(e) ? `Set by hand (${server} has it as ${seen?.has(e) ? 'watched' : 'not watched'})` : undefined}
+                      onClick={() => (on && onServer(e) && seen?.has(e) && !held(e) ? onConfirmUnwatch(e, name) : tick(e, !on))}
                       className="group flex min-h-10 min-w-0 flex-1 items-center gap-2.5 rounded text-left sm:min-h-8"
                     >
                       {label}
@@ -435,12 +429,14 @@ function SeasonRow({
               </li>
             )}
           </ol>
-          {anyLocked && <p className="pb-2 pl-[26px] text-xs text-faint">Ticked from what you’ve watched on {server}</p>}
-          {/* With one episode to tick, the episode itself is the same click. */}
-          {free > 1 && (
+          {anyOnServer && (
+            <p className="pb-2 pl-[26px] text-xs text-faint">Follows what you watch on {server}. Ticks you change here stay as you set them.</p>
+          )}
+          {/* With one episode out, the episode itself is the same click. */}
+          {aired > 1 && (
             <div className="pb-3 pl-[26px]">
-              <button type="button" className="hit text-xs text-muted hover:text-fg" onClick={() => markAll(freeWatched < free)}>
-                {freeWatched < free ? `Mark all ${free} watched` : 'Mark all unwatched'}
+              <button type="button" className="hit text-xs text-muted hover:text-fg" onClick={() => markAll(watchedCount < aired)}>
+                {watchedCount < aired ? `Mark all ${aired} watched` : 'Mark all unwatched'}
               </button>
             </div>
           )}

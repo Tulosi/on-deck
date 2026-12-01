@@ -215,7 +215,27 @@ export async function watchState(s: JfServer, userId: string, kind: Kind, item: 
     .filter(Boolean)
     .sort()
     .pop()
-  return { lastWatched: last, watchedCount: watched.length, episodes: episodes.length, lastPlayed: lastPlayed ?? null }
+  // The episode numbers on the server, per season (a double episode counts for both numbers).
+  const numbers = (list: Json[]) => {
+    const out: Record<string, number[]> = {}
+    for (const e of list) {
+      const from = Number(e.IndexNumber ?? 0)
+      if (from <= 0) continue
+      const to = Math.max(from, Number(e.IndexNumberEnd ?? from))
+      for (let n = from; n <= to && n - from < 50; n++) (out[e.ParentIndexNumber] ??= []).push(n)
+    }
+    for (const k in out) out[k] = [...new Set(out[k])].sort((a, b) => a - b)
+    return out
+  }
+  // Which episodes are on the server, and which of them are watched (a double episode counts for both numbers).
+  return {
+    lastWatched: last,
+    watchedCount: watched.length,
+    episodes: episodes.length,
+    have: numbers(episodes),
+    seen: numbers(watched),
+    lastPlayed: lastPlayed ?? null,
+  }
 }
 
 /** The item's page in the server's web app. */

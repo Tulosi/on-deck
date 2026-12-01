@@ -11,10 +11,10 @@ import { episodeCode } from '../lib/release'
 import { upNext } from '../lib/home'
 import { useKeys, useStatusKeys } from '../lib/shortcuts'
 import { toast } from '../lib/toast'
-import { isOngoing, seasonsOf } from '../lib/seasons'
+import { completion, isOngoing, seasonsOf, watchEpisodePatch } from '../lib/seasons'
 import { type MediaType, type Progress, type UserItem } from '../types'
 import { labelClass, Segmented, ArchiveButton, Toggle, Notes, useSaver, SaveState } from './trackingParts'
-import { episodesBetween, latestAired, TvProgressSection, NextUp } from './TvProgress'
+import { latestAired, TvProgressSection, NextUp } from './TvProgress'
 import { MovieProgressSection, AvailabilityBadge } from './MovieProgress'
 import { jfName } from '../lib/jfName'
 import { gameSourceName, onBothStores, playedOf } from '../lib/gameSource'
@@ -61,21 +61,16 @@ export function StatusControls({ item }: { item: UserItem }) {
   useEffect(() => {
     const w = plexWatch.data
     if (type !== 'tv' || !w || !w.configured || !w.found || item.plexSync === false) return
-    const target = w.lastWatched ?? null
-    const cur = item.tvProgress ?? null
-    const same = (!target && !cur) || (!!target && !!cur && target.season === cur.season && target.episode === cur.episode)
-    if (same) return
-    // Keyed on target *and* the current value: guards against re-sending while a save is in flight, but
+    const patch = plexPatch(plexStateOf(item), w)
+    if (!patch) return
+    // Keyed on the change *and* the current state: guards against re-sending while a save is in flight, but
     // a fresh mismatch (e.g. the user cleared it, then turned sync back on) is always applied.
-    const fmt = (p: { season: number; episode: number } | null) => (p ? `${p.season}:${p.episode}` : 'none')
-    const key = `${item.id}:${plexWatch.source}:${fmt(target)}<-${fmt(cur)}`
+    const key = `${item.id}:${plexWatch.source}:${JSON.stringify(patch)}<-${JSON.stringify([item.tvProgress, item.episodeOverrides])}`
     if (lastApplied.current === key) return
     lastApplied.current = key
-
-    const patch = plexPatch(plexStateOf(item), w)
-    if (patch) void save({ ...patch, fromPlex: true })
+    void save({ ...patch, fromPlex: true })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [plexWatch.data, item.id, item.tvProgress, item.progress, item.plexSync])
+  }, [plexWatch.data, item.id, item.tvProgress, item.episodeOverrides, item.seasonOverrides, item.progress, item.plexSync])
 
   // ── Plex watch state → Status (movies) ──
   // Forward only: started → In Progress (from Wanted); finished → Watched (from Wanted / In Progress).
@@ -100,11 +95,13 @@ export function StatusControls({ item }: { item: UserItem }) {
         ? latestAired(item, seasons)
         : null
     const cur = item.tvProgress
-    const moves = !!caughtUp && (!cur || cur.season !== caughtUp.season || cur.episode !== caughtUp.episode)
+    // Episodes left unticked by hand are part of what "caught up" marks watched.
+    const gaps = Object.values(item.episodeOverrides ?? {}).includes(false)
+    const moves = !!caughtUp && (gaps || !cur || cur.season !== caughtUp.season || cur.episode !== caughtUp.episode)
     if (progress === item.progress && !moves) return
     // Every change says what it did, with Undo that puts back the status, place and dates exactly (Want to…
     // clears the started and finished dates, so a stray key mustn't lose them).
-    const before = { progress: item.progress, tvProgress: cur ?? null, dates: datesOf(item) }
+    const before = { progress: item.progress, tvProgress: cur ?? null, episodeOverrides: item.episodeOverrides ?? {}, dates: datesOf(item) }
     // The toast comes with the save, so it also shows when a failed save goes through on Retry.
     if (!moves)
       return void save({ progress }, () =>
@@ -114,10 +111,11 @@ export function StatusControls({ item }: { item: UserItem }) {
           action: { label: 'Undo', onClick: () => void save(before) },
         }),
       )
-    void save({ progress, tvProgress: caughtUp }, () =>
+    void save({ progress, tvProgress: caughtUp, episodeOverrides: {} }, () =>
       toast({
         message: (() => {
-          const n = episodesBetween(item, seasons, cur ?? null, caughtUp!)
+          const c = completion(item, seasons)
+          const n = c.aired - c.watched - c.ignored
           return n > 1 ? `Marked ${n} episodes watched, up to ${episodeCode(caughtUp!)}` : `Marked watched up to ${episodeCode(caughtUp!)}`
         })(),
         key: item.id,
@@ -127,8 +125,8 @@ export function StatusControls({ item }: { item: UserItem }) {
   }
   // Next episode watched, from the button or W. Undo puts back the episode (and status) from before.
   const markNext = (ep: { season: number; episode: number }) => {
-    const before = { tvProgress: item.tvProgress ?? null, progress: item.progress, dates: datesOf(item) }
-    void save({ tvProgress: ep, ...(item.progress === 'wanted' && { progress: 'in_progress' as const }) }, () =>
+    const before = { tvProgress: item.tvProgress ?? null, episodeOverrides: item.episodeOverrides ?? {}, progress: item.progress, dates: datesOf(item) }
+    void save({ ...watchEpisodePatch(item, ep), ...(item.progress === 'wanted' && { progress: 'in_progress' as const }) }, () =>
       toast({ message: `Marked ${episodeCode(ep)} watched`, key: item.id, action: { label: 'Undo', onClick: () => void save(before) } }),
     )
   }
@@ -227,7 +225,7 @@ export function StatusControls({ item }: { item: UserItem }) {
         />
       )}
 
-      {type === 'tv' && <NextUp item={item} mark={markNext} />}
+      {type === 'tv' && <NextUp item={item} mark={markNext} watch={plexWatch.data} sourceName={plexWatch.name} />}
 
       {type === 'tv' && (
         <TvProgressSection
@@ -326,6 +324,7 @@ function AgainLine({
       progress: item.progress,
       pastCompletions: past,
       tvProgress: item.tvProgress ?? null,
+      episodeOverrides: item.episodeOverrides ?? {},
       plexSync: item.plexSync ?? true,
       dates: datesOf(item),
     }
@@ -336,7 +335,7 @@ function AgainLine({
       {
         progress: 'in_progress',
         pastCompletions: [...past, lastFinish],
-        ...(type === 'tv' && { tvProgress: null }),
+        ...(type === 'tv' && { tvProgress: null, episodeOverrides: {} }),
         ...(plexSyncActive && { plexSync: false }),
         dates: { startedAt: now, completedAt: null, stalledAt: null },
       },

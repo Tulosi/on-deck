@@ -1,6 +1,8 @@
 // What a Plex watch-history read means for one library item. Plain TypeScript, shared by the show page,
 // the app's background sync and the `daily` job, so all three apply exactly the same rules.
-//  - TV: Watched-up-to mirrors Plex exactly (forwards or backwards). Progress: Wanted → In Progress once
+//  - TV: Watched-up-to mirrors Plex exactly (forwards or backwards), and so do single episodes: every episode
+//    the server has is ticked as watched there (an unwatched one before the last watched is a gap, not
+//    watched). Episodes the server doesn't have keep whatever you ticked. Progress: Wanted → In Progress once
 //    anything is watched; Watched once the final episode of an ended / cancelled show is watched.
 //  - Movies (forward only): started → In Progress (from Wanted); finished → Watched (from Wanted / In Progress).
 //  - Never touches Dropped titles, or anything with Plex sync switched off for it.
@@ -11,6 +13,9 @@ export interface PlexWatchResult {
   configured?: boolean
   found?: boolean
   lastWatched?: { season: number; episode: number } | null
+  /** TV: episode numbers on the server per season, and the ones watched there (older function versions: absent). */
+  have?: Record<string, number[]>
+  seen?: Record<string, number[]>
   movie?: { state: 'watched' | 'in_progress' | 'unwatched'; percent: number }
 }
 
@@ -23,13 +28,47 @@ export interface PlexItemState {
   showStatus?: string | null
   /** TV: the last real season and its episode count. */
   finalSeason?: { season_number: number; episode_count: number } | null
+  /** TV: per-season settings ("watched" / "unwatched" / "ignored"; missing = follows the pointer). */
+  seasonOverrides?: Record<string, string> | null
+  /** TV: single episodes ticked ("<season>:<episode>" → watched or not). */
+  episodeOverrides?: Record<string, boolean> | null
 }
 
 export interface PlexPatch {
   /** TV only; null = nothing watched on Plex. */
   tvProgress?: { season: number; episode: number } | null
   progress?: Progress
+  /** TV: the ticks, all of them (not just the changed ones). */
+  episodeOverrides?: Record<string, boolean>
 }
+
+type Ep = { season: number; episode: number }
+
+/**
+ * The ticks that make every episode on the server read as it does there, on top of `pointer` and the season
+ * settings. Ticks for episodes the server doesn't have are kept. Undefined when the server didn't say.
+ */
+export function syncedTicks(item: PlexItemState, pointer: Ep | null, w: PlexWatchResult): Record<string, boolean> | undefined {
+  if (!w.have || !w.seen) return undefined
+  const ticks: Record<string, boolean> = { ...(item.episodeOverrides ?? {}) }
+  for (const [season, eps] of Object.entries(w.have)) {
+    const s = Number(season)
+    const o = item.seasonOverrides?.[season]
+    if (o === 'ignored') continue
+    const seen = new Set(w.seen[season] ?? [])
+    for (const e of eps) {
+      const key = `${s}:${e}`
+      delete ticks[key]
+      const base =
+        o === 'watched' ? true : o === 'unwatched' ? false : !!pointer && (s < pointer.season || (s === pointer.season && e <= pointer.episode))
+      if (seen.has(e) !== base) ticks[key] = seen.has(e)
+    }
+  }
+  return ticks
+}
+
+const sameTicks = (a: Record<string, boolean>, b: Record<string, boolean>) =>
+  Object.keys(a).length === Object.keys(b).length && Object.entries(a).every(([k, v]) => b[k] === v)
 
 /** The change to make, or null when nothing should change. */
 export function plexPatch(item: PlexItemState, w: PlexWatchResult | null | undefined): PlexPatch | null {
@@ -45,8 +84,12 @@ export function plexPatch(item: PlexItemState, w: PlexWatchResult | null | undef
   const target = w.lastWatched ?? null
   const cur = item.tvProgress
   const same = (!target && !cur) || (!!target && !!cur && target.season === cur.season && target.episode === cur.episode)
-  if (same) return null
-  const patch: PlexPatch = { tvProgress: target ? { season: target.season, episode: target.episode } : null }
+  const ticks = syncedTicks(item, target, w)
+  const newTicks = !!ticks && !sameTicks(ticks, item.episodeOverrides ?? {})
+  if (same && !newTicks) return null
+  const patch: PlexPatch = newTicks ? { episodeOverrides: ticks } : {}
+  if (same) return patch
+  patch.tvProgress = target ? { season: target.season, episode: target.episode } : null
   if (target && item.progress !== 'dropped') {
     const f = item.finalSeason
     const ended = item.showStatus === 'Ended' || item.showStatus === 'Canceled'

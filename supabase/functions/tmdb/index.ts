@@ -6,6 +6,8 @@
 //                                                 a title that's already cached.
 //   POST { action: 'providers', tmdbId, mediaType, country } → where to stream (subscription / free) there
 //   POST { action: 'provider-list', country }                 → all streaming services in that country
+//   POST { action: 'season', tmdbId, season }                 → that season's episodes: [{ n, name, air_date }]
+//                                                               (nothing is stored)
 // The caller then creates their own user_items row (RLS-protected) pointing at that title.
 // Requires secret: TMDB_READ_TOKEN. Caller must be signed in.
 import { admin, HttpError, json, requireUser, secret, serve } from '../_shared/http.ts'
@@ -231,6 +233,19 @@ serve(async (req) => {
   if (body?.action === 'provider-list') {
     const country = typeof body.country === 'string' && /^[A-Z]{2}$/.test(body.country) ? body.country : 'US'
     return providerList(country)
+  }
+  if (body?.action === 'season') {
+    const id = Number(body.tmdbId)
+    const season = Number(body.season)
+    if (!Number.isInteger(id) || id <= 0) throw new HttpError(400, 'bad_tmdb_id')
+    if (!Number.isInteger(season) || season < 0 || season > 500) throw new HttpError(400, 'bad_season')
+    const s = await tmdb(`/tv/${id}/season/${season}`, { language: 'en-US' })
+    const episodes = ((s.episodes ?? []) as Json[]).map((e) => ({
+      n: Number(e.episode_number),
+      name: typeof e.name === 'string' ? e.name : null,
+      air_date: typeof e.air_date === 'string' && e.air_date ? e.air_date : null,
+    }))
+    return json({ episodes })
   }
   if (body?.action === 'add' || body?.action === 'providers') {
     const id = Number(body.tmdbId)

@@ -91,6 +91,8 @@ export interface UserItem {
   snoozedUntil?: string
   /** TV: per-season completion overrides (season number → state); omitted seasons are auto. */
   seasonOverrides?: Record<string, SeasonOverride>
+  /** TV: single episodes marked by hand ("<season>:<episode>" → watched or not); they win over the season and pointer. */
+  episodeOverrides?: Record<string, boolean>
   /** Games only — poster badge: the cheapest current price (formatted) and its % off Steam's full price. */
   price?: { amount: string; discountPct?: number; atLow?: boolean }
   /** Games only — full price data for the user's region (official Steam-key vs key shop). */

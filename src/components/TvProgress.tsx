@@ -7,8 +7,10 @@ import { ChevronRight, Loader2, RefreshCw } from 'lucide-react'
 import { friendlyError, type PlexWatch } from '../lib/integrations'
 import { type ItemPatch } from '../lib/library'
 import { episodeCode } from '../lib/release'
-import { upNext } from '../lib/home'
-import { airedCounter, completion, overrideOf, watchedIn, type SeasonMeta } from '../lib/seasons'
+import { nextEpisode, upNext } from '../lib/home'
+import { useSeasonEpisodes } from '../lib/episodes'
+import { airedCounter, completion, overrideOf, watchedIn, withoutSeasonTicks, type SeasonMeta } from '../lib/seasons'
+import { SeasonList } from './SeasonList'
 import { type SeasonOverride, type UserItem } from '../types'
 
 /** The most recent aired episode outside ignored seasons — "caught up" when marking a show Watched. */
@@ -20,25 +22,6 @@ export function latestAired(item: UserItem, seasons: SeasonMeta[]): { season: nu
     if (n > 0) return { season: seasons[i].season_number, episode: n }
   }
   return null
-}
-
-/** How many aired episodes lie after `from` up to and including `to` (what Caught up just marked watched). */
-export function episodesBetween(
-  item: UserItem,
-  seasons: SeasonMeta[],
-  from: { season: number; episode: number } | null,
-  to: { season: number; episode: number },
-): number {
-  const airedIn = airedCounter(item)
-  let n = 0
-  for (const s of seasons) {
-    const k = s.season_number
-    if (overrideOf(item, k) === 'ignored' || k > to.season || (from && k < from.season)) continue
-    const end = k === to.season ? to.episode : airedIn(s)
-    const start = from && k === from.season ? from.episode : 0
-    n += Math.max(0, end - start)
-  }
-  return n
 }
 
 /** Collapsed-by-default per-season controls: Auto (follows Progress) / Watched / Unwatched / Ignore. */
@@ -64,7 +47,10 @@ export function SeasonOptions({
     const next = { ...(item.seasonOverrides ?? {}) }
     if (value === 'auto') delete next[String(season)]
     else next[String(season)] = value
-    void save({ seasonOverrides: next })
+    // A season setting replaces that season's single-episode ticks.
+    const ticks = withoutSeasonTicks(item, season)
+    const changed = Object.keys(ticks).length !== Object.keys(item.episodeOverrides ?? {}).length
+    void save({ seasonOverrides: next, ...(changed && { episodeOverrides: ticks }) })
   }
 
   return (
@@ -122,51 +108,6 @@ export function SeasonOptions({
         and show in pale orange on the progress bar.
       </p>
     </details>
-  )
-}
-
-/**
- * One bar per season: how much of what's aired you've watched. Green when the season's done, pale orange when
- * ignored. Only for shows with more than one season (one season would repeat the overall bar).
- */
-/**
- * Watched of aired, per season. `min`: fewest seasons worth a list. Plex-synced shows have no other progress bar,
- * so they get it from one season up; hand-tracked shows already show one bar beside Progress, so from two.
- */
-export function SeasonBars({ item, seasons, min }: { item: UserItem; seasons: SeasonMeta[]; min: 1 | 2 }) {
-  if (seasons.length < min) return null
-  const airedIn = airedCounter(item)
-  return (
-    <ul aria-label="Seasons" className="divide-y divide-line border-y border-line">
-      {seasons.map((s) => {
-        const aired = airedIn(s)
-        const ignored = overrideOf(item, s.season_number) === 'ignored'
-        const w = ignored ? 0 : watchedIn(item, s, aired)
-        const pct = ignored ? 100 : aired > 0 ? (w / aired) * 100 : 0
-        const done = !ignored && aired > 0 && w >= aired
-        const text = aired === 0 ? 'Not aired' : ignored ? 'Ignored' : `${w}/${aired}`
-        const label =
-          aired === 0
-            ? `Season ${s.season_number}: not aired yet`
-            : ignored
-              ? `Season ${s.season_number}: ignored`
-              : `Season ${s.season_number}: ${w} of ${aired} aired episodes watched`
-        return (
-          <li key={s.season_number} className="flex items-center gap-3 py-2">
-            <span className="w-20 shrink-0 text-sm text-fg">Season {s.season_number}</span>
-            <div role="img" aria-label={label} className="h-1 flex-1 overflow-hidden rounded-full bg-raised">
-              <div
-                className={clsx('bar-fill h-full', ignored ? 'bg-warn/70' : done ? 'bg-good' : 'bg-accent-ink')}
-                style={{ width: `${pct}%` }}
-              />
-            </div>
-            <span className={clsx('w-16 shrink-0 text-right text-xs text-muted', aired > 0 && !ignored && 'font-mono')} aria-hidden="true">
-              {text}
-            </span>
-          </li>
-        )
-      })}
-    </ul>
   )
 }
 
@@ -294,7 +235,7 @@ export function TvProgressSection({
   onRefresh: () => void
   /** The server that tracks this title: "Plex" or "Jellyfin". */
   sourceName?: string
-  save: (patch: ItemPatch) => Promise<unknown>
+  save: (patch: ItemPatch, onSaved?: () => void) => Promise<unknown>
 }) {
   const plexFound = !!(watch?.configured && watch.found)
   const syncOn = plexFound && item.plexSync !== false
@@ -326,7 +267,7 @@ export function TvProgressSection({
           </div>
         </div>
         {error ? <p className="text-xs text-bad">{sourceName} sync failed: {friendlyError(error)}</p> : null}
-        {seasons.length > 0 && <SeasonBars item={item} seasons={seasons} min={1} />}
+        {seasons.length > 0 && <SeasonList item={item} seasons={seasons} save={save} watch={watch} sourceName={sourceName} synced />}
         {seasons.length > 0 && <SeasonOptions item={item} seasons={seasons} save={save} />}
       </div>
     )
@@ -392,7 +333,7 @@ export function TvProgressSection({
         </>
       )}
       {note && <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">{note}</div>}
-      {showPicker && <SeasonBars item={item} seasons={seasons} min={2} />}
+      {showPicker && <SeasonList item={item} seasons={seasons} save={save} watch={watch} sourceName={sourceName} />}
       {showPicker && <SeasonOptions item={item} seasons={seasons} save={save} />}
     </div>
   )
@@ -402,19 +343,46 @@ export function TvProgressSection({
  * TV: the next episode, set large, with the one bold action on the page when it's out and yours to mark
  * (Plex isn't tracking the show). Hidden when there's nothing next (caught up, or no season data).
  */
-export function NextUp({ item, mark }: { item: UserItem; mark: (ep: { season: number; episode: number }) => void }) {
+export function NextUp({
+  item,
+  mark,
+  watch,
+  sourceName = 'Plex',
+}: {
+  item: UserItem
+  mark: (ep: { season: number; episode: number }) => void
+  /** The tracking server's answer, to say when the episode isn't on it. */
+  watch?: PlexWatch
+  sourceName?: string
+}) {
   const next = upNext(item)
+  const at = nextEpisode(item)
+  // Its name, from the same per-season list the episode breakdown uses (cached, so unfolding it costs nothing).
+  const info = useSeasonEpisodes(item.title, at?.season ?? 0, !!at && !!next.value)
   if (!next.value || item.progress === 'dropped' || next.note === 'Last watched') return null
   const ep = next.watchable
+  const name = at ? info.data?.find((e) => e.n === at.episode)?.name : null
+  const have = watch?.configured && watch.found ? watch.have : undefined
+  // Out, but not on your server: worth saying instead of "Out now".
+  const notOnServer = !!at && next.note === 'Out now' && !!have && !(have[at.season] ?? []).includes(at.episode)
   return (
     <div className="border-t border-line pt-4">
       <div className="flex items-baseline justify-between gap-3">
         <p className={labelClass}>Next up</p>
-        {next.note && <p className="text-xs text-muted">{next.note}</p>}
+        {notOnServer ? (
+          <p className="text-xs text-warn">Not on {sourceName}</p>
+        ) : (
+          next.note && <p className="text-xs text-muted">{next.note}</p>
+        )}
       </div>
       <p className="mt-1 font-mono text-3xl leading-tight font-medium tracking-tight text-fg">
         <RollingText text={next.value} />
       </p>
+      {name && (
+        <p title={name} className="mt-0.5 truncate text-sm text-muted">
+          {name}
+        </p>
+      )}
       {ep && (
         <button
           type="button"

@@ -63,6 +63,7 @@ interface ItemRow {
   snoozed_until: string | null
   past_completions: string[] | null
   season_overrides: Record<string, SeasonOverride> | null
+  episode_overrides: Record<string, boolean> | null
   steam_playtime_minutes: number | null
   steam_last_played: string | null
   gog_playtime_minutes: number | null
@@ -130,6 +131,7 @@ function toUserItem(row: ItemRow): UserItem {
     snoozedUntil: row.snoozed_until ?? undefined,
     pastCompletions: row.past_completions?.length ? row.past_completions : undefined,
     seasonOverrides: row.season_overrides ?? {},
+    episodeOverrides: row.episode_overrides ?? {},
     steamPlaytimeMinutes: row.steam_playtime_minutes ?? undefined,
     steamLastPlayed: row.steam_last_played ?? undefined,
     gogPlaytimeMinutes: row.gog_playtime_minutes ?? undefined,
@@ -212,6 +214,7 @@ export function previewItem(t: TitleRow): UserItem {
     snoozed_until: null,
     past_completions: null,
     season_overrides: null,
+    episode_overrides: null,
     steam_playtime_minutes: null,
     steam_last_played: null,
     gog_playtime_minutes: null,
@@ -296,7 +299,7 @@ export function useItems() {
       const itemsReq = supabase!
         .from('user_items')
         .select(
-          'id, owned, progress, verdict, favourite, priority, notes, current_season, current_episode, plex_sync, watch_source, notify, rating_skipped, stalled_at, archived_at, completed_at, started_at, created_at, updated_at, last_activity_at, snoozed_until, past_completions, season_overrides, steam_playtime_minutes, steam_last_played, gog_playtime_minutes, gog_last_played, title:titles(*)',
+          'id, owned, progress, verdict, favourite, priority, notes, current_season, current_episode, plex_sync, watch_source, notify, rating_skipped, stalled_at, archived_at, completed_at, started_at, created_at, updated_at, last_activity_at, snoozed_until, past_completions, season_overrides, episode_overrides, steam_playtime_minutes, steam_last_played, gog_playtime_minutes, gog_last_played, title:titles(*)',
         )
         .order('created_at', { ascending: false })
       const availReq = supabase!
@@ -604,6 +607,8 @@ export interface ItemPatch {
   gameSource?: 'steam' | 'gog' | null
   /** TV: per-season completion overrides; omitted seasons are auto. */
   seasonOverrides?: Record<string, SeasonOverride>
+  /** TV: single episodes marked by hand; omitted episodes follow the season and "watched up to". */
+  episodeOverrides?: Record<string, boolean>
   /** Release, availability and price alerts for this title. */
   notify?: boolean
   /** Home rating prompts dismissed with "Dismiss" ("title", "s2" …). */
@@ -646,11 +651,12 @@ export function useUpdateItem() {
     if (patch.ratingSkipped !== undefined) row.rating_skipped = patch.ratingSkipped
     if (patch.archived !== undefined) row.archived_at = patch.archived ? new Date().toISOString() : null
     if (patch.seasonOverrides !== undefined) row.season_overrides = patch.seasonOverrides
+    if (patch.episodeOverrides !== undefined) row.episode_overrides = patch.episodeOverrides
     if (patch.snoozedUntil !== undefined) row.snoozed_until = patch.snoozedUntil
     if (patch.pastCompletions !== undefined) row.past_completions = patch.pastCompletions
     if (patch.fromPlex) row.plex_checked_at = new Date().toISOString()
     // Status / episode changes by the user count as activity (the database stamps it too).
-    const activity = !patch.fromPlex && (patch.progress !== undefined || patch.tvProgress !== undefined)
+    const activity = !patch.fromPlex && (patch.progress !== undefined || patch.tvProgress !== undefined || patch.episodeOverrides !== undefined)
     if (patch.tvProgress !== undefined) {
       row.current_season = patch.tvProgress?.season ?? null
       row.current_episode = patch.tvProgress?.episode ?? null
@@ -705,6 +711,7 @@ export function useUpdateItem() {
               ...(completed && { completedAt: completed.v }),
               ...(stalled && { stalledAt: stalled.v }),
               ...(patch.seasonOverrides !== undefined && { seasonOverrides: patch.seasonOverrides }),
+              ...(patch.episodeOverrides !== undefined && { episodeOverrides: patch.episodeOverrides }),
               ...(patch.snoozedUntil !== undefined && { snoozedUntil: patch.snoozedUntil ?? undefined }),
               ...(patch.pastCompletions !== undefined && { pastCompletions: patch.pastCompletions.length ? patch.pastCompletions : undefined }),
               ...(activity && { lastActivityAt: new Date().toISOString() }),

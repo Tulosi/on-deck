@@ -488,7 +488,7 @@ export function sortItems(items: UserItem[], sort: SortKey, reverse = false): Us
       i.progress === 'stalled' ||
       (type === 'game' && (play?.minutes ?? 0) > 0) ||
       // Shows: caught up means you've seen everything out; an episode pointer or a season marked Watched counts too.
-      (type === 'tv' && (i.progress === 'caught_up' || !!i.tvProgress || Object.values(i.seasonOverrides ?? {}).includes('watched')))
+      (type === 'tv' && (i.progress === 'caught_up' || !!i.tvProgress || Object.values(i.seasonOverrides ?? {}).includes('watched') || Object.values(i.episodeOverrides ?? {}).includes(true)))
     if (!started) return null
     // Started but no date at all: still ahead of everything never started.
     return Date.parse(i.lastActivityAt ?? i.startedAt ?? i.completedAt ?? '') || 1

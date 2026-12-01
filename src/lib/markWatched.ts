@@ -1,6 +1,7 @@
 import type { UserItem } from '../types'
 import { episodeCode } from './home'
 import type { useUpdateItem } from './library'
+import { watchEpisodePatch } from './seasons'
 import { toast } from './toast'
 
 type Update = ReturnType<typeof useUpdateItem>
@@ -11,8 +12,9 @@ type Update = ReturnType<typeof useUpdateItem>
  * stray swipe while scrolling is easy to make.
  */
 export function markWatched(update: Update, item: UserItem, ep: { season: number; episode: number }) {
-  const before = item.tvProgress ?? null
-  update(item, { tvProgress: ep })
+  const before = { tvProgress: item.tvProgress ?? null, episodeOverrides: item.episodeOverrides ?? {} }
+  const patch = watchEpisodePatch(item, ep)
+  update(item, patch)
     .then(() =>
       toast({
         message: `Marked ${episodeCode(ep)} of ${item.title.title} watched`,
@@ -20,7 +22,7 @@ export function markWatched(update: Update, item: UserItem, ep: { season: number
         action: {
           label: 'Undo',
           onClick: () => {
-            update({ ...item, tvProgress: ep }, { tvProgress: before }).catch(() =>
+            update({ ...item, ...patch }, before).catch(() =>
               toast({ message: 'Couldn’t undo that. Try again.', tone: 'error' }),
             )
           },

@@ -472,6 +472,10 @@ export type PlexWatch =
       lastWatched?: { season: number; episode: number } | null
       watchedCount?: number
       plexEpisodes?: number
+      /** Episode numbers on the server, per season ({ "1": [1, 2, 3] }). Missing from older function versions. */
+      have?: Record<string, number[]>
+      /** Of those, the ones you've watched there. */
+      seen?: Record<string, number[]>
       /** Movies */
       movie?: { state: 'watched' | 'in_progress' | 'unwatched'; percent: number }
     }

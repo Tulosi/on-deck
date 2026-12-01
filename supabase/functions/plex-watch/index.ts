@@ -1,6 +1,7 @@
 // Reads the user's own Plex watch history for one TV show or movie.
 //   POST { action: 'sync', tmdbId, title, mediaType: 'tv' }
-//     → { found, server, lastWatched: { season, episode } | null, watchedCount, plexEpisodes }
+//     → { found, server, lastWatched: { season, episode } | null, watchedCount, plexEpisodes, have }
+//       have: the episode numbers on the server, per season ({ "1": [1, 2, 3], ... }); seen: the ones watched
 //   POST { action: 'sync', tmdbId, title, mediaType: 'movie' }
 //     → { found, server, movie: { state: 'watched' | 'in_progress' | 'unwatched', percent } }
 // Finds the show on the Plex servers the user can access (their own or shared with them): searches by title,
@@ -16,6 +17,14 @@ import { plexGet, servers } from '../_shared/plexServers.ts'
 
 // deno-lint-ignore no-explicit-any
 type Json = any
+
+/** Episode numbers per season, from [season, episode] pairs: { "1": [1, 2, 3] }. */
+function haveOf(pairs: number[][]): Record<string, number[]> {
+  const out: Record<string, number[]> = {}
+  for (const [s, e] of pairs) if (s > 0 && e > 0) (out[s] ??= []).push(e)
+  for (const k in out) out[k] = [...new Set(out[k])].sort((a, b) => a - b)
+  return out
+}
 
 /** Does this Plex item carry the given TMDB id? (needs includeGuids=1) */
 const hasTmdb = (item: Json, tmdbId: number) =>
@@ -108,6 +117,8 @@ serve(async (req) => {
         lastWatched: last ? { season: last.parentIndex, episode: last.index } : null,
         watchedCount: watched.length,
         plexEpisodes: episodes.length,
+        have: haveOf(episodes.map((e) => [Number(e.parentIndex), Number(e.index)])),
+        seen: haveOf(watched.map((e) => [Number(e.parentIndex), Number(e.index)])),
       })
     }
   }

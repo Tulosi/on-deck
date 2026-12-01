@@ -18,6 +18,8 @@ export function plexStateOf(item: UserItem): PlexItemState {
     plexSync: item.plexSync !== false,
     showStatus: typeof item.title.details?.status === 'string' ? item.title.details.status : null,
     finalSeason: finalSeasonOf(item.title.details),
+    seasonOverrides: item.seasonOverrides ?? null,
+    episodeOverrides: item.episodeOverrides ?? null,
   }
 }
 

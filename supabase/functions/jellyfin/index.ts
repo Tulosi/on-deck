@@ -158,7 +158,7 @@ serve(async (req) => {
           itemUrl: itemUrl(s, String(item.Id), j.jellyfin_server_id ?? ''),
           ...(kind === 'movie'
             ? { movie: w.movie }
-            : { lastWatched: w.lastWatched, watchedCount: w.watchedCount, plexEpisodes: w.episodes }),
+            : { lastWatched: w.lastWatched, watchedCount: w.watchedCount, plexEpisodes: w.episodes, have: w.have, seen: w.seen }),
         })
       }
     }

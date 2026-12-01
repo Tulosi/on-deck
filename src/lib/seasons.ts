@@ -108,14 +108,92 @@ export function airedCounter(item: UserItem) {
 export const overrideOf = (item: UserItem, season: number): SeasonOverride | 'auto' =>
   item.seasonOverrides?.[String(season)] ?? 'auto'
 
-/** Watched episodes in one season: overrides win; "auto" follows the Progress pointer. */
+/** Watched by the season setting and the "watched up to" pointer alone, before single-episode ticks. */
+function baseWatched(item: UserItem, season: number, episode: number): boolean {
+  const o = overrideOf(item, season)
+  if (o === 'watched') return true
+  if (o === 'unwatched' || o === 'ignored') return false
+  const at = item.tvProgress
+  return !!at && (season < at.season || (season === at.season && episode <= at.episode))
+}
+
+export const episodeKey = (season: number, episode: number) => `${season}:${episode}`
+
+/** One episode watched? A tick by hand wins over the season setting and the pointer; ignored seasons never count. */
+export function episodeWatched(item: UserItem, season: number, episode: number): boolean {
+  if (overrideOf(item, season) === 'ignored') return false
+  return item.episodeOverrides?.[episodeKey(season, episode)] ?? baseWatched(item, season, episode)
+}
+
+/** Watched episodes in one season: single-episode ticks, then the season setting, then the Progress pointer. */
 export function watchedIn(item: UserItem, s: SeasonMeta, aired: number): number {
   const o = overrideOf(item, s.season_number)
-  if (o === 'watched') return aired
-  if (o === 'unwatched' || o === 'ignored') return 0
+  if (o === 'ignored') return 0
   const at = item.tvProgress
-  if (!at) return 0
-  return s.season_number < at.season ? aired : s.season_number === at.season ? Math.min(at.episode, aired) : 0
+  let n =
+    o === 'watched'
+      ? aired
+      : o === 'unwatched' || !at
+        ? 0
+        : s.season_number < at.season
+          ? aired
+          : s.season_number === at.season
+            ? Math.min(at.episode, aired)
+            : 0
+  for (const [key, v] of Object.entries(item.episodeOverrides ?? {})) {
+    const [season, ep] = key.split(':').map(Number)
+    if (season !== s.season_number || ep < 1 || ep > aired) continue
+    const base = baseWatched(item, season, ep)
+    if (v && !base) n++
+    else if (!v && base) n--
+  }
+  return n
+}
+
+/**
+ * The save that marks one episode watched, keeping the rest as they are. The usual case (the next episode after
+ * "watched up to") moves the pointer and drops ticks it now covers; an episode the pointer or its season already
+ * counts just loses its "not watched" tick; anything else gets a tick of its own.
+ */
+export function watchEpisodePatch(
+  item: UserItem,
+  ep: { season: number; episode: number },
+): { tvProgress?: { season: number; episode: number }; episodeOverrides?: Record<string, boolean> } {
+  const key = episodeKey(ep.season, ep.episode)
+  const ticks = { ...(item.episodeOverrides ?? {}) }
+  if (baseWatched(item, ep.season, ep.episode)) {
+    if (!(key in ticks)) return {}
+    delete ticks[key]
+    return { episodeOverrides: ticks }
+  }
+  const at = item.tvProgress
+  const ahead = !at || ep.season > at.season || (ep.season === at.season && ep.episode > at.episode)
+  if (ahead && overrideOf(item, ep.season) === 'auto') {
+    // Moving the pointer counts everything before it: ticks there that said "watched" now say nothing new.
+    for (const [k, v] of Object.entries(ticks)) {
+      const [s, e] = k.split(':').map(Number)
+      if (v && (s < ep.season || (s === ep.season && e <= ep.episode))) delete ticks[k]
+    }
+    delete ticks[key]
+    return Object.keys(ticks).length === Object.keys(item.episodeOverrides ?? {}).length
+      ? { tvProgress: ep }
+      : { tvProgress: ep, episodeOverrides: ticks }
+  }
+  ticks[key] = true
+  return { episodeOverrides: ticks }
+}
+
+/** The save that sets one episode to watched or not, as a tick by hand (dropped when it matches the rest). */
+export function tickEpisodePatch(item: UserItem, season: number, episode: number, watched: boolean): { episodeOverrides: Record<string, boolean> } {
+  const ticks = { ...(item.episodeOverrides ?? {}) }
+  if (baseWatched(item, season, episode) === watched) delete ticks[episodeKey(season, episode)]
+  else ticks[episodeKey(season, episode)] = watched
+  return { episodeOverrides: ticks }
+}
+
+/** Ticks with one season's removed (a season setting replaces them). */
+export function withoutSeasonTicks(item: UserItem, season: number): Record<string, boolean> {
+  return Object.fromEntries(Object.entries(item.episodeOverrides ?? {}).filter(([k]) => Number(k.split(':')[0]) !== season))
 }
 
 /**

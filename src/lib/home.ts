@@ -4,7 +4,7 @@ import { hoursToBeat, isAvailable } from './filters'
 import { cheapest } from './prices'
 import { onServer } from './servers'
 import { episodeCode, releaseInfo, todayIso, tvSchedule } from './release'
-import { episodeAirDate, firstUnaired, nextIsStale, overrideOf, seasonsOf, watchedIn } from './seasons'
+import { episodeAirDate, episodeWatched, firstUnaired, nextIsStale, overrideOf, seasonsOf, watchedIn } from './seasons'
 import type { UserItem } from '../types'
 import { playedOf } from './gameSource'
 
@@ -14,17 +14,16 @@ const monthDay = (iso: string) =>
 
 /**
  * TV: the first episode you haven't watched, going season by season. Seasons marked Watched or Ignored by hand
- * (per-season overrides) count as done, so S1–S4 marked Watched → S5 · E1. Uses the same rules as the show
+ * (per-season overrides) count as done, single episodes ticked by hand count as they're ticked, so S1–S4 marked Watched → S5 · E1. Uses the same rules as the show
  * page (lib/seasons.ts). Null when everything listed is watched.
  */
-function nextEpisode(item: UserItem): { season: number; episode: number } | null {
+export function nextEpisode(item: UserItem): { season: number; episode: number } | null {
   const seasons = seasonsOf(item)
   if (seasons.length === 0) return null
   for (const s of seasons) {
-    const o = overrideOf(item, s.season_number)
-    if (o === 'ignored' || o === 'watched') continue
-    const watched = watchedIn(item, s, s.episode_count)
-    if (watched < s.episode_count) return { season: s.season_number, episode: watched + 1 }
+    if (overrideOf(item, s.season_number) === 'ignored') continue
+    // Episodes can be ticked one by one, so the first gap, not the count, is next.
+    for (let e = 1; e <= s.episode_count; e++) if (!episodeWatched(item, s.season_number, e)) return { season: s.season_number, episode: e }
   }
   return null
 }

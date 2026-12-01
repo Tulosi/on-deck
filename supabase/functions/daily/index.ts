@@ -195,7 +195,7 @@ const PLEX_PER_RUN = 6
 async function syncPlex(db: ReturnType<typeof admin>, userId: string, hasTime: () => boolean): Promise<number> {
   const { data } = await db
     .from('user_items')
-    .select('id, progress, current_season, current_episode, plex_sync, watch_source, title:titles(title, media_type, source, source_id, metadata)')
+    .select('id, progress, current_season, current_episode, season_overrides, episode_overrides, plex_sync, watch_source, title:titles(title, media_type, source, source_id, metadata)')
     .eq('user_id', userId)
     .neq('plex_sync', false)
     .is('archived_at', null)
@@ -231,9 +231,12 @@ async function syncPlex(db: ReturnType<typeof admin>, userId: string, hasTime: (
         plexSync: r.plex_sync !== false,
         showStatus: t.metadata?.status ?? null,
         finalSeason: finalSeasonOf(t.metadata),
+        seasonOverrides: r.season_overrides ?? null,
+        episodeOverrides: r.episode_overrides ?? null,
       },
       w,
     )
+    if (patch?.episodeOverrides) row.episode_overrides = patch.episodeOverrides
     if (patch?.tvProgress !== undefined) {
       row.current_season = patch.tvProgress?.season ?? null
       row.current_episode = patch.tvProgress?.episode ?? null

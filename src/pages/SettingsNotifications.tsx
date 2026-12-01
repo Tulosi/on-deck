@@ -228,6 +228,15 @@ export function NotificationsSection() {
           <p className="text-xs text-muted">
             Always on: release days, date changes, new seasons, and when something you want arrives on Plex, Jellyfin or your services.
           </p>
+          <p className="text-xs text-muted">
+            {profile.data?.timezone ? (
+              <>
+                “Out today” alerts follow your time zone, <span className="text-fg">{profile.data.timezone.replace(/_/g, ' ')}</span>, saved from the last device you opened On Deck on.
+              </>
+            ) : (
+              <>“Out today” alerts follow your region’s time until a device saves yours. Opening On Deck on your phone or computer does that.</>
+            )}
+          </p>
           <p className="text-xs font-medium text-muted">Price alerts for games you want</p>
           <Toggle
             checked={settings.price_low !== false}

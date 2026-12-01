@@ -119,6 +119,8 @@ export interface Profile {
   nav_layout: { main?: string[]; types?: string[]; collections?: string[]; tabs?: string[]; hidden?: string[] }
   /** When the background refresh last ran for this user (Plex, Seerr, Steam, availability). */
   daily_checked_at?: string | null
+  /** The time zone release-day alerts follow (saved from the browser by useTimezoneSync). */
+  timezone?: string | null
   /** When each connection last synced (stamped by its function when a sync reaches it; Jellyfin's covers Emby). */
   plex_synced_at?: string | null
   jellyfin_synced_at?: string | null
@@ -134,7 +136,7 @@ export function useProfile() {
     queryFn: async () => {
       const { data, error } = await supabase!
         .from('profiles')
-        .select('country_code, currency, seerr_url, streaming_services, card_chips, steam_id, steam_name, steam_sync, gog_username, gog_sync, alert_settings, nav_layout, daily_checked_at, plex_synced_at, jellyfin_synced_at, steam_synced_at, gog_synced_at')
+        .select('country_code, currency, seerr_url, streaming_services, card_chips, steam_id, steam_name, steam_sync, gog_username, gog_sync, alert_settings, nav_layout, daily_checked_at, timezone, plex_synced_at, jellyfin_synced_at, steam_synced_at, gog_synced_at')
         .eq('user_id', user!.id)
         .single()
       if (error) throw error

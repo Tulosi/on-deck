@@ -76,6 +76,40 @@ function dayIn(timeZone: string | null | undefined, at = new Date()): string {
   }
 }
 
+/**
+ * The zone a user's "today" is counted in: the one their browser saved, or, if none (or only a machine's "UTC"),
+ * the latest-running zone of their price region. Its day starts last there, so an "out today" alert can come a few
+ * hours late for people further east, but never a day early (UTC's day starts in the Americas' evening).
+ */
+const REGION_ZONE: Record<string, string> = {
+  US: 'America/Los_Angeles',
+  CA: 'America/Vancouver',
+  MX: 'America/Tijuana',
+  BR: 'America/Rio_Branco',
+  AR: 'America/Argentina/Buenos_Aires',
+  GB: 'Europe/London',
+  IE: 'Europe/Dublin',
+  PT: 'Europe/Lisbon',
+  ES: 'Europe/Madrid',
+  FR: 'Europe/Paris',
+  DE: 'Europe/Berlin',
+  NL: 'Europe/Amsterdam',
+  IT: 'Europe/Rome',
+  SE: 'Europe/Stockholm',
+  PL: 'Europe/Warsaw',
+  IN: 'Asia/Kolkata',
+  JP: 'Asia/Tokyo',
+  KR: 'Asia/Seoul',
+  AU: 'Australia/Perth',
+  NZ: 'Pacific/Auckland',
+}
+const isMachineZone = (tz: string) => /^(UTC|GMT|UCT|Universal|Zulu|Etc\/.*)$/i.test(tz)
+function zoneOf(profile: Json): string {
+  const saved = typeof profile.timezone === 'string' ? profile.timezone : ''
+  if (saved && !isMachineZone(saved)) return saved
+  return REGION_ZONE[String(profile.country_code ?? '').toUpperCase()] ?? 'UTC'
+}
+
 function when(e: ReleaseEvent): string {
   if (!e.date || e.precision === 'tbd') return 'TBA'
   if (e.precision !== 'day') return e.fuzzyLabel ?? e.date.slice(0, 4)
@@ -300,7 +334,7 @@ serve(async (req) => {
     const profile = profileOf.get(userId) ?? {}
     const firstRun = !profile.daily_checked_at
     const since = profile.daily_checked_at as string | undefined
-    const today = dayIn(profile.timezone)
+    const today = dayIn(zoneOf(profile))
     const mine = items.filter((i) => i.user_id === userId && i.notify)
     const alerts: Alert[] = []
 

@@ -67,9 +67,13 @@ export function useMarkRead() {
   })
 }
 
+/** A zone no person sets: UTC and its aliases, and the fixed-offset Etc/GMT±N zones. */
+export const isMachineZone = (tz: string) => /^(UTC|GMT|UCT|Universal|Zulu|Etc\/.*)$/i.test(tz)
+
 /** Saves the browser's time zone to the profile, so the daily job's "out today" follows the user's day. */
 export function useTimezoneSync() {
   const { user } = useAuth()
+  const queryClient = useQueryClient()
   useEffect(() => {
     if (!user || !supabase) return
     let tz: string | undefined
@@ -78,9 +82,14 @@ export function useTimezoneSync() {
     } catch {
       return
     }
-    if (!tz) return
-    void supabase.from('profiles').update({ timezone: tz }).eq('user_id', user.id).neq('timezone', tz)
+    // "UTC" / "Etc/…" is what servers, cloud machines and test browsers report, not where a person lives. Saving it
+    // would move release-day alerts to UTC's day (a day early in the Americas each evening), so it never replaces a
+    // real zone; with none saved, the daily job falls back to the profile's region instead.
+    if (!tz || isMachineZone(tz)) return
     // `neq` skips the write when it's already saved; a null timezone needs its own update.
-    void supabase.from('profiles').update({ timezone: tz }).eq('user_id', user.id).is('timezone', null)
-  }, [user])
+    void Promise.all([
+      supabase.from('profiles').update({ timezone: tz }).eq('user_id', user.id).neq('timezone', tz),
+      supabase.from('profiles').update({ timezone: tz }).eq('user_id', user.id).is('timezone', null),
+    ]).then(() => queryClient.invalidateQueries({ queryKey: ['profile', user.id] })) // Settings shows the saved zone
+  }, [user, queryClient])
 }

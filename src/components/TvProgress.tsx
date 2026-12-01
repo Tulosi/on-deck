@@ -3,15 +3,15 @@ import { labelClass, selectClass, pillButton, SyncedPill } from './trackingParts
 import { useState, type ReactNode } from 'react'
 import clsx from 'clsx'
 import { RollingText } from './RollingText'
-import { ChevronRight, Loader2, RefreshCw } from 'lucide-react'
+import { Loader2, RefreshCw } from 'lucide-react'
 import { friendlyError, type PlexWatch } from '../lib/integrations'
 import { type ItemPatch } from '../lib/library'
 import { episodeCode } from '../lib/release'
 import { nextEpisode, upNext } from '../lib/home'
 import { useSeasonEpisodes } from '../lib/episodes'
-import { airedCounter, completion, overrideOf, watchedIn, withoutSeasonTicks, type SeasonMeta } from '../lib/seasons'
+import { airedCounter, completion, overrideOf, type SeasonMeta } from '../lib/seasons'
 import { SeasonList } from './SeasonList'
-import { type SeasonOverride, type UserItem } from '../types'
+import { type UserItem } from '../types'
 
 /** The most recent aired episode outside ignored seasons — "caught up" when marking a show Watched. */
 export function latestAired(item: UserItem, seasons: SeasonMeta[]): { season: number; episode: number } | null {
@@ -22,93 +22,6 @@ export function latestAired(item: UserItem, seasons: SeasonMeta[]): { season: nu
     if (n > 0) return { season: seasons[i].season_number, episode: n }
   }
   return null
-}
-
-/** Collapsed-by-default per-season controls: Auto (follows Progress) / Watched / Unwatched / Ignore. */
-export function SeasonOptions({
-  item,
-  seasons,
-  save,
-}: {
-  item: UserItem
-  seasons: SeasonMeta[]
-  save: (patch: ItemPatch) => Promise<unknown>
-}) {
-  const airedIn = airedCounter(item)
-  const overridden = Object.keys(item.seasonOverrides ?? {}).length
-  const choices: { value: SeasonOverride | 'auto'; label: string }[] = [
-    { value: 'auto', label: 'Auto' },
-    { value: 'watched', label: 'Watched' },
-    { value: 'unwatched', label: 'Unwatched' },
-    { value: 'ignored', label: 'Ignore' },
-  ]
-
-  function set(season: number, value: SeasonOverride | 'auto') {
-    const next = { ...(item.seasonOverrides ?? {}) }
-    if (value === 'auto') delete next[String(season)]
-    else next[String(season)] = value
-    // A season setting replaces that season's single-episode ticks.
-    const ticks = withoutSeasonTicks(item, season)
-    const changed = Object.keys(ticks).length !== Object.keys(item.episodeOverrides ?? {}).length
-    void save({ seasonOverrides: next, ...(changed && { episodeOverrides: ticks }) })
-  }
-
-  return (
-    // A section of the Tracking card (a rule above it), not a box inside the box.
-    <details className="group border-t border-line">
-      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 py-2 text-xs sm:min-h-0 text-muted select-none hover:text-fg [&::-webkit-details-marker]:hidden">
-        <span className="flex items-center gap-1.5">
-          <ChevronRight className="size-3.5 transition-transform group-open:rotate-90" />
-          Per-season tracking
-        </span>
-        {overridden > 0 && <span className="text-faint">{overridden} overridden</span>}
-      </summary>
-      <ul className="divide-y divide-line border-t border-line">
-        {seasons.map((s) => {
-          const aired = airedIn(s)
-          const value = overrideOf(item, s.season_number)
-          const w = value === 'ignored' ? null : watchedIn(item, s, aired)
-          return (
-            <li key={s.season_number} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2.5">
-              <div className="min-w-[8rem] flex-1">
-                <p className={clsx('text-sm', value === 'ignored' ? 'text-faint line-through' : 'text-fg')}>
-                  Season {s.season_number}
-                </p>
-                <p className="text-xs text-faint">
-                  {aired === 0
-                    ? 'Not aired yet'
-                    : value === 'ignored'
-                      ? `${aired} aired, ignored`
-                      : `${w} of ${aired} watched${value === 'auto' ? ' (auto)' : ''}`}
-                </p>
-              </div>
-              <div role="radiogroup" aria-label={`Season ${s.season_number}`} className="flex gap-0.5 rounded-md border border-line p-0.5">
-                {choices.map((c) => (
-                  <button
-                    key={c.value}
-                    type="button"
-                    role="radio"
-                    aria-checked={value === c.value}
-                    onClick={() => set(s.season_number, c.value)}
-                    className={clsx(
-                      'hit rounded px-2 py-1 text-xs whitespace-nowrap transition-colors',
-                      value === c.value ? 'bg-raised font-medium text-fg' : 'text-muted hover:text-fg',
-                    )}
-                  >
-                    {c.label}
-                  </button>
-                ))}
-              </div>
-            </li>
-          )
-        })}
-      </ul>
-      <p className="border-t border-line py-2 text-[11px] text-faint">
-        Auto follows Progress{item.plexSync !== false ? ' (and server sync)' : ''}. Ignored seasons count as done
-        and show in pale orange on the progress bar.
-      </p>
-    </details>
-  )
 }
 
 /** "Watched up to" label with a completion bar: watched / aired episodes. */
@@ -237,6 +150,16 @@ export function TvProgressSection({
   sourceName?: string
   save: (patch: ItemPatch, onSaved?: () => void) => Promise<unknown>
 }) {
+  // Which seasons are unfolded. Held here, above both layouts below, so a season stays open when the server
+  // answers (or answers again) and the section switches between synced and manual.
+  const [open, setOpen] = useState<ReadonlySet<number>>(() => new Set())
+  const toggle = (n: number) =>
+    setOpen((cur) => {
+      const next = new Set(cur)
+      if (!next.delete(n)) next.add(n)
+      return next
+    })
+
   const plexFound = !!(watch?.configured && watch.found)
   const syncOn = plexFound && item.plexSync !== false
   const plexLast = watch?.configured && watch.found ? (watch.lastWatched ?? null) : null
@@ -248,30 +171,6 @@ export function TvProgressSection({
       <RefreshCw className={clsx('size-3', loading && 'animate-spin')} /> Sync from {sourceName}
     </button>
   )
-
-  // ── Synced: read-only ──
-  if (syncOn) {
-    return (
-      <div className="space-y-1.5">
-        <WatchedHeading item={item} seasons={seasons} />
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="flex h-9 items-center rounded-lg border border-line bg-bg px-3 font-mono text-sm text-fg">
-            {plexLast ? episodeCode(plexLast) : 'Nothing watched yet'}
-          </span>
-          <span className="text-xs text-muted">{server}</span>
-          <div className="ml-auto flex flex-wrap gap-2">
-            <SyncedPill loading={loading} onRefresh={onRefresh} server={server} source={sourceName} />
-            <button type="button" onClick={() => save({ plexSync: false })} className={pillButton}>
-              Override
-            </button>
-          </div>
-        </div>
-        {error ? <p className="text-xs text-bad">{sourceName} sync failed: {friendlyError(error)}</p> : null}
-        {seasons.length > 0 && <SeasonList item={item} seasons={seasons} save={save} watch={watch} sourceName={sourceName} synced />}
-        {seasons.length > 0 && <SeasonOptions item={item} seasons={seasons} save={save} />}
-      </div>
-    )
-  }
 
   // ── Manual ──
   // Always shown for shows that aren't dropped (even at "not started"), so the section is there from the first
@@ -307,34 +206,59 @@ export function TvProgressSection({
     note = 'Checking your watch history…'
   }
 
-  if (!showPicker && !note) return null
+  const showList = seasons.length > 0 && (syncOn || showPicker)
+  if (!syncOn && !showPicker && !note) return null
   return (
     <div className="space-y-1.5">
-      {showPicker && (
+      {syncOn ? (
+        // ── Synced: "watched up to" is the server's ──
         <>
-          <WatchedHeading item={item} seasons={seasons} checking={checkingPlex} />
-          <div className="flex flex-wrap items-center gap-3">
-            <EpisodePicker
-              seasons={seasons}
-              value={tv}
-              onChange={(next) =>
-                save({
-                  tvProgress: next,
-                  ...(item.progress === 'wanted' && { progress: 'in_progress' as const }),
-                })
-              }
-            />
-            {item.tvProgress && (
-              <button type="button" onClick={() => save({ tvProgress: null })} className="hit text-xs text-muted hover:text-fg">
-                Clear
+          <WatchedHeading item={item} seasons={seasons} />
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="flex h-9 items-center rounded-lg border border-line bg-bg px-3 font-mono text-sm text-fg">
+              {plexLast ? episodeCode(plexLast) : 'Nothing watched yet'}
+            </span>
+            <span className="text-xs text-muted">{server}</span>
+            <div className="ml-auto flex flex-wrap gap-2">
+              <SyncedPill loading={loading} onRefresh={onRefresh} server={server} source={sourceName} />
+              <button type="button" onClick={() => save({ plexSync: false })} className={pillButton}>
+                Override
               </button>
-            )}
+            </div>
           </div>
+          {error ? <p className="text-xs text-bad">{sourceName} sync failed: {friendlyError(error)}</p> : null}
+        </>
+      ) : (
+        <>
+          {showPicker && (
+            <>
+              <WatchedHeading item={item} seasons={seasons} checking={checkingPlex} />
+              <div className="flex flex-wrap items-center gap-3">
+                <EpisodePicker
+                  seasons={seasons}
+                  value={tv}
+                  onChange={(next) =>
+                    save({
+                      tvProgress: next,
+                      ...(item.progress === 'wanted' && { progress: 'in_progress' as const }),
+                    })
+                  }
+                />
+                {item.tvProgress && (
+                  <button type="button" onClick={() => save({ tvProgress: null })} className="hit text-xs text-muted hover:text-fg">
+                    Clear
+                  </button>
+                )}
+              </div>
+            </>
+          )}
+          {note && <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">{note}</div>}
         </>
       )}
-      {note && <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">{note}</div>}
-      {showPicker && <SeasonList item={item} seasons={seasons} save={save} watch={watch} sourceName={sourceName} />}
-      {showPicker && <SeasonOptions item={item} seasons={seasons} save={save} />}
+      {/* Same place in both layouts, so switching between them doesn't rebuild it. */}
+      {showList && (
+        <SeasonList item={item} seasons={seasons} save={save} watch={watch} sourceName={sourceName} synced={syncOn} open={open} onToggle={toggle} />
+      )}
     </div>
   )
 }

@@ -1,9 +1,9 @@
 // Title page, TV: one row per season (watched of aired), each unfolding to its episodes. Click an episode to mark
 // just that one watched or not; rows show the episode's air date, or what needs doing when it isn't on your server.
 // Reviewed as a mockup first (docs/UX-REVIEW-EPISODES.md).
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import clsx from 'clsx'
-import { Check, ChevronRight } from 'lucide-react'
+import { Check, ChevronRight, X } from 'lucide-react'
 import { friendlyError, useRequestOnSeerr, useSeerrStatus, type PlexWatch } from '../lib/integrations'
 import type { ItemPatch } from '../lib/library'
 import { useSeasonEpisodes } from '../lib/episodes'
@@ -27,6 +27,8 @@ export function SeasonList({
   watch,
   sourceName,
   synced = false,
+  open,
+  onToggle,
 }: {
   item: UserItem
   seasons: SeasonMeta[]
@@ -34,8 +36,11 @@ export function SeasonList({
   /** The tracking server's answer: which episodes it has (`have`). */
   watch: PlexWatch | undefined
   sourceName: string
-  /** Sync is on: episodes the server has follow it, and aren't ticked here. */
+  /** Sync is on: episodes the server has follow it (one you've watched there can still be unticked, after a check). */
   synced?: boolean
+  /** Unfolded seasons, kept by the parent so they survive the section switching layouts. */
+  open: ReadonlySet<number>
+  onToggle: (season: number) => void
 }) {
   const airedIn = airedCounter(item)
   const have = watch?.configured && watch.found ? watch.have : undefined
@@ -53,8 +58,11 @@ export function SeasonList({
   const seerrSeasons = seerr.data?.configured ? seerr.data.seasons : undefined
   const request = useRequestOnSeerr(item.title, server)
   const next = nextEpisode(item)
+  const seen = watch?.configured && watch.found ? watch.seen : undefined
+  const [confirming, setConfirming] = useState<{ season: number; episode: number; name: string } | null>(null)
 
   return (
+    <>
     <ul aria-label="Seasons" className="divide-y divide-line border-t border-line">
       {seasons.map((s) => (
         <SeasonRow
@@ -63,6 +71,10 @@ export function SeasonList({
           season={s}
           aired={airedIn(s)}
           have={have ? new Set(have[s.season_number] ?? []) : null}
+          seen={seen ? new Set(seen[s.season_number] ?? []) : null}
+          open={open.has(s.season_number)}
+          onToggle={() => onToggle(s.season_number)}
+          onConfirmUnwatch={(episode, name) => setConfirming({ season: s.season_number, episode, name })}
           seerr={seerrSeasons?.find((x) => x.number === s.season_number)}
           request={request}
           server={sourceName}
@@ -72,6 +84,72 @@ export function SeasonList({
         />
       ))}
     </ul>
+    {confirming && (
+      <ConfirmUnwatch
+        key={`${confirming.season}:${confirming.episode}`}
+        what={`${episodeCode(confirming)} ${confirming.name}`}
+        server={sourceName}
+        onConfirm={() => {
+          void save(tickEpisodePatch(item, confirming.season, confirming.episode, false, true))
+          setConfirming(null)
+        }}
+        onClose={() => setConfirming(null)}
+      />
+    )}
+    </>
+  )
+}
+
+/** "Mark unwatched?" for an episode the server says you've watched: sync won't tick it again until you do. */
+function ConfirmUnwatch({ what, server, onConfirm, onClose }: { what: string; server: string; onConfirm: () => void; onClose: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null)
+  const close = useRef(onClose)
+  useEffect(() => {
+    close.current = onClose
+  })
+  useEffect(() => {
+    const d = ref.current
+    if (d && !d.open) d.showModal()
+    // The answer you came for is Confirm: start there (showModal would pick the close button, the first one).
+    d?.querySelector<HTMLButtonElement>('[data-confirm]')?.focus()
+    // Esc: handled as Close (the dialog is ours to remove, so it never closes itself natively).
+    const cancel = (e: Event) => {
+      e.preventDefault()
+      close.current()
+    }
+    d?.addEventListener('cancel', cancel)
+    return () => d?.removeEventListener('cancel', cancel)
+  }, [])
+  return (
+    <dialog
+      ref={ref}
+      aria-labelledby="unwatch-title"
+      // A click on the backdrop (the dialog element itself, outside the panel) closes it.
+      onClick={(e) => e.target === ref.current && onClose()}
+      className="pop-in m-auto w-[calc(100%-2rem)] max-w-xs rounded-xl border border-line bg-surface p-0 text-fg shadow-2xl backdrop:bg-black/60"
+    >
+      <div className="p-4">
+        <div className="flex items-start justify-between gap-3">
+          <h2 id="unwatch-title" className="text-base font-semibold">
+            Mark unwatched?
+          </h2>
+          <button type="button" aria-label="Close" onClick={onClose} className="hit -mt-0.5 text-muted hover:text-fg">
+            <X className="size-4" />
+          </button>
+        </div>
+        <p className="mt-1 text-sm text-muted">
+          {server} says you’ve watched {what}. It stays unwatched here until you tick it again.
+        </p>
+        <button
+          type="button"
+          data-confirm
+          onClick={onConfirm}
+          className="mt-4 h-10 w-full rounded-md bg-accent px-4 text-sm font-semibold text-accent-fg hover:brightness-105 active:scale-[0.98]"
+        >
+          Confirm
+        </button>
+      </div>
+    </dialog>
   )
 }
 
@@ -80,6 +158,10 @@ function SeasonRow({
   season: s,
   aired,
   have,
+  seen,
+  open,
+  onToggle,
+  onConfirmUnwatch,
   seerr,
   request,
   server,
@@ -92,6 +174,11 @@ function SeasonRow({
   aired: number
   /** Episode numbers on the server; null when no server tracks the show. */
   have: Set<number> | null
+  /** Of those, the ones watched there. */
+  seen: Set<number> | null
+  open: boolean
+  onToggle: () => void
+  onConfirmUnwatch: (episode: number, name: string) => void
   seerr: { requested: boolean; requestable: boolean } | undefined
   request: (seasons?: number[]) => Promise<unknown>
   server: string
@@ -101,10 +188,11 @@ function SeasonRow({
   save: Save
 }) {
   const n = s.season_number
-  const [open, setOpen] = useState(false)
-  const [opened, setOpened] = useState(false)
+  // Names are fetched from a hover or focus on the season, so they're usually in by the time it opens.
+  const [warm, setWarm] = useState(false)
   const [requesting, setRequesting] = useState(false)
-  const info = useSeasonEpisodes(item.title, n, opened)
+  const info = useSeasonEpisodes(item.title, n, open || warm)
+  const loadingNames = open && info.isLoading
   const ignored = overrideOf(item, n) === 'ignored'
   const w = ignored ? 0 : watchedIn(item, s, aired)
   const done = !ignored && aired > 0 && w >= aired
@@ -124,14 +212,16 @@ function SeasonRow({
 
   const availOf = (e: number): Avail | null =>
     !have || e > aired ? null : have.has(e) ? 'available' : seerr?.requested ? 'requested' : 'missing'
-  // While sync is on, an episode the server has is ticked by what you've watched there.
-  const locked = (e: number) => synced && !!have?.has(e)
+  // While sync is on, an episode the server has is ticked by what you've watched there: one you haven't watched
+  // there can't be ticked here, and unticking one you have asks first (sync won't tick it again).
+  const onServer = (e: number) => synced && !!have?.has(e)
+  const locked = (e: number) => onServer(e) && !seen?.has(e)
   let missing = 0
   let free = 0
   let freeWatched = 0
   for (let e = 1; e <= aired; e++) {
     if (availOf(e) === 'missing') missing++
-    if (locked(e)) continue
+    if (onServer(e)) continue
     free++
     if (episodeWatched(item, n, e)) freeWatched++
   }
@@ -148,14 +238,18 @@ function SeasonRow({
   const tick = (e: number, on: boolean) => void save({ ...tickEpisodePatch(item, n, e, on), ...(on && startsShow) })
   // A whole season at once is a lot to put back by hand: it gets Undo.
   const markAll = (on: boolean) => {
-    let cur = item
-    for (let e = 1; e <= aired; e++) if (!locked(e)) cur = { ...cur, ...tickEpisodePatch(cur, n, e, on) }
+    // An older per-season setting ("Watched" / "Unwatched") gives way to the ticks.
+    const seasonOverrides = { ...(item.seasonOverrides ?? {}) }
+    const hadSetting = delete seasonOverrides[String(n)]
+    let cur: UserItem = { ...item, seasonOverrides }
+    for (let e = 1; e <= aired; e++) if (!onServer(e)) cur = { ...cur, ...tickEpisodePatch(cur, n, e, on) }
     const before = {
+      seasonOverrides: item.seasonOverrides ?? {},
       episodeOverrides: item.episodeOverrides ?? {},
       progress: item.progress,
       dates: { startedAt: item.startedAt ?? null, completedAt: item.completedAt ?? null, stalledAt: item.stalledAt ?? null },
     }
-    void save({ episodeOverrides: cur.episodeOverrides ?? {}, ...(on && startsShow) }, () =>
+    void save({ episodeOverrides: cur.episodeOverrides ?? {}, ...(hadSetting && { seasonOverrides }), ...(on && startsShow) }, () =>
       toast({
         message: `Season ${n} marked ${on ? 'watched' : 'unwatched'}`,
         key: item.id,
@@ -172,6 +266,12 @@ function SeasonRow({
     } finally {
       setRequesting(false)
     }
+  }
+
+  const track = () => {
+    const seasonOverrides = { ...(item.seasonOverrides ?? {}) }
+    delete seasonOverrides[String(n)]
+    void save({ seasonOverrides })
   }
 
   const header = (
@@ -207,18 +307,22 @@ function SeasonRow({
   return (
     <li>
       {ignored ? (
-        // Ignored seasons count as done; un-ignore one under Per-season tracking to tick its episodes.
-        <div className="flex min-h-10 items-center gap-3 sm:min-h-9">{header}</div>
+        // Ignored (set before episodes could be ticked): counts as done until you track it again.
+        <div className="flex min-h-10 items-center gap-3 sm:min-h-9">
+          {header}
+          <button type="button" onClick={track} className="hit shrink-0 text-xs text-muted hover:text-fg">
+            Track
+          </button>
+        </div>
       ) : (
         // The season's name is the switch (the whole row, for an easy target): it unfolds the episodes beneath.
         <button
           type="button"
           aria-expanded={open}
           aria-controls={listId}
-          onClick={() => {
-            setOpen(!open)
-            setOpened(true)
-          }}
+          onClick={onToggle}
+          onPointerEnter={() => setWarm(true)}
+          onFocus={() => setWarm(true)}
           className="group flex min-h-10 w-full items-center gap-3 rounded text-left hover:[&>span:first-child]:text-accent-ink sm:min-h-9"
         >
           {header}
@@ -259,9 +363,14 @@ function SeasonRow({
                     <Check className="size-3" strokeWidth={2.5} />
                   </span>
                   <span className="w-5 shrink-0 text-xs text-faint tabular-nums">{String(e).padStart(2, '0')}</span>
-                  <span title={name} className={clsx('min-w-0 flex-1 truncate text-sm', !out ? 'text-faint' : on ? 'text-muted' : 'text-fg')}>
-                    {name}
-                  </span>
+                  {loadingNames ? (
+                    <span aria-hidden="true" className="h-3 w-2/5 max-w-48 animate-pulse rounded bg-raised motion-reduce:animate-none" />
+                  ) : (
+                    <span title={name} className={clsx('min-w-0 flex-1 truncate text-sm', !out ? 'text-faint' : on ? 'text-muted' : 'text-fg')}>
+                      {name}
+                    </span>
+                  )}
+                  {loadingNames && <span className="sr-only">{name}</span>}
                 </>
               )
               return (
@@ -281,7 +390,7 @@ function SeasonRow({
                       role="checkbox"
                       aria-checked={on}
                       aria-label={`${episodeCode({ season: n, episode: e })} ${name}${isNext ? ' (next up)' : ''}`}
-                      onClick={() => tick(e, !on)}
+                      onClick={() => (on && onServer(e) ? onConfirmUnwatch(e, name) : tick(e, !on))}
                       className="group flex min-h-10 min-w-0 flex-1 items-center gap-2.5 rounded text-left sm:min-h-8"
                     >
                       {label}
@@ -308,6 +417,8 @@ function SeasonRow({
                     )
                   ) : avail === 'requested' ? (
                     <span className="shrink-0 text-xs text-muted">Requested</span>
+                  ) : loadingNames ? (
+                    <span aria-hidden="true" className="h-3 w-10 shrink-0 animate-pulse rounded bg-raised motion-reduce:animate-none" />
                   ) : date ? (
                     <span title={longDate(date)} className="shrink-0 text-xs text-faint tabular-nums">
                       {out ? shortDate(date) : `Out ${shortDate(date)}`}

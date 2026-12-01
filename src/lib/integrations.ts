@@ -524,7 +524,9 @@ export function useTrackedWatch(item: { title: Title; watchSource?: WatchSource 
   const jellyfin = useJellyfinWatch(item.title)
   const source = pickSource(item.watchSource, plex.data, jellyfin.data)
   const q = source === 'jellyfin' ? jellyfin : plex
-  const pending = (plex.isFetching && !plex.data) || (jellyfin.isFetching && !jellyfin.data)
+  // Only the first answer: a later refetch (window focus, or one that failed before) keeps what's shown, so the
+  // title page doesn't flip between its synced and manual layouts while it asks again.
+  const pending = plex.isLoading || jellyfin.isLoading
   const found = (w: PlexWatch | undefined) => !!(w?.configured && w.found)
   return {
     source,

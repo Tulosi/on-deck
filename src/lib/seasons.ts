@@ -164,6 +164,7 @@ export function watchEpisodePatch(
   if (baseWatched(item, ep.season, ep.episode)) {
     if (!(key in ticks)) return {}
     delete ticks[key]
+    delete ticks[holdKey(ep.season, ep.episode)]
     return { episodeOverrides: ticks }
   }
   const at = item.tvProgress
@@ -183,17 +184,31 @@ export function watchEpisodePatch(
   return { episodeOverrides: ticks }
 }
 
-/** The save that sets one episode to watched or not, as a tick by hand (dropped when it matches the rest). */
-export function tickEpisodePatch(item: UserItem, season: number, episode: number, watched: boolean): { episodeOverrides: Record<string, boolean> } {
+/**
+ * Marks an episode the server says you've watched as unwatched here anyway: "!<season>:<episode>" tells sync to
+ * leave it (shared rule in plexApply.ts). Ticking it again removes the mark.
+ */
+export const holdKey = (season: number, episode: number) => `!${episodeKey(season, episode)}`
+
+/**
+ * The save that sets one episode to watched or not, as a tick by hand (dropped when it matches the rest).
+ * `hold`: an unwatch that sync should keep (see holdKey).
+ */
+export function tickEpisodePatch(
+  item: UserItem,
+  season: number,
+  episode: number,
+  watched: boolean,
+  hold = false,
+): { episodeOverrides: Record<string, boolean> } {
   const ticks = { ...(item.episodeOverrides ?? {}) }
-  if (baseWatched(item, season, episode) === watched) delete ticks[episodeKey(season, episode)]
+  delete ticks[holdKey(season, episode)]
+  if (hold && !watched) {
+    ticks[episodeKey(season, episode)] = false
+    ticks[holdKey(season, episode)] = false
+  } else if (baseWatched(item, season, episode) === watched) delete ticks[episodeKey(season, episode)]
   else ticks[episodeKey(season, episode)] = watched
   return { episodeOverrides: ticks }
-}
-
-/** Ticks with one season's removed (a season setting replaces them). */
-export function withoutSeasonTicks(item: UserItem, season: number): Record<string, boolean> {
-  return Object.fromEntries(Object.entries(item.episodeOverrides ?? {}).filter(([k]) => Number(k.split(':')[0]) !== season))
 }
 
 /**

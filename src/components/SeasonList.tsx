@@ -1,9 +1,10 @@
 // Title page, TV: one row per season (watched of aired), each unfolding to its episodes. Click an episode to mark
 // just that one watched or not; rows show the episode's air date, or what needs doing when it isn't on your server.
 // Reviewed as a mockup first (docs/UX-REVIEW-EPISODES.md).
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
+import { ConfirmDialog } from './ConfirmDialog'
 import clsx from 'clsx'
-import { Check, ChevronRight, X } from 'lucide-react'
+import { Check, ChevronRight } from 'lucide-react'
 import { friendlyError, useRequestOnSeerr, useSeerrStatus, type PlexWatch } from '../lib/integrations'
 import type { ItemPatch } from '../lib/library'
 import { useSeasonEpisodes } from '../lib/episodes'
@@ -85,71 +86,21 @@ export function SeasonList({
       ))}
     </ul>
     {confirming && (
-      <ConfirmUnwatch
+      // "Mark unwatched?" for an episode the server says you've watched: sync won't tick it again until you do.
+      <ConfirmDialog
         key={`${confirming.season}:${confirming.episode}`}
-        what={`${episodeCode(confirming)} ${confirming.name}`}
-        server={sourceName}
+        title="Mark unwatched?"
         onConfirm={() => {
           void save(tickEpisodePatch(item, confirming.season, confirming.episode, false, true))
           setConfirming(null)
         }}
         onClose={() => setConfirming(null)}
-      />
+      >
+        {sourceName} says you’ve watched {episodeCode(confirming)} {confirming.name}. It stays unwatched here until you
+        tick it again.
+      </ConfirmDialog>
     )}
     </>
-  )
-}
-
-/** "Mark unwatched?" for an episode the server says you've watched: sync won't tick it again until you do. */
-function ConfirmUnwatch({ what, server, onConfirm, onClose }: { what: string; server: string; onConfirm: () => void; onClose: () => void }) {
-  const ref = useRef<HTMLDialogElement>(null)
-  const close = useRef(onClose)
-  useEffect(() => {
-    close.current = onClose
-  })
-  useEffect(() => {
-    const d = ref.current
-    if (d && !d.open) d.showModal()
-    // The answer you came for is Confirm: start there (showModal would pick the close button, the first one).
-    d?.querySelector<HTMLButtonElement>('[data-confirm]')?.focus()
-    // Esc: handled as Close (the dialog is ours to remove, so it never closes itself natively).
-    const cancel = (e: Event) => {
-      e.preventDefault()
-      close.current()
-    }
-    d?.addEventListener('cancel', cancel)
-    return () => d?.removeEventListener('cancel', cancel)
-  }, [])
-  return (
-    <dialog
-      ref={ref}
-      aria-labelledby="unwatch-title"
-      // A click on the backdrop (the dialog element itself, outside the panel) closes it.
-      onClick={(e) => e.target === ref.current && onClose()}
-      className="pop-in m-auto w-[calc(100%-2rem)] max-w-xs rounded-xl border border-line bg-surface p-0 text-fg shadow-2xl backdrop:bg-black/60"
-    >
-      <div className="p-4">
-        <div className="flex items-start justify-between gap-3">
-          <h2 id="unwatch-title" className="text-base font-semibold">
-            Mark unwatched?
-          </h2>
-          <button type="button" aria-label="Close" onClick={onClose} className="hit -mt-0.5 text-muted hover:text-fg">
-            <X className="size-4" />
-          </button>
-        </div>
-        <p className="mt-1 text-sm text-muted">
-          {server} says you’ve watched {what}. It stays unwatched here until you tick it again.
-        </p>
-        <button
-          type="button"
-          data-confirm
-          onClick={onConfirm}
-          className="mt-4 h-10 w-full rounded-md bg-accent px-4 text-sm font-semibold text-accent-fg hover:brightness-105 active:scale-[0.98]"
-        >
-          Confirm
-        </button>
-      </div>
-    </dialog>
   )
 }
 

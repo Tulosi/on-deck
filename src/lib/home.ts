@@ -13,17 +13,26 @@ const monthDay = (iso: string) =>
   new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
 
 /**
- * TV: the first episode you haven't watched, going season by season. Seasons marked Watched or Ignored by hand
- * (per-season overrides) count as done, single episodes ticked by hand count as they're ticked, so S1–S4 marked Watched → S5 · E1. Uses the same rules as the show
- * page (lib/seasons.ts). Null when everything listed is watched.
+ * TV: the episode after the furthest one you've watched, going season by season (skipping any after it you've
+ * already ticked). Earlier gaps don't pull it back: watched S5E4 → S5E5, even with S5E2 unticked. Nothing
+ * watched yet → the first episode. Seasons marked Watched count as watched; Ignored seasons are skipped. Uses the
+ * same rules as the show page (lib/seasons.ts). Null when everything after the furthest watched is watched.
  */
 export function nextEpisode(item: UserItem): { season: number; episode: number } | null {
-  const seasons = seasonsOf(item)
+  const seasons = seasonsOf(item).filter((s) => overrideOf(item, s.season_number) !== 'ignored')
   if (seasons.length === 0) return null
-  for (const s of seasons) {
-    if (overrideOf(item, s.season_number) === 'ignored') continue
-    // Episodes can be ticked one by one, so the first gap, not the count, is next.
-    for (let e = 1; e <= s.episode_count; e++) if (!episodeWatched(item, s.season_number, e)) return { season: s.season_number, episode: e }
+  // The furthest watched episode, as [season index, episode].
+  let at: [number, number] | null = null
+  for (let i = seasons.length - 1; i >= 0 && !at; i--)
+    for (let e = seasons[i].episode_count; e >= 1; e--)
+      if (episodeWatched(item, seasons[i].season_number, e)) {
+        at = [i, e]
+        break
+      }
+  for (let i = at ? at[0] : 0; i < seasons.length; i++) {
+    const s = seasons[i]
+    for (let e = at && i === at[0] ? at[1] + 1 : 1; e <= s.episode_count; e++)
+      if (!episodeWatched(item, s.season_number, e)) return { season: s.season_number, episode: e }
   }
   return null
 }

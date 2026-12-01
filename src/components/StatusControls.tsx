@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { ConfirmDialog } from './ConfirmDialog'
 import clsx from 'clsx'
 import { PriorityScale } from './PriorityScale'
 import { Check, Library, RotateCcw, Star, ThumbsDown, ThumbsUp } from 'lucide-react'
@@ -11,7 +12,7 @@ import { episodeCode } from '../lib/release'
 import { upNext } from '../lib/home'
 import { useKeys, useStatusKeys } from '../lib/shortcuts'
 import { toast } from '../lib/toast'
-import { completion, isOngoing, seasonsOf, watchEpisodePatch } from '../lib/seasons'
+import { airedCounter, completion, episodeWatched, isOngoing, overrideOf, seasonsOf, tickEpisodePatch, watchEpisodePatch } from '../lib/seasons'
 import { type MediaType, type Progress, type UserItem } from '../types'
 import { labelClass, Segmented, ArchiveButton, Toggle, Notes, useSaver, SaveState } from './trackingParts'
 import { latestAired, TvProgressSection, NextUp } from './TvProgress'
@@ -87,40 +88,67 @@ export function StatusControls({ item }: { item: UserItem }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [plexWatch.data, item.id, item.progress, item.plexSync])
 
-  // Status change, from a tap or the number keys. TV marked done by hand → up to the latest aired episode (Plex
-  // keeps control while syncing).
+  // Status change, from a tap or the number keys. A show marked Caught up / Watched gets every aired episode marked
+  // watched (ignored seasons aside). Synced with Plex / Jellyfin, the ones the server doesn't have as watched are
+  // held as watched by hand, so sync keeps them and still moves "watched up to" from what you watch there.
   const setProgress = (progress: Progress) => {
-    const caughtUp =
-      type === 'tv' && (progress === 'completed' || progress === 'caught_up') && !plexSyncActive
-        ? latestAired(item, seasons)
-        : null
-    const cur = item.tvProgress
-    // Episodes left unticked by hand are part of what "caught up" marks watched.
-    const gaps = Object.values(item.episodeOverrides ?? {}).includes(false)
-    const moves = !!caughtUp && (gaps || !cur || cur.season !== caughtUp.season || cur.episode !== caughtUp.episode)
-    if (progress === item.progress && !moves) return
+    const done = type === 'tv' && (progress === 'completed' || progress === 'caught_up')
+    const cur = item.tvProgress ?? null
+    const c = done ? completion(item, seasons) : null
+    const left = c ? c.aired - c.watched - c.ignored : 0
+    let marks: ItemPatch | null = null
+    if (done && !plexSyncActive) {
+      const to = latestAired(item, seasons)
+      const moves = !!to && (left > 0 || !cur || cur.season !== to.season || cur.episode !== to.episode)
+      if (moves) {
+        // Up to the latest aired episode, with no gaps or "Unwatched" seasons left (ignored seasons stay ignored).
+        const keep = Object.fromEntries(Object.entries(item.seasonOverrides ?? {}).filter(([, v]) => v === 'ignored'))
+        marks = { tvProgress: to, episodeOverrides: {}, seasonOverrides: keep }
+      }
+    } else if (done && left > 0) {
+      const w = plexWatch.data
+      const have = w?.configured && w.found ? w.have : undefined
+      const seen = w?.configured && w.found ? w.seen : undefined
+      const airedIn = airedCounter(item)
+      let next: UserItem = item
+      for (const s of seasons) {
+        const n = s.season_number
+        if (overrideOf(item, n) === 'ignored') continue
+        for (let e = 1, aired = airedIn(s); e <= aired; e++) {
+          if (episodeWatched(next, n, e)) continue
+          const onServer = !!have?.[n]?.includes(e)
+          next = { ...next, ...tickEpisodePatch(next, n, e, true, onServer && !seen?.[n]?.includes(e)) }
+        }
+      }
+      marks = { episodeOverrides: next.episodeOverrides ?? {} }
+    }
+    if (progress === item.progress && !marks) return
+    // Marking episodes watched you haven't ticked: say how many first, and let the status change on its own.
+    if (marks && left > 0) return setAsking({ progress, marks, left })
+    apply(progress, marks, left)
+  }
+  const [asking, setAsking] = useState<{ progress: Progress; marks: ItemPatch; left: number } | null>(null)
+  const apply = (progress: Progress, marks: ItemPatch | null, left: number) => {
+    const cur = item.tvProgress ?? null
     // Every change says what it did, with Undo that puts back the status, place and dates exactly (Want to…
     // clears the started and finished dates, so a stray key mustn't lose them).
-    const before = { progress: item.progress, tvProgress: cur ?? null, episodeOverrides: item.episodeOverrides ?? {}, dates: datesOf(item) }
+    const before = {
+      progress: item.progress,
+      tvProgress: cur,
+      episodeOverrides: item.episodeOverrides ?? {},
+      seasonOverrides: item.seasonOverrides ?? {},
+      dates: datesOf(item),
+    }
     // The toast comes with the save, so it also shows when a failed save goes through on Retry.
-    if (!moves)
-      return void save({ progress }, () =>
-        toast({
-          message: `Set to ${statusLabel(progress, type)}`,
-          key: item.id,
-          action: { label: 'Undo', onClick: () => void save(before) },
-        }),
-      )
-    void save({ progress, tvProgress: caughtUp, episodeOverrides: {} }, () =>
-      toast({
-        message: (() => {
-          const c = completion(item, seasons)
-          const n = c.aired - c.watched - c.ignored
-          return n > 1 ? `Marked ${n} episodes watched, up to ${episodeCode(caughtUp!)}` : `Marked watched up to ${episodeCode(caughtUp!)}`
-        })(),
-        key: item.id,
-        action: { label: 'Undo', onClick: () => void save(before) },
-      }),
+    const message = !marks
+      ? `Set to ${statusLabel(progress, type)}`
+      : left > 1
+        ? `Marked ${left} episodes watched`
+        : left === 1
+          ? 'Marked 1 episode watched'
+          : `Marked watched up to ${episodeCode(marks.tvProgress!)}`
+    void save({ progress, ...marks }, () =>
+      toast({ message, key: item.id, action: { label: 'Undo', onClick: () => void save(before) } }),
     )
   }
   // Next episode watched, from the button or W. Undo puts back the episode (and status) from before.
@@ -226,6 +254,33 @@ export function StatusControls({ item }: { item: UserItem }) {
       )}
 
       {type === 'tv' && <NextUp item={item} mark={markNext} watch={plexWatch.data} sourceName={plexWatch.name} />}
+      {asking && (
+        <ConfirmDialog
+          title={`Mark ${asking.left === 1 ? '1 episode' : `${asking.left} episodes`} watched?`}
+          confirmLabel="Mark watched"
+          onConfirm={() => {
+            apply(asking.progress, asking.marks, asking.left)
+            setAsking(null)
+          }}
+          // Already at this status: there's no status-only change to make.
+          other={
+            asking.progress === item.progress
+              ? undefined
+              : {
+                  label: 'Only change the status',
+                  onClick: () => {
+                    apply(asking.progress, null, 0)
+                    setAsking(null)
+                  },
+                }
+          }
+          onClose={() => setAsking(null)}
+        >
+          {statusLabel(asking.progress, type)} marks every aired episode watched, including{' '}
+          {asking.left === 1 ? 'the one' : `the ${asking.left}`} you haven’t ticked
+          {plexSyncActive ? `. ${plexWatch.name} keeps tracking what you watch next` : ''}.
+        </ConfirmDialog>
+      )}
 
       {type === 'tv' && (
         <TvProgressSection

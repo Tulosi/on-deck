@@ -1,0 +1,79 @@
+// A small "are you sure?" box: a title, a line saying what will happen, the main answer, and optionally a second
+// one. Close (X), Esc and a click outside all cancel. Mount it to ask; unmount it (onClose / an answer) to dismiss.
+import { useEffect, useId, useRef, type ReactNode } from 'react'
+import { X } from 'lucide-react'
+
+export function ConfirmDialog({
+  title,
+  children,
+  confirmLabel = 'Confirm',
+  onConfirm,
+  other,
+  onClose,
+}: {
+  title: string
+  children: ReactNode
+  confirmLabel?: string
+  onConfirm: () => void
+  /** A second answer, shown under the main one. */
+  other?: { label: string; onClick: () => void }
+  onClose: () => void
+}) {
+  const ref = useRef<HTMLDialogElement>(null)
+  const titleId = useId()
+  const close = useRef(onClose)
+  useEffect(() => {
+    close.current = onClose
+  })
+  useEffect(() => {
+    const d = ref.current
+    if (d && !d.open) d.showModal()
+    // The answer you came for is the main button: start there (showModal would pick Close, the first one).
+    d?.querySelector<HTMLButtonElement>('[data-confirm]')?.focus()
+    // Esc: handled as Close (the dialog is ours to remove, so it never closes itself natively).
+    const cancel = (e: Event) => {
+      e.preventDefault()
+      close.current()
+    }
+    d?.addEventListener('cancel', cancel)
+    return () => d?.removeEventListener('cancel', cancel)
+  }, [])
+  return (
+    <dialog
+      ref={ref}
+      aria-labelledby={titleId}
+      // A click on the backdrop (the dialog element itself, outside the panel) closes it.
+      onClick={(e) => e.target === ref.current && onClose()}
+      className="pop-in m-auto w-[calc(100%-2rem)] max-w-xs rounded-xl border border-line bg-surface p-0 text-fg shadow-2xl backdrop:bg-black/60"
+    >
+      <div className="p-4">
+        <div className="flex items-start justify-between gap-3">
+          <h2 id={titleId} className="text-base font-semibold">
+            {title}
+          </h2>
+          <button type="button" aria-label="Close" onClick={onClose} className="hit -mt-0.5 text-muted hover:text-fg">
+            <X className="size-4" />
+          </button>
+        </div>
+        <p className="mt-1 text-sm text-muted">{children}</p>
+        <button
+          type="button"
+          data-confirm
+          onClick={onConfirm}
+          className="mt-4 h-10 w-full rounded-md bg-accent px-4 text-sm font-semibold text-accent-fg hover:brightness-105 active:scale-[0.98]"
+        >
+          {confirmLabel}
+        </button>
+        {other && (
+          <button
+            type="button"
+            onClick={other.onClick}
+            className="mt-2 h-10 w-full rounded-md border border-line px-4 text-sm text-fg hover:bg-raised active:scale-[0.98]"
+          >
+            {other.label}
+          </button>
+        )}
+      </div>
+    </dialog>
+  )
+}

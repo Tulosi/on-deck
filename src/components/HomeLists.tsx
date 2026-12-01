@@ -33,10 +33,11 @@ function ListHeader({ id, title, href, more }: { id: string; title: string; href
 const MAX_ROWS = 5
 
 /** Continue, after the Up next card: compact rows with the next step's number on the right. */
-export function ContinueList({ items, total, href }: { items: UserItem[]; total: number; href: string }) {
-  const shown = useLeaving(items.slice(0, MAX_ROWS), (i) => i.id)
+export function ContinueList({ items, total, href, filter }: { items: UserItem[]; total: number; href: string; filter: string }) {
+  // A new type filter swaps the rows at once (`filter`); a title leaving otherwise folds away.
+  const shown = useLeaving(items.slice(0, MAX_ROWS), (i) => i.id, filter)
   // A title moving up into a place one just left (dismissed, finished, moved to Up next) lifts in.
-  const arrived = useArrivals(items.slice(0, MAX_ROWS).map((i) => i.id))
+  const arrived = useArrivals(items.slice(0, MAX_ROWS).map((i) => i.id), filter)
   if (shown.length === 0) return null
   return (
     <section aria-labelledby="continue" className="max-w-xl space-y-3">
@@ -101,9 +102,9 @@ function ContinueRow({ item, leaving, arriving }: { item: UserItem; leaving: boo
 }
 
 /** Next 7 days: a dated list of releases, premieres and new episodes. */
-export function WeekList({ upcoming, href }: { upcoming: Upcoming[]; href: string }) {
-  const shown = useLeaving(upcoming, (u) => u.item.id)
-  const arrived = useArrivals(upcoming.map((u) => u.item.id))
+export function WeekList({ upcoming, href, filter }: { upcoming: Upcoming[]; href: string; filter: string }) {
+  const shown = useLeaving(upcoming, (u) => u.item.id, filter)
+  const arrived = useArrivals(upcoming.map((u) => u.item.id), filter)
   if (shown.length === 0) return null
   return (
     <section aria-labelledby="week" className="max-w-xl space-y-2">

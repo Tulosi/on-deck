@@ -125,8 +125,8 @@ export function Home() {
           36rem, so the two stay together instead of splitting to the page edges). */}
       {(rest.length > 0 || week.length > 0) && (
         <div className="grid items-start gap-10 xl:grid-cols-[repeat(2,minmax(0,36rem))]">
-          <ContinueList items={rest} total={cont.length} href={`/library?status=in_progress${typeParam}`} />
-          <WeekList upcoming={week} href="/calendar?view=month" />
+          <ContinueList items={rest} total={cont.length} href={`/library?status=in_progress${typeParam}`} filter={typeParam} />
+          <WeekList upcoming={week} href="/calendar?view=month" filter={typeParam} />
         </div>
       )}
       {/* Wide screens: the two short-by-design rows (last 7 days, stalled lately) share a line. The first is only as wide

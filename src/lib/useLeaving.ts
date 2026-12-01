@@ -53,9 +53,9 @@ export interface Shown<T> {
  * already includes them. Otherwise a list that empties would render nothing for a moment: its row would leave the
  * page and come straight back as a new element, which flashed.
  */
-export function useLeaving<T>(list: T[], keyOf: (item: T) => string): Shown<T>[] {
+export function useLeaving<T>(list: T[], keyOf: (item: T) => string, reset = ''): Shown<T>[] {
   const sig = list.map(keyOf).join('\n')
-  const [prev, setPrev] = useState({ sig, list })
+  const [prev, setPrev] = useState({ sig, list, reset })
   const [leaving, setLeaving] = useState<{ item: T; key: string; index: number; at: number }[]>([])
   // The latest items, so a leaver shows as it last was (not as it was when the keys last changed).
   const latest = useRef(list)
@@ -63,12 +63,17 @@ export function useLeaving<T>(list: T[], keyOf: (item: T) => string): Shown<T>[]
     latest.current = list
   })
 
-  if (sig !== prev.sig) {
+  if (reset !== prev.reset) {
+    // A new filter: the list is simply a different list now. Holding the old entries while the new ones come in
+    // would make it longer for a moment, pushing everything below it down and back.
+    setPrev({ sig, list, reset })
+    if (leaving.length) setLeaving([])
+  } else if (sig !== prev.sig) {
     const now = new Set(list.map(keyOf))
     const before = prev.sig === latest.current.map(keyOf).join('\n') ? latest.current : prev.list
     const at = performance.now()
     const gone = before.map((item, index) => ({ item, key: keyOf(item), index, at })).filter((e) => !now.has(e.key))
-    setPrev({ sig, list })
+    setPrev({ sig, list, reset })
     if (gone.length) setLeaving((cur) => [...cur.filter((c) => !now.has(c.key) && !gone.some((g) => g.key === c.key)), ...gone])
   }
 
@@ -84,6 +89,7 @@ export function useLeaving<T>(list: T[], keyOf: (item: T) => string): Shown<T>[]
   }, [leaving])
 
   const shown: Shown<T>[] = list.map((item) => ({ item, key: keyOf(item), leaving: false }))
+  if (reset !== prev.reset) return shown
   const present = new Set(shown.map((s) => s.key))
   for (const l of [...leaving].sort((a, b) => a.index - b.index)) {
     if (present.has(l.key)) continue
@@ -96,19 +102,24 @@ export function useLeaving<T>(list: T[], keyOf: (item: T) => string): Shown<T>[]
  * Keys that joined the list since the last render it was given (none on the first render, so a page loading doesn't
  * animate everything). For a title stepping into a place another one just left, e.g. after a dismissal.
  */
-export function useArrivals(keys: string[]): Set<string> {
+export function useArrivals(keys: string[], reset = ''): Set<string> {
   const prev = useRef<Set<string> | null>(null)
+  const lastReset = useRef(reset)
   const [arrived, setArrived] = useState<Set<string>>(() => new Set())
   const sig = keys.join('\n')
   useLayoutEffect(() => {
     const now = new Set(keys)
-    if (prev.current) {
+    if (lastReset.current !== reset) {
+      // A new filter swaps the list outright: nothing lifts in.
+      lastReset.current = reset
+      setArrived(new Set())
+    } else if (prev.current) {
       const fresh = keys.filter((k) => !prev.current!.has(k))
       if (fresh.length) setArrived(new Set(fresh))
     }
     prev.current = now
     // The joined keys stand in for the array, which is new on every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sig])
+  }, [sig, reset])
   return arrived
 }

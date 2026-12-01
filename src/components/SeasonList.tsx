@@ -61,6 +61,8 @@ export function SeasonList({
   const next = nextEpisode(item)
   const seen = watch?.configured && watch.found ? watch.seen : undefined
   const [confirming, setConfirming] = useState<{ season: number; episode: number; name: string } | null>(null)
+  // Room for the year after "Season N" only when some season has one, so the bars still line up.
+  const withYears = seasons.some((s) => !!s.air_date)
 
   return (
     <>
@@ -81,6 +83,7 @@ export function SeasonList({
           server={sourceName}
           next={next?.season === s.season_number ? next.episode : null}
           synced={synced}
+          withYears={withYears}
           save={save}
         />
       ))}
@@ -118,6 +121,7 @@ function SeasonRow({
   server,
   next,
   synced,
+  withYears,
   save,
 }: {
   item: UserItem
@@ -136,6 +140,7 @@ function SeasonRow({
   /** The Next up episode, when it's in this season. */
   next: number | null
   synced: boolean
+  withYears: boolean
   save: Save
 }) {
   const n = s.season_number
@@ -229,7 +234,7 @@ function SeasonRow({
 
   const header = (
     <>
-      <span className={clsx('flex w-24 shrink-0 items-center gap-1 text-sm', ignored ? 'text-faint line-through' : 'text-fg')}>
+      <span className={clsx('flex shrink-0 items-center gap-1 text-sm', withYears ? 'w-34' : 'w-24', ignored ? 'text-faint line-through' : 'text-fg')}>
         <ChevronRight
           aria-hidden="true"
           className={clsx(
@@ -239,6 +244,8 @@ function SeasonRow({
           )}
         />
         Season {n}
+        {/* The year it started airing (or is due to), quieter than the name. */}
+        {s.air_date && <span className="ml-1 text-xs text-faint tabular-nums">{s.air_date.slice(0, 4)}</span>}
       </span>
       <span
         role="img"

@@ -191,7 +191,8 @@ h1[tabindex='-1']:focus {
  * any transform a button already has alone. In the base layer, so a button's own transition or `active:scale-*`
  * classes still win (a button with `transition-colors` shrinks without easing, which is fine for a press).
  * Not on segmented options (their sliding indicator stays put), disabled buttons, or `.no-press` (calendar days,
- * which sit edge to edge in a grid).
+ * which sit edge to edge in a grid). Nor on full-width buttons (`w-full`, `flex-1`): shrinking a wide button pulls
+ * its edges several pixels in, so a press near an edge is released outside it and the click never happens.
  */
 @layer base {
   @media (prefers-reduced-motion: no-preference) {
@@ -200,7 +201,7 @@ h1[tabindex='-1']:focus {
       transition-duration: 160ms;
       transition-timing-function: var(--ease-out, ease-out);
     }
-    :where(button, [role='button'], summary):where(:active:not(:disabled, [role='radio'], [role='tab'], .no-press)) {
+    :where(button, [role='button'], summary):where(:active:not(:disabled, [role='radio'], [role='tab'], .no-press, .w-full, .flex-1)) {
       scale: 0.97;
     }
   }

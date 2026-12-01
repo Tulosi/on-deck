@@ -269,12 +269,14 @@ function SeasonRow({
         </div>
       ) : (
         // The season's name is the switch (the whole row, for an easy target): it unfolds the episodes beneath.
+        // Pressed, its contents shrink, not the row: a row this wide shrinking pulled its edge (where the arrow is)
+        // out from under the pointer, so the release landed outside it and the click never happened.
         <button
           type="button"
           aria-expanded={open}
           aria-controls={listId}
           onClick={onToggle}
-          className="group flex min-h-10 w-full items-center gap-3 rounded text-left hover:[&>span:first-child]:text-accent-ink sm:min-h-9"
+          className="group flex min-h-10 w-full items-center gap-3 rounded text-left hover:[&>span:first-child]:text-accent-ink sm:min-h-9 no-press motion-safe:[&:active>*]:scale-[0.97] [&>*]:transition-[scale] [&>*]:duration-150"
         >
           {header}
         </button>
@@ -335,7 +337,7 @@ function SeasonRow({
                       aria-label={`${episodeCode({ season: n, episode: e })} ${name}${isNext ? ' (next up)' : ''}`}
                       title={held(e) ? `Set by hand (${server} has it as ${seen?.has(e) ? 'watched' : 'not watched'})` : undefined}
                       onClick={() => (on && onServer(e) && seen?.has(e) && !held(e) ? onConfirmUnwatch(e, name) : tick(e, !on))}
-                      className="group flex min-h-10 min-w-0 flex-1 items-center gap-2.5 rounded text-left sm:min-h-8"
+                      className="group flex min-h-10 min-w-0 flex-1 items-center gap-2.5 rounded text-left sm:min-h-8 no-press motion-safe:[&:active>*]:scale-[0.97] [&>*]:transition-[scale] [&>*]:duration-150"
                     >
                       {label}
                     </button>

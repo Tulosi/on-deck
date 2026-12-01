@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { usePageTitle } from '../lib/usePageTitle'
 import { Link } from 'react-router-dom'
 import { HomeSkeleton } from '../components/LazyPage'
@@ -16,6 +16,7 @@ import { useFilters } from '../lib/useFilters'
 import { plainError } from '../lib/errors'
 import { useSnoozed } from '../lib/snooze'
 import { useFlipChildren } from '../lib/useFlipChildren'
+import { useScrollRoom } from '../lib/useScrollRoom'
 import { SampleWelcome } from '../components/SampleWelcome'
 import { useSampleCardOpen } from '../lib/sampleCard'
 import { progressSig, useHomeDismissed, type HomeRow } from '../lib/homeDismiss'
@@ -39,6 +40,9 @@ export function Home() {
   const [filters] = useFilters()
   const items = filters.types.length ? allItems.filter((i) => filters.types.includes(i.title.mediaType)) : allItems
   const typeParam = filters.types.length ? `&type=${filters.types.join(',')}` : ''
+  // Changing the filter shortens the page: don't let that pull the scroll position (and everything on screen) along.
+  const rootRef = useRef<HTMLDivElement>(null)
+  useScrollRoom(typeParam, rootRef)
   const fresh = useNewForYou(items, isSample)
   // Pick it back up? Each title can be put away for a month (Dismiss).
   const notNow = useSnoozed('stalled', 30)
@@ -98,7 +102,7 @@ export function Home() {
   const nothingGoingOn = cont.length === 0 && week.length === 0
 
   return (
-    <div className="space-y-10">
+    <div ref={rootRef} className="space-y-10">
       {isSample && <SampleWelcome />}
       {nothingGoingOn && (
         <div className="rounded-xl border border-line bg-surface px-5 py-4">

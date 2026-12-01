@@ -22,7 +22,8 @@ interface Check {
   message: string
 }
 
-const stateOf = (status: number): State => (status === 429 ? 'limited' : status === 401 || status === 403 ? 'refused' : status < 400 ? 'ok' : 'error')
+const stateOf = (status: number): State =>
+  status === 429 ? 'limited' : status === 401 || status === 403 ? 'refused' : status < 400 ? 'ok' : 'error'
 const MESSAGE: Record<State, string> = {
   ok: 'Working',
   limited: 'Rate limit or quota reached; requests are being refused for now',
@@ -58,7 +59,14 @@ async function run(service: string, label: string, fn: () => Promise<unknown>): 
   }
 }
 
-const off = (service: string, label: string, message = MESSAGE.off): Check => ({ service, label, state: 'off', status: null, ms: null, message })
+const off = (service: string, label: string, message = MESSAGE.off): Check => ({
+  service,
+  label,
+  state: 'off',
+  status: null,
+  ms: null,
+  message,
+})
 const env = (name: string) => Deno.env.get(name) ?? ''
 
 serve(async (req) => {
@@ -99,7 +107,11 @@ serve(async (req) => {
       return b?.errors ? { ...c, state: 'refused' as State, message: 'Token refused (it may have expired) — see docs/API-KEYS.md' } : c
     }),
     http('itad', 'IsThereAnyDeal (prices)', `https://api.isthereanydeal.com/games/lookup/v1?key=${env('ITAD_API_KEY')}&appid=367520`),
-    http('mdblist', 'MDBList (IMDb & RT scores)', `https://api.mdblist.com/tmdb/movie/603?apikey=${encodeURIComponent(env('MDBLIST_API_KEY'))}`),
+    http(
+      'mdblist',
+      'MDBList (IMDb & RT scores)',
+      `https://api.mdblist.com/tmdb/movie/603?apikey=${encodeURIComponent(env('MDBLIST_API_KEY'))}`,
+    ),
     http('steamstore', 'Steam store (prices, Deck)', 'https://store.steampowered.com/api/appdetails?appids=367520&filters=basic'),
     profile?.steam_id
       ? http(

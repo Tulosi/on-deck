@@ -91,11 +91,7 @@ export function PushControls() {
         <p className="text-sm text-muted">Not supported in this browser.</p>
       ) : (
         <>
-          <Toggle
-            checked={push.enabled}
-            onChange={(v) => void (v ? push.enable() : push.disable())}
-            label="Push to this device"
-          />
+          <Toggle checked={push.enabled} onChange={(v) => void (v ? push.enable() : push.disable())} label="Push to this device" />
           {push.enabled && (
             <div className="ml-7 flex flex-wrap items-center gap-3">
               <button
@@ -168,7 +164,11 @@ export function DefaultCollectionsSection() {
   const [layout, save] = useNavLayout()
   const hidden = new Set(layout.hidden ?? [])
   return (
-    <Section id="collections" title="Default collections" description="Waitlist, Early Access and Deals fill themselves from your library. Turn off any you don’t want.">
+    <Section
+      id="collections"
+      title="Default collections"
+      description="Waitlist, Early Access and Deals fill themselves from your library. Turn off any you don’t want."
+    >
       <div className="space-y-3">
         {BUILTIN_COLLECTIONS.map((c) => (
           <Toggle
@@ -206,11 +206,7 @@ export function NotificationsSection() {
   // Stable, so the slider's save timer isn't reset on every render.
   const saveDealPct = useCallback((pct: number) => void set({ deep_discount_pct: pct }), [])
   return (
-    <Section
-      id="notifications"
-      title="Notifications"
-      description="Get alerts under the bell for the movies, shows and games you track."
-    >
+    <Section id="notifications" title="Notifications" description="Get alerts under the bell for the movies, shows and games you track.">
       {profile.isLoading ? (
         // The note, the price alerts heading and its switches, where each will be.
         <Loading label="Loading notifications" className="space-y-3">
@@ -231,18 +227,18 @@ export function NotificationsSection() {
           <p className="text-xs text-muted">
             {profile.data?.timezone ? (
               <>
-                “Out today” alerts follow your time zone, <span className="text-fg">{profile.data.timezone.replace(/_/g, ' ')}</span>, saved from the last device you opened On Deck on.
+                “Out today” alerts follow your time zone, <span className="text-fg">{profile.data.timezone.replace(/_/g, ' ')}</span>, saved
+                from the last device you opened On Deck on.
               </>
             ) : (
-              <>“Out today” alerts follow your region’s time until a device saves yours. Opening On Deck on your phone or computer does that.</>
+              <>
+                “Out today” alerts follow your region’s time until a device saves yours. Opening On Deck on your phone or computer does
+                that.
+              </>
             )}
           </p>
           <p className="text-xs font-medium text-muted">Price alerts for games you want</p>
-          <Toggle
-            checked={settings.price_low !== false}
-            onChange={(v) => set({ price_low: v })}
-            label="Lowest price ever"
-          />
+          <Toggle checked={settings.price_low !== false} onChange={(v) => set({ price_low: v })} label="Lowest price ever" />
           <Toggle
             checked={settings.deep_discount !== false}
             onChange={(v) => set({ deep_discount: v })}

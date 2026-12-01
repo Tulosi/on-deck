@@ -71,7 +71,11 @@ export function syncedTicks(item: PlexItemState, pointer: Ep | null, w: PlexWatc
       }
       delete ticks[key]
       const base =
-        o === 'watched' ? true : o === 'unwatched' ? false : !!pointer && (s < pointer.season || (s === pointer.season && e <= pointer.episode))
+        o === 'watched'
+          ? true
+          : o === 'unwatched'
+            ? false
+            : !!pointer && (s < pointer.season || (s === pointer.season && e <= pointer.episode))
       if (seen.has(e) !== base) ticks[key] = seen.has(e)
     }
   }

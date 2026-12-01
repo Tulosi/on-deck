@@ -179,7 +179,13 @@ export function BulkBar({
         {manual.length > 0 && (
           <label className="flex items-center gap-1 text-muted">
             <Layers className="size-4" aria-hidden />
-            <select aria-label="Add to collection" disabled={n === 0} value="" onChange={(e) => void addTo(e.target.value)} className={selectClass}>
+            <select
+              aria-label="Add to collection"
+              disabled={n === 0}
+              value=""
+              onChange={(e) => void addTo(e.target.value)}
+              className={selectClass}
+            >
               <option value="" disabled>
                 Add to…
               </option>
@@ -214,7 +220,12 @@ export function BulkBar({
         >
           <Trash2 className="size-3.5" /> Remove
         </button>
-        <button type="button" onClick={onDone} aria-label="Stop selecting" className="grid size-8 place-items-center rounded-md text-muted hover:text-fg">
+        <button
+          type="button"
+          onClick={onDone}
+          aria-label="Stop selecting"
+          className="grid size-8 place-items-center rounded-md text-muted hover:text-fg"
+        >
           <X className="size-4" />
         </button>
       </div>

@@ -60,7 +60,7 @@ export default function EpisodesMock() {
   const setSeason = (s: Season, on: boolean) => {
     const before = watched
     const next = new Set(watched)
-    for (const e of s.eps) if (e.avail !== 'unaired') (on ? next.add(key(s.n, e.n)) : next.delete(key(s.n, e.n)))
+    for (const e of s.eps) if (e.avail !== 'unaired') on ? next.add(key(s.n, e.n)) : next.delete(key(s.n, e.n))
     undoable({
       message: `Season ${s.n} marked ${on ? 'watched' : 'unwatched'}`,
       hide: () => setWatched(next),
@@ -78,7 +78,8 @@ export default function EpisodesMock() {
 
   // Next up: the first aired episode not ticked.
   let nextUp: { s: number; e: Ep } | null = null
-  for (const s of SEASONS) for (const e of s.eps) if (!nextUp && e.avail !== 'unaired' && !watched.has(key(s.n, e.n))) nextUp = { s: s.n, e }
+  for (const s of SEASONS)
+    for (const e of s.eps) if (!nextUp && e.avail !== 'unaired' && !watched.has(key(s.n, e.n))) nextUp = { s: s.n, e }
   const airedAll = SEASONS.flatMap((s) => s.eps.filter((e) => e.avail !== 'unaired').map((e) => key(s.n, e.n)))
   const watchedAll = airedAll.filter((k) => watched.has(k)).length
   const nextAvail = nextUp && server ? availOf(nextUp.s, nextUp.e) : null
@@ -156,11 +157,19 @@ export default function EpisodesMock() {
                     onClick={() => flip(s.n)}
                     className="hit -ml-1 flex w-24 shrink-0 items-center gap-1 rounded text-left text-sm text-fg hover:text-accent-ink"
                   >
-                    <ChevronRight className={clsx('size-3.5 shrink-0 text-muted transition-transform duration-200 motion-reduce:transition-none', isOpen && 'rotate-90')} />
+                    <ChevronRight
+                      className={clsx(
+                        'size-3.5 shrink-0 text-muted transition-transform duration-200 motion-reduce:transition-none',
+                        isOpen && 'rotate-90',
+                      )}
+                    />
                     Season {s.n}
                   </button>
                   <div className="h-1 flex-1 overflow-hidden rounded-full bg-raised">
-                    <div className={clsx('bar-fill h-full', done ? 'bg-good' : 'bg-accent-ink')} style={{ width: `${aired.length ? (w / aired.length) * 100 : 0}%` }} />
+                    <div
+                      className={clsx('bar-fill h-full', done ? 'bg-good' : 'bg-accent-ink')}
+                      style={{ width: `${aired.length ? (w / aired.length) * 100 : 0}%` }}
+                    />
                   </div>
                   {/* Folded, a season with gaps on the server says so; open, the rows say it themselves. */}
                   {missing > 0 && !isOpen && <span className="shrink-0 text-xs text-warn">{missing} missing</span>}
@@ -201,7 +210,10 @@ export default function EpisodesMock() {
                             <Check className="size-3" strokeWidth={2.5} />
                           </span>
                           <span className="w-5 shrink-0 text-xs text-faint tabular-nums">{String(e.n).padStart(2, '0')}</span>
-                          <span title={e.name} className={clsx('min-w-0 flex-1 truncate text-sm', !out ? 'text-faint' : on ? 'text-muted' : 'text-fg')}>
+                          <span
+                            title={e.name}
+                            className={clsx('min-w-0 flex-1 truncate text-sm', !out ? 'text-faint' : on ? 'text-muted' : 'text-fg')}
+                          >
                             {e.name}
                           </span>
                         </>
@@ -236,7 +248,9 @@ export default function EpisodesMock() {
                           ) : avail === 'requested' ? (
                             <span className="shrink-0 text-xs text-muted">Requested</span>
                           ) : (
-                            <span className="shrink-0 text-xs text-faint tabular-nums">{out ? shortDate(e.aired) : `Out ${shortDate(e.aired)}`}</span>
+                            <span className="shrink-0 text-xs text-faint tabular-nums">
+                              {out ? shortDate(e.aired) : `Out ${shortDate(e.aired)}`}
+                            </span>
                           )}
                         </li>
                       )

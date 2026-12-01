@@ -19,12 +19,32 @@ type Svc = {
 }
 
 const media: Svc[] = [
-  { id: 'plex', name: 'Plex', blurb: 'See what’s on your Plex, sync what you’ve watched, request what isn’t there.', connected: { to: 'Home Server', details: 'Signed in as plexfan · 1 of 2 servers' } },
-  { id: 'jellyfin', name: 'Jellyfin', blurb: 'See what’s on your Jellyfin and sync what you’ve watched.', connected: { to: 'NAS', details: 'media.example.com · signed in as admin' } },
-  { id: 'emby', name: 'Emby', blurb: 'See what’s on your Emby and sync what you’ve watched.', blocked: 'On Deck links one of Jellyfin or Emby at a time. Disconnect Jellyfin to add Emby.' },
+  {
+    id: 'plex',
+    name: 'Plex',
+    blurb: 'See what’s on your Plex, sync what you’ve watched, request what isn’t there.',
+    connected: { to: 'Home Server', details: 'Signed in as plexfan · 1 of 2 servers' },
+  },
+  {
+    id: 'jellyfin',
+    name: 'Jellyfin',
+    blurb: 'See what’s on your Jellyfin and sync what you’ve watched.',
+    connected: { to: 'NAS', details: 'media.example.com · signed in as admin' },
+  },
+  {
+    id: 'emby',
+    name: 'Emby',
+    blurb: 'See what’s on your Emby and sync what you’ve watched.',
+    blocked: 'On Deck links one of Jellyfin or Emby at a time. Disconnect Jellyfin to add Emby.',
+  },
 ]
 const games: Svc[] = [
-  { id: 'steam', name: 'Steam', blurb: 'Mark the games you own and track play time.', connected: { to: 'GabeFan42', details: '312 games · last checked 2 hours ago' } },
+  {
+    id: 'steam',
+    name: 'Steam',
+    blurb: 'Mark the games you own and track play time.',
+    connected: { to: 'GabeFan42', details: '312 games · last checked 2 hours ago' },
+  },
   { id: 'gog', name: 'GOG', blurb: 'Mark the games you own on GOG and pick up GOG Galaxy play time.' },
 ]
 
@@ -122,7 +142,13 @@ function Details({ s }: { s: Svc }) {
 function AddForm({ s, onCancel }: { s: Svc; onCancel: () => void }) {
   if (s.blocked) return <p className="text-sm text-muted">{s.blocked}</p>
   const fields =
-    s.id === 'emby' ? ['emby.example.com', 'Username', 'Password'] : s.id === 'jellyfin' ? ['jellyfin.example.com'] : s.id === 'gog' ? ['GOG username'] : []
+    s.id === 'emby'
+      ? ['emby.example.com', 'Username', 'Password']
+      : s.id === 'jellyfin'
+        ? ['jellyfin.example.com']
+        : s.id === 'gog'
+          ? ['GOG username']
+          : []
   const hint: Record<Id, string> = {
     plex: 'Opens Plex to approve On Deck. Nothing to type.',
     jellyfin: 'Needs a public https address, with Quick Connect turned on in Jellyfin.',
@@ -135,7 +161,13 @@ function AddForm({ s, onCancel }: { s: Svc; onCancel: () => void }) {
       {fields.length > 0 && (
         <div className="flex flex-wrap gap-2">
           {fields.map((f) => (
-            <input key={f} placeholder={f} aria-label={f} type={f === 'Password' ? 'password' : 'text'} className={clsx(inputClass, 'min-w-0 flex-[1_1_12rem]')} />
+            <input
+              key={f}
+              placeholder={f}
+              aria-label={f}
+              type={f === 'Password' ? 'password' : 'text'}
+              className={clsx(inputClass, 'min-w-0 flex-[1_1_12rem]')}
+            />
           ))}
         </div>
       )}
@@ -166,7 +198,13 @@ function useOpen(initial: Id | null = null) {
 
 function VersionA() {
   const [set, setSet] = useState<Set<Id>>(new Set())
-  const toggle = (id: Id) => setSet((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n })
+  const toggle = (id: Id) =>
+    setSet((s) => {
+      const n = new Set(s)
+      if (n.has(id)) n.delete(id)
+      else n.add(id)
+      return n
+    })
   const close = () => setSet(new Set())
   const open = { has: (id: Id) => set.has(id) }
   return (
@@ -186,7 +224,12 @@ function VersionA() {
                       <Status s={s} />
                     </div>
                     {s.connected ? (
-                      <button type="button" onClick={() => toggle(s.id)} aria-expanded={isOpen} className={clsx(buttonClass, 'border-transparent text-muted')}>
+                      <button
+                        type="button"
+                        onClick={() => toggle(s.id)}
+                        aria-expanded={isOpen}
+                        className={clsx(buttonClass, 'border-transparent text-muted')}
+                      >
                         Details
                         <ChevronDown className={clsx('size-4 transition-transform', isOpen && 'rotate-180')} />
                       </button>
@@ -242,7 +285,13 @@ function VersionB() {
                     <Mark name={s.name} on={!!s.connected} />
                     <span className="min-w-0 flex-1">
                       <span className="block font-semibold text-fg">{s.name}</span>
-                      {s.connected ? <Status s={s} /> : <span className="flex items-center gap-1 text-sm text-accent-ink"><Plus className="size-3.5" /> Add</span>}
+                      {s.connected ? (
+                        <Status s={s} />
+                      ) : (
+                        <span className="flex items-center gap-1 text-sm text-accent-ink">
+                          <Plus className="size-3.5" /> Add
+                        </span>
+                      )}
                     </span>
                     <ChevronDown className={clsx('size-4 shrink-0 text-faint transition-transform', isOpen && 'rotate-180')} />
                   </button>
@@ -257,7 +306,12 @@ function VersionB() {
                       <p className="font-semibold text-fg">{sel.connected ? sel.name : `Add ${sel.name}`}</p>
                       <p className="text-sm text-muted">{sel.blurb}</p>
                     </div>
-                    <button type="button" onClick={close} aria-label="Close" className="grid size-9 shrink-0 place-items-center rounded-md text-muted hover:text-fg">
+                    <button
+                      type="button"
+                      onClick={close}
+                      aria-label="Close"
+                      className="grid size-9 shrink-0 place-items-center rounded-md text-muted hover:text-fg"
+                    >
                       <X className="size-4" />
                     </button>
                   </div>
@@ -290,7 +344,12 @@ function VersionC() {
                 const isOpen = open === s.id
                 return (
                   <li key={s.id}>
-                    <button type="button" onClick={() => toggle(s.id)} aria-expanded={isOpen} className="flex min-h-14 w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-raised/50">
+                    <button
+                      type="button"
+                      onClick={() => toggle(s.id)}
+                      aria-expanded={isOpen}
+                      className="flex min-h-14 w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-raised/50"
+                    >
                       <span className="w-20 shrink-0 font-semibold text-fg">{s.name}</span>
                       <span className="min-w-0 flex-1">
                         <Status s={s} />
@@ -400,7 +459,13 @@ function VersionD() {
                   style={{ viewTransitionName: `card-${s.id}` }}
                   className={clsx(
                     'rounded-xl border bg-surface',
-                    isOpen ? 'border-accent sm:col-span-3' : s.blocked ? 'border-line border-dashed opacity-70' : s.connected ? 'border-line' : 'border-field',
+                    isOpen
+                      ? 'border-accent sm:col-span-3'
+                      : s.blocked
+                        ? 'border-line border-dashed opacity-70'
+                        : s.connected
+                          ? 'border-line'
+                          : 'border-field',
                   )}
                 >
                   {isOpen ? (
@@ -410,7 +475,12 @@ function VersionD() {
                           <h4 className="text-xl font-semibold tracking-tight text-fg">{s.name}</h4>
                           <p className="mt-0.5 text-sm text-muted">{s.blurb}</p>
                         </div>
-                        <button type="button" onClick={close} aria-label={`Close ${s.name}`} className="grid size-11 shrink-0 place-items-center rounded-full text-muted hover:bg-raised hover:text-fg sm:size-9">
+                        <button
+                          type="button"
+                          onClick={close}
+                          aria-label={`Close ${s.name}`}
+                          className="grid size-11 shrink-0 place-items-center rounded-full text-muted hover:bg-raised hover:text-fg sm:size-9"
+                        >
                           <X className="size-4" />
                         </button>
                       </div>
@@ -477,7 +547,13 @@ function Logo({ id, className = 'size-9' }: { id: Id; className?: string }) {
     gog: 'M7.15 15.24H4.36a.4.4 0 0 0-.4.4v2c0 .21.18.4.4.4h2.8v1.32h-3.5c-.56 0-1.02-.46-1.02-1.030v-3.39c0-.56.46-1.02 1.03-1.02h3.48v1.32zM8.16 11.54c0 .58-.47 1.05-1.05 1.05H2.63v-1.35h3.78a.4.4 0 0 0 .4-.4V6.39a.4.4 0 0 0-.4-.4H4.39a.4.4 0 0 0-.41.4v2.02c0 .23.18.4.4.4H6v1.35H3.68c-.58 0-1.05-.46-1.05-1.04V5.68c0-.57.47-1.04 1.05-1.04H7.1c.58 0 1.05.47 1.05 1.04v5.86zM21.36 19.36h-1.32v-4.12h-.93a.4.4 0 0 0-.4.4v3.72h-1.33v-4.12h-.93a.4.4 0 0 0-.4.4v3.72h-1.33v-4.42c0-.56.46-1.02 1.03-1.02h5.61v5.44zM21.37 11.54c0 .58-.47 1.05-1.05 1.05h-4.48v-1.35h3.78a.4.4 0 0 0 .4-.4V6.39a.4.4 0 0 0-.4-.4h-2.03a.4.4 0 0 0-.4.4v2.02c0 .23.18.4.4.4h1.62v1.35H16.9c-.58 0-1.05-.46-1.05-1.04V5.68c0-.57.47-1.04 1.050-1.04h3.43c.58 0 1.05.47 1.05 1.04v5.86zM13.72 4.64h-3.44c-.58 0-1.04.47-1.04 1.04v3.44c0 .58.46 1.04 1.04 1.04h3.44c.57 0 1.04-.46 1.04-1.04V5.68c0-.57-.47-1.04-1.04-1.04m-.3 1.75v2.02a.4.4 0 0 1-.4.4h-2.03a.4.4 0 0 1-.4-.4V6.4c0-.22.17-.4.4-.4H13c.23 0 .4.18.4.4zM12.63 13.92H9.24c-.57 0-1.03.46-1.03 1.02v3.39c0 .57.46 1.03 1.03 1.03h3.39c.57 0 1.03-.46 1.03-1.03v-3.39c0-.56-.46-1.02-1.030-1.02m-.3 1.72v2a.4.4 0 0 1-.4.4v-.01H9.94a.4.4 0 0 1-.4-.4v-1.99c0-.22.18-.4.4-.4h2c.22 0 .4.18.4.4z',
   }
   return (
-    <span aria-hidden="true" className={clsx('grid shrink-0 place-items-center rounded-lg bg-accent/12 text-[color-mix(in_srgb,var(--color-accent-ink)_50%,var(--color-fg))] ring-1 ring-accent/25 ring-inset', className)}>
+    <span
+      aria-hidden="true"
+      className={clsx(
+        'grid shrink-0 place-items-center rounded-lg bg-accent/12 text-[color-mix(in_srgb,var(--color-accent-ink)_50%,var(--color-fg))] ring-1 ring-accent/25 ring-inset',
+        className,
+      )}
+    >
       <svg viewBox="0 0 24 24" fill="currentColor" className="size-[58%]">
         <path d={path[id]} />
       </svg>
@@ -533,7 +609,7 @@ function useFoldAway() {
     toggle: (id: Id, focusForm = false) => {
       set(open === id ? null : id)
       if (open !== id && focusForm)
-        setTimeout(() => (ref.current?.querySelector<HTMLElement>('form input, form button[type=submit]'))?.focus(), 350)
+        setTimeout(() => ref.current?.querySelector<HTMLElement>('form input, form button[type=submit]')?.focus(), 350)
     },
     close,
     /** Open another item (e.g. Emby's "Manage Jellyfin") and move focus to that item's button. */
@@ -546,7 +622,6 @@ function useFoldAway() {
     toggleProps: (id: Id) => ({ 'data-fold-toggle': id, ref: (el: HTMLElement | null) => void toggles.current.set(id, el) }),
   }
 }
-
 
 /** One line under "Not set up" on cards, so every closed card is three lines tall. */
 const tagline: Record<Id, string> = {
@@ -646,9 +721,7 @@ function ChangeOrDisconnect({ what, address }: { what: string; address?: string 
       <button
         type="button"
         aria-label={`Disconnect ${what}`}
-        onClick={() =>
-          undoable({ message: `Disconnected ${what}`, hide: () => {}, restore: () => {}, commit: async () => {} })
-        }
+        onClick={() => undoable({ message: `Disconnected ${what}`, hide: () => {}, restore: () => {}, commit: async () => {} })}
         className={clsx(quietButtonClass, !address && '-ml-2')}
       >
         Disconnect
@@ -765,7 +838,9 @@ function PhoneRows() {
                         className={clsx(buttonClass, 'min-w-11 justify-center px-2.5', s.connected && 'border-transparent text-muted')}
                       >
                         {s.connected ? (
-                          <ChevronDown className={clsx('size-5 transition-transform motion-reduce:transition-none', isOpen && 'rotate-180')} />
+                          <ChevronDown
+                            className={clsx('size-5 transition-transform motion-reduce:transition-none', isOpen && 'rotate-180')}
+                          />
                         ) : isOpen ? (
                           <X className="size-4" />
                         ) : (
@@ -835,7 +910,11 @@ function DesktopCards() {
                   <div className="mt-3">
                     {s.connected ? (
                       <div className="flex gap-2">
-                        <button type="button" aria-label={`Import from ${s.name}`} className={clsx(buttonClass, 'min-w-0 flex-auto justify-center gap-1.5 px-2.5')}>
+                        <button
+                          type="button"
+                          aria-label={`Import from ${s.name}`}
+                          className={clsx(buttonClass, 'min-w-0 flex-auto justify-center gap-1.5 px-2.5')}
+                        >
                           Import
                         </button>
                         <button
@@ -844,10 +923,16 @@ function DesktopCards() {
                           onClick={() => f.toggle(s.id)}
                           aria-expanded={isOpen}
                           aria-label={`${s.name} settings`}
-                          className={clsx(buttonClass, 'min-w-0 flex-auto justify-center gap-1.5 px-2.5 text-muted hover:text-fg', isOpen && 'border-accent-ink text-fg')}
+                          className={clsx(
+                            buttonClass,
+                            'min-w-0 flex-auto justify-center gap-1.5 px-2.5 text-muted hover:text-fg',
+                            isOpen && 'border-accent-ink text-fg',
+                          )}
                         >
                           Manage
-                          <ChevronDown className={clsx('size-4 transition-transform motion-reduce:transition-none', isOpen && 'rotate-180')} />
+                          <ChevronDown
+                            className={clsx('size-4 transition-transform motion-reduce:transition-none', isOpen && 'rotate-180')}
+                          />
                         </button>
                       </div>
                     ) : s.blocked ? (
@@ -934,15 +1019,31 @@ function Built() {
       steam_synced_at: null,
     })
     q.setQueryData(['plex', u], { linked: !empty, username: 'plexfan' })
-    q.setQueryData(['plex-servers', u], { servers: [{ name: 'TulosNAS', owned: true }, { name: 'Basement', owned: false }] })
+    q.setQueryData(['plex-servers', u], {
+      servers: [
+        { name: 'TulosNAS', owned: true },
+        { name: 'Basement', owned: false },
+      ],
+    })
     q.setQueryData(['seerr-test', u, 'https://requests.example.com'], { ok: true, seerrUser: 'plexfan' })
-    q.setQueryData(['jellyfin', u], empty
-      ? { linked: false, username: null, server: null, url: null, product: null }
-      : { linked: true, username: 'admin', server: 'Jellyfin', url: 'https://jellyfin.averylongexamplehost.com', product: 'jellyfin' })
-    q.setQueryData(['jellyfin-seerr', u], empty ? { configured: false, url: null, seerrUser: null } : { configured: true, url: 'https://seerr.averylongexamplehost.com', seerrUser: 'admin' })
+    q.setQueryData(
+      ['jellyfin', u],
+      empty
+        ? { linked: false, username: null, server: null, url: null, product: null }
+        : { linked: true, username: 'admin', server: 'Jellyfin', url: 'https://jellyfin.averylongexamplehost.com', product: 'jellyfin' },
+    )
+    q.setQueryData(
+      ['jellyfin-seerr', u],
+      empty
+        ? { configured: false, url: null, seerrUser: null }
+        : { configured: true, url: 'https://seerr.averylongexamplehost.com', seerrUser: 'admin' },
+    )
     if (state === 'checking') {
       // A fetch that never ends keeps each query loading, whatever the component's own enabled flag says.
-      for (const key of [['seerr-test', u, 'https://requests.example.com'], ['jellyfin-seerr', u]]) {
+      for (const key of [
+        ['seerr-test', u, 'https://requests.example.com'],
+        ['jellyfin-seerr', u],
+      ]) {
         q.removeQueries({ queryKey: key, exact: true })
         void q.prefetchQuery({ queryKey: key, queryFn: () => new Promise(() => {}) })
       }
@@ -980,7 +1081,10 @@ export default function ConnectionsMock() {
             role="tab"
             aria-selected={x.key === cur.key}
             onClick={() => setV(x.key)}
-            className={clsx('h-9 rounded-full border px-3 text-sm', x.key === cur.key ? 'border-accent bg-accent text-accent-fg' : 'border-line text-muted')}
+            className={clsx(
+              'h-9 rounded-full border px-3 text-sm',
+              x.key === cur.key ? 'border-accent bg-accent text-accent-fg' : 'border-line text-muted',
+            )}
           >
             {x.label}
           </button>

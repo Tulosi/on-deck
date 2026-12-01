@@ -77,8 +77,7 @@ async function topCast(d: Json, mediaType: MediaType): Promise<Json[]> {
   return await Promise.all(
     top.map(async (p) => {
       const ext = await tmdb(`/person/${p.id}/external_ids`).catch(() => null)
-      const character =
-        mediaType === 'movie' ? (p.character ?? null) : (((p.roles ?? []) as Json[])[0]?.character ?? null)
+      const character = mediaType === 'movie' ? (p.character ?? null) : (((p.roles ?? []) as Json[])[0]?.character ?? null)
       return {
         tmdb_id: p.id as number,
         name: p.name as string,
@@ -187,11 +186,7 @@ async function add(tmdbId: number, mediaType: MediaType) {
     refreshed_at: new Date().toISOString(),
   }
 
-  const { data, error } = await admin()
-    .from('titles')
-    .upsert(row, { onConflict: 'media_type,source,source_id' })
-    .select()
-    .single()
+  const { data, error } = await admin().from('titles').upsert(row, { onConflict: 'media_type,source,source_id' }).select().single()
   if (error) {
     console.error(error)
     throw new HttpError(500, 'title_save_failed')

@@ -55,15 +55,14 @@ export function Home() {
   const gone = useHomeDismissed()
 
   if (isLoading) return <HomeSkeleton />
-  if (error) return <p className="py-16 text-center text-sm text-bad">{plainError(error, 'Couldn’t load your list. Try reloading the page.')}</p>
+  if (error)
+    return <p className="py-16 text-center text-sm text-bad">{plainError(error, 'Couldn’t load your list. Try reloading the page.')}</p>
 
   if (!isSample && allItems.length === 0) {
     return (
       <div className="mx-auto max-w-md py-20 text-center">
         <h1 className="text-2xl font-semibold tracking-tight text-fg">What do you want to get to?</h1>
-        <p className="mt-2 text-sm text-muted">
-          Your library is empty. Use the search bar above to add a movie, show, game or book.
-        </p>
+        <p className="mt-2 text-sm text-muted">Your library is empty. Use the search bar above to add a movie, show, game or book.</p>
       </div>
     )
   }
@@ -78,7 +77,8 @@ export function Home() {
   const rest = cont.filter((i) => !upIds.has(i.id))
   const week = thisWeek(items)
   // Ready to start: back if it turns up somewhere new (a service, your server, owned) or its priority is set again.
-  const readySig = (i: UserItem) => [i.priority, (i.availableVia ?? []).join(','), i.plex ?? '', i.jellyfin ?? '', i.owned ? 'owned' : ''].join('|')
+  const readySig = (i: UserItem) =>
+    [i.priority, (i.availableVia ?? []).join(','), i.plex ?? '', i.jellyfin ?? '', i.owned ? 'owned' : ''].join('|')
   const ready = readyToStart(items).filter((i) => !gone.hidden('ready', i, readySig(i)))
   const stalled = recentlyStalled(items)
   const dealPct = profile.data?.alert_settings?.deep_discount_pct ?? DEFAULT_DEAL_PCT
@@ -132,7 +132,10 @@ export function Home() {
       {/* Wide screens: the two short-by-design rows (last 7 days, stalled lately) share a line. The first is only as wide
           as it needs (up to half), so with a title or two each they sit close; with more, the second moves over to make
           room. On their own, either takes the whole line; when one empties, the other slides over (useFlipChildren). */}
-      <div ref={setPairEl} className="relative grid grid-cols-1 items-start gap-10 empty:hidden xl:grid-cols-[fit-content(36rem)_minmax(0,36rem)] xl:gap-x-16 xl:has-[>:only-child]:grid-cols-1">
+      <div
+        ref={setPairEl}
+        className="relative grid grid-cols-1 items-start gap-10 empty:hidden xl:grid-cols-[fit-content(36rem)_minmax(0,36rem)] xl:gap-x-16 xl:has-[>:only-child]:grid-cols-1"
+      >
         <PosterRow
           inset
           title="New for you"

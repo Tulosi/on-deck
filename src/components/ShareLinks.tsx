@@ -41,7 +41,6 @@ function LinkRow({ link, label }: { link: ShareLink; label: string }) {
             className={`${btn} hover:border-bad hover:text-bad`}
             onClick={() => revokeWithUndo(link.id, label)}
             title="Anyone who has the link will no longer be able to open it"
-
           >
             Turn off
           </button>

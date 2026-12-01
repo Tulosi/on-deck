@@ -112,9 +112,7 @@ export interface VapidKeys {
 export async function vapidAuth(endpoint: string, keys: VapidKeys): Promise<string> {
   const header = b64url.encode(enc.encode(JSON.stringify({ typ: 'JWT', alg: 'ES256' })))
   const claims = b64url.encode(
-    enc.encode(
-      JSON.stringify({ aud: new URL(endpoint).origin, exp: Math.floor(Date.now() / 1000) + 12 * 60 * 60, sub: keys.subject }),
-    ),
+    enc.encode(JSON.stringify({ aud: new URL(endpoint).origin, exp: Math.floor(Date.now() / 1000) + 12 * 60 * 60, sub: keys.subject })),
   )
   const unsigned = `${header}.${claims}`
   const key = await crypto.subtle.importKey('jwk', keys.privateJwk, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign'])

@@ -35,18 +35,18 @@ function Row({
       </div>
       <div className="flex flex-wrap items-center gap-2">
         {option.discountPct != null && (
-          <span className="rounded bg-accent px-1.5 py-0.5 font-mono text-xs font-semibold text-accent-fg">
-            -{option.discountPct}%
-          </span>
+          <span className="rounded bg-accent px-1.5 py-0.5 font-mono text-xs font-semibold text-accent-fg">-{option.discountPct}%</span>
         )}
         {option.discountPct != null && steamRegular != null && (
-          <span className="font-mono text-xs text-faint line-through"><Price>{formatPrice(steamRegular, currency)}</Price></span>
-        )}
-        <span className="font-mono text-base font-semibold text-fg"><Price>{formatPrice(option.price, currency)}</Price></span>
-        {option.atLow && (
-          <span className="rounded border border-good/60 bg-good/10 px-1.5 py-0.5 text-[11px] font-medium text-good">
-            Historical low
+          <span className="font-mono text-xs text-faint line-through">
+            <Price>{formatPrice(steamRegular, currency)}</Price>
           </span>
+        )}
+        <span className="font-mono text-base font-semibold text-fg">
+          <Price>{formatPrice(option.price, currency)}</Price>
+        </span>
+        {option.atLow && (
+          <span className="rounded border border-good/60 bg-good/10 px-1.5 py-0.5 text-[11px] font-medium text-good">Historical low</span>
         )}
         {option.url && (
           <a
@@ -92,13 +92,7 @@ export function GamePrices({ item }: { item: UserItem }) {
         <>
           {!p.steam && <p className="text-xs text-muted">No Steam price yet.</p>}
           {options.map((o) => (
-            <Row
-              key={o.kind}
-              option={o}
-              currency={p.currency}
-              steamRegular={p.steamRegular}
-              best={options.length > 1 && o === best}
-            />
+            <Row key={o.kind} option={o} currency={p.currency} steamRegular={p.steamRegular} best={options.length > 1 && o === best} />
           ))}
           <p className="text-xs text-faint">
             Other stores only appear when they’re cheaper than Steam. Discounts are against Steam’s full price.

@@ -4,9 +4,36 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import {
-  Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Line, LineChart, Pie, PieChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis,
+  Area,
+  AreaChart,
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  Line,
+  LineChart,
+  Pie,
+  PieChart,
+  ReferenceLine,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
 } from 'recharts'
-import { AreaChart as AreaIcon, ArrowDownRight, ArrowUpRight, BarChart3, Eye, EyeOff, Layers, LineChart as LineIcon, PieChart as DonutIcon, SlidersHorizontal, Table2, X } from 'lucide-react'
+import {
+  AreaChart as AreaIcon,
+  ArrowDownRight,
+  ArrowUpRight,
+  BarChart3,
+  Eye,
+  EyeOff,
+  Layers,
+  LineChart as LineIcon,
+  PieChart as DonutIcon,
+  SlidersHorizontal,
+  Table2,
+  X,
+} from 'lucide-react'
 import { useItems } from '../lib/library'
 import { usePageTitle } from '../lib/usePageTitle'
 import { hoursToBeat } from '../lib/filters'
@@ -94,7 +121,13 @@ function events(all: UserItem[]) {
 type Range = '30d' | '90d' | '12m' | 'year' | 'all'
 type Unit = 'day' | 'week' | 'month'
 /** "Nothing finished in …" */
-const RANGE_PHRASE: Record<Range, string> = { '30d': 'the last 30 days', '90d': 'the last 90 days', '12m': 'the last 12 months', year: 'this year', all: 'all time' }
+const RANGE_PHRASE: Record<Range, string> = {
+  '30d': 'the last 30 days',
+  '90d': 'the last 90 days',
+  '12m': 'the last 12 months',
+  year: 'this year',
+  all: 'all time',
+}
 const RANGES: { id: Range; label: string; short: string }[] = [
   { id: '30d', label: '30 days', short: '30d' },
   { id: '90d', label: '90 days', short: '90d' },
@@ -118,7 +151,10 @@ const fmtMonthYear = new Intl.DateTimeFormat(undefined, { month: 'short', year: 
 const fmtMonthLong = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' })
 const fmtDay = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' })
 
-type Bucket = { key: string; label: string; long: string; added: number; finished: number; hours: number; backlog?: number } & Record<Kind, number>
+type Bucket = { key: string; label: string; long: string; added: number; finished: number; hours: number; backlog?: number } & Record<
+  Kind,
+  number
+>
 
 function bucketOf(d: Date, unit: Unit, spansYears: boolean) {
   if (unit === 'day') return { key: dayKey(d), label: fmtDay.format(d), long: fmtDay.format(d) }
@@ -127,7 +163,11 @@ function bucketOf(d: Date, unit: Unit, spansYears: boolean) {
     s.setDate(s.getDate() - ((s.getDay() + 6) % 7))
     return { key: dayKey(s), label: fmtDay.format(s), long: `Week of ${fmtDay.format(s)}` }
   }
-  return { key: `${d.getFullYear()}-${d.getMonth()}`, label: (spansYears ? fmtMonthYear : fmtMonth).format(d), long: fmtMonthLong.format(d) }
+  return {
+    key: `${d.getFullYear()}-${d.getMonth()}`,
+    label: (spansYears ? fmtMonthYear : fmtMonth).format(d),
+    long: fmtMonthLong.format(d),
+  }
 }
 
 /** Every period from start to today (empty ones included, so the axis doesn't skip), with the events in it. */
@@ -242,19 +282,44 @@ const whole = (n: number) => Math.round(n).toLocaleString()
 
 // ─── Small pieces ──────────────────────────────────────────────────────────────────────────────────────────
 /** A radio group: one Tab stop, arrow keys (and Home/End) move and choose, as in Settings' theme switch. */
-function Segmented<T extends string>({ value, options, onChange, label }: { value: T; options: { id: T; label: ReactNode; title?: string }[]; onChange: (v: T) => void; label: string }) {
+function Segmented<T extends string>({
+  value,
+  options,
+  onChange,
+  label,
+}: {
+  value: T
+  options: { id: T; label: ReactNode; title?: string }[]
+  onChange: (v: T) => void
+  label: string
+}) {
   const group = useRef<HTMLDivElement>(null)
   const onKey = (e: KeyboardEvent) => {
     const i = options.findIndex((o) => o.id === value)
     const n = options.length
-    const next = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? (i + 1) % n : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? (i - 1 + n) % n : e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : -1
+    const next =
+      e.key === 'ArrowRight' || e.key === 'ArrowDown'
+        ? (i + 1) % n
+        : e.key === 'ArrowLeft' || e.key === 'ArrowUp'
+          ? (i - 1 + n) % n
+          : e.key === 'Home'
+            ? 0
+            : e.key === 'End'
+              ? n - 1
+              : -1
     if (next < 0) return
     e.preventDefault()
     onChange(options[next].id)
     group.current?.querySelectorAll<HTMLButtonElement>('[role=radio]')[next]?.focus()
   }
   return (
-    <div ref={group} role="radiogroup" aria-label={label} onKeyDown={onKey} className="inline-flex max-w-full overflow-x-auto rounded-md border border-line bg-surface p-0.5">
+    <div
+      ref={group}
+      role="radiogroup"
+      aria-label={label}
+      onKeyDown={onKey}
+      className="inline-flex max-w-full overflow-x-auto rounded-md border border-line bg-surface p-0.5"
+    >
       {options.map((o) => (
         <button
           key={o.id}
@@ -276,7 +341,17 @@ function Segmented<T extends string>({ value, options, onChange, label }: { valu
 
 type Series = { key: string; label: string; color: string }
 
-function ChartTooltip({ active, payload, rows, unit }: { active?: boolean; payload?: { payload: Record<string, unknown> }[]; rows: Series[]; unit?: string }) {
+function ChartTooltip({
+  active,
+  payload,
+  rows,
+  unit,
+}: {
+  active?: boolean
+  payload?: { payload: Record<string, unknown> }[]
+  rows: Series[]
+  unit?: string
+}) {
   if (!active || !payload?.length) return null
   const p = payload[0].payload
   return (
@@ -285,7 +360,10 @@ function ChartTooltip({ active, payload, rows, unit }: { active?: boolean; paylo
       {rows.map((r) => (
         <div key={r.key} className="flex items-center gap-2">
           <span className="h-0.5 w-3 rounded" style={{ background: r.color }} aria-hidden />
-          <span className="font-semibold tabular-nums text-fg">{Number(p[r.key] ?? 0).toLocaleString()}{unit}</span>
+          <span className="font-semibold tabular-nums text-fg">
+            {Number(p[r.key] ?? 0).toLocaleString()}
+            {unit}
+          </span>
           <span className="text-muted">{r.label}</span>
         </div>
       ))}
@@ -311,11 +389,23 @@ function DataTable({ cols, rows }: { cols: { key: string; label: string }[]; row
     <div className="max-h-64 overflow-auto rounded-md border border-line">
       <table className="w-full text-sm">
         <thead className="sticky top-0 bg-raised text-left text-xs text-muted">
-          <tr>{cols.map((c, i) => <th key={c.key} scope="col" className={`px-3 py-2 font-medium ${i ? 'text-right' : ''}`}>{c.label}</th>)}</tr>
+          <tr>
+            {cols.map((c, i) => (
+              <th key={c.key} scope="col" className={`px-3 py-2 font-medium ${i ? 'text-right' : ''}`}>
+                {c.label}
+              </th>
+            ))}
+          </tr>
         </thead>
         <tbody className="divide-y divide-line">
           {rows.map((r, n) => (
-            <tr key={n}>{cols.map((c, i) => <td key={c.key} className={`px-3 py-1.5 ${i ? 'text-right tabular-nums' : 'text-fg'}`}>{r[c.key]}</td>)}</tr>
+            <tr key={n}>
+              {cols.map((c, i) => (
+                <td key={c.key} className={`px-3 py-1.5 ${i ? 'text-right tabular-nums' : 'text-fg'}`}>
+                  {r[c.key]}
+                </td>
+              ))}
+            </tr>
           ))}
         </tbody>
       </table>
@@ -331,27 +421,67 @@ const STYLE_OPTS: Record<Style, { label: ReactNode; title: string }> = {
   donut: { label: <DonutIcon className="size-4" />, title: 'Donut' },
 }
 
-function Card({ title, scope, description, styles, style, onStyle, views, table, children, wide, readout, empty }: { title: string; scope: string; description: string; styles?: Style[]; style?: Style; onStyle?: (s: Style) => void; views?: ReactNode; table?: ReactNode; children: ReactNode; wide?: boolean; readout?: ReactNode; empty?: string | null }) {
+function Card({
+  title,
+  scope,
+  description,
+  styles,
+  style,
+  onStyle,
+  views,
+  table,
+  children,
+  wide,
+  readout,
+  empty,
+}: {
+  title: string
+  scope: string
+  description: string
+  styles?: Style[]
+  style?: Style
+  onStyle?: (s: Style) => void
+  views?: ReactNode
+  table?: ReactNode
+  children: ReactNode
+  wide?: boolean
+  readout?: ReactNode
+  empty?: string | null
+}) {
   const [showTable, setShowTable] = useState(false)
   const id = useId()
   return (
-    <section aria-labelledby={id} className={`flex min-w-0 flex-col gap-3 rounded-lg border border-line bg-surface p-4 sm:p-5 ${wide ? 'lg:col-span-2' : ''}`}>
+    <section
+      aria-labelledby={id}
+      className={`flex min-w-0 flex-col gap-3 rounded-lg border border-line bg-surface p-4 sm:p-5 ${wide ? 'lg:col-span-2' : ''}`}
+    >
       <header className="flex flex-wrap items-start justify-between gap-3 sm:flex-nowrap">
         <div className="min-w-0 basis-full sm:basis-auto sm:flex-1">
           <div className="flex flex-wrap items-baseline gap-x-2">
-            <h2 id={id} className="text-base font-semibold text-fg">{title}</h2>
+            <h2 id={id} className="text-base font-semibold text-fg">
+              {title}
+            </h2>
             {/* Which stretch of time this card covers: not every card follows the range picker. */}
             <span className="text-xs text-faint">{scope}</span>
           </div>
           <p className="text-sm text-muted">{description}</p>
           {views && <div className="mt-3">{views}</div>}
-          {readout && !empty && <div className="mt-3" aria-live="polite">{readout}</div>}
+          {readout && !empty && (
+            <div className="mt-3" aria-live="polite">
+              {readout}
+            </div>
+          )}
         </div>
         {/* The controls stay when a card is empty, so you can always switch back. */}
         {((styles && style && onStyle) || table) && (
           <div className="flex shrink-0 items-center gap-2">
             {styles && style && onStyle && !showTable && (
-              <Segmented label={`${title} chart style`} value={style} onChange={onStyle} options={styles.map((s) => ({ id: s, ...STYLE_OPTS[s] }))} />
+              <Segmented
+                label={`${title} chart style`}
+                value={style}
+                onChange={onStyle}
+                options={styles.map((s) => ({ id: s, ...STYLE_OPTS[s] }))}
+              />
             )}
             {table && (
               <button
@@ -368,7 +498,13 @@ function Card({ title, scope, description, styles, style, onStyle, views, table,
           </div>
         )}
       </header>
-      {empty ? <p className="rounded-md border border-dashed border-line px-4 py-6 text-sm text-muted">{empty}</p> : showTable ? table : children}
+      {empty ? (
+        <p className="rounded-md border border-dashed border-line px-4 py-6 text-sm text-muted">{empty}</p>
+      ) : showTable ? (
+        table
+      ) : (
+        children
+      )}
     </section>
   )
 }
@@ -381,7 +517,21 @@ const axis = { stroke: 'var(--color-faint)', fontSize: 12, tickLine: false, axis
  */
 const noKeys = { accessibilityLayer: false } as const
 
-function TimeChart({ data, style, series, unit, onScrub, label }: { data: Bucket[]; style: Style; series: Series[]; unit?: string; onScrub?: (b: Bucket | null) => void; label: string }) {
+function TimeChart({
+  data,
+  style,
+  series,
+  unit,
+  onScrub,
+  label,
+}: {
+  data: Bucket[]
+  style: Style
+  series: Series[]
+  unit?: string
+  onScrub?: (b: Bucket | null) => void
+  label: string
+}) {
   const gid = useId().replace(/:/g, '')
   const scrub = onScrub
     ? {
@@ -394,11 +544,21 @@ function TimeChart({ data, style, series, unit, onScrub, label }: { data: Bucket
     : {}
   const common = { data, margin: { top: 8, right: 8, bottom: 0, left: -16 }, ...noKeys, ...scrub }
   // Whole-number ticks that stop at the data: a top value of 1 reads 0–1, not 0–4.
-  const top = Math.max(1, ...data.map((b) => (style === 'stack' || style === 'area' ? series.reduce((t, s) => t + Number(b[s.key as keyof Bucket] ?? 0), 0) : Math.max(...series.map((s) => Number(b[s.key as keyof Bucket] ?? 0))))))
+  const top = Math.max(
+    1,
+    ...data.map((b) =>
+      style === 'stack' || style === 'area'
+        ? series.reduce((t, s) => t + Number(b[s.key as keyof Bucket] ?? 0), 0)
+        : Math.max(...series.map((s) => Number(b[s.key as keyof Bucket] ?? 0))),
+    ),
+  )
   const grid = <CartesianGrid vertical={false} stroke="var(--s-grid)" strokeDasharray="2 4" />
   const x = <XAxis dataKey="label" {...axis} minTickGap={8} interval={data.length <= 13 ? 0 : 'preserveStartEnd'} />
   const y = <YAxis {...axis} allowDecimals={false} width={44} domain={[0, top <= 4 ? top : 'auto']} tickCount={top <= 4 ? top + 1 : 5} />
-  const cursor = style === 'line' || style === 'area' ? { stroke: 'var(--color-faint)', strokeWidth: 1, strokeDasharray: '3 3' } : { fill: 'var(--color-raised)', opacity: 0.6 }
+  const cursor =
+    style === 'line' || style === 'area'
+      ? { stroke: 'var(--color-faint)', strokeWidth: 1, strokeDasharray: '3 3' }
+      : { fill: 'var(--color-raised)', opacity: 0.6 }
   // With a readout in the card header, the floating box is dropped (the header carries the numbers).
   const tip = <Tooltip cursor={cursor} content={onScrub ? () => null : <ChartTooltip rows={series} unit={unit} />} />
   return (
@@ -406,8 +566,22 @@ function TimeChart({ data, style, series, unit, onScrub, label }: { data: Bucket
       <ResponsiveContainer width="100%" height="100%">
         {style === 'line' ? (
           <LineChart {...common}>
-            {grid}{x}{y}{tip}
-            {series.map((s) => <Line key={s.key} dataKey={s.key} stroke={s.color} strokeWidth={2} dot={false} activeDot={{ r: 4, strokeWidth: 2, stroke: 'var(--color-surface)' }} type="monotone" {...anim} />)}
+            {grid}
+            {x}
+            {y}
+            {tip}
+            {series.map((s) => (
+              <Line
+                key={s.key}
+                dataKey={s.key}
+                stroke={s.color}
+                strokeWidth={2}
+                dot={false}
+                activeDot={{ r: 4, strokeWidth: 2, stroke: 'var(--color-surface)' }}
+                type="monotone"
+                {...anim}
+              />
+            ))}
           </LineChart>
         ) : style === 'area' ? (
           <AreaChart {...common}>
@@ -419,14 +593,42 @@ function TimeChart({ data, style, series, unit, onScrub, label }: { data: Bucket
                 </linearGradient>
               ))}
             </defs>
-            {grid}{x}{y}{tip}
-            {series.map((s) => <Area key={s.key} dataKey={s.key} stackId="a" stroke={s.color} strokeWidth={2} fill={`url(#${gid}-${s.key})`} type="monotone" activeDot={{ r: 4, strokeWidth: 2, stroke: 'var(--color-surface)' }} {...anim} />)}
+            {grid}
+            {x}
+            {y}
+            {tip}
+            {series.map((s) => (
+              <Area
+                key={s.key}
+                dataKey={s.key}
+                stackId="a"
+                stroke={s.color}
+                strokeWidth={2}
+                fill={`url(#${gid}-${s.key})`}
+                type="monotone"
+                activeDot={{ r: 4, strokeWidth: 2, stroke: 'var(--color-surface)' }}
+                {...anim}
+              />
+            ))}
           </AreaChart>
         ) : (
           <BarChart {...common} barGap={2} barCategoryGap={data.length > 20 ? '20%' : '30%'}>
-            {grid}{x}{y}{tip}
+            {grid}
+            {x}
+            {y}
+            {tip}
             {series.map((s, i) => (
-              <Bar key={s.key} dataKey={s.key} stackId={style === 'stack' ? 'a' : undefined} fill={s.color} stroke="var(--color-surface)" strokeWidth={style === 'stack' ? 1 : 0} radius={style === 'stack' ? (i === series.length - 1 ? [4, 4, 0, 0] : 0) : [4, 4, 0, 0]} maxBarSize={28} {...anim} />
+              <Bar
+                key={s.key}
+                dataKey={s.key}
+                stackId={style === 'stack' ? 'a' : undefined}
+                fill={s.color}
+                stroke="var(--color-surface)"
+                strokeWidth={style === 'stack' ? 1 : 0}
+                radius={style === 'stack' ? (i === series.length - 1 ? [4, 4, 0, 0] : 0) : [4, 4, 0, 0]}
+                maxBarSize={28}
+                {...anim}
+              />
             ))}
           </BarChart>
         )}
@@ -513,9 +715,14 @@ function Heatmap({ cells }: { cells: { date: Date; n: number }[] }) {
     <div className="space-y-3">
       <p className="text-sm text-muted" aria-live="polite">
         {hover ? (
-          <><span className="font-semibold tabular-nums text-fg">{hover.n}</span> finished on {dayFmt.format(hover.date)}</>
+          <>
+            <span className="font-semibold tabular-nums text-fg">{hover.n}</span> finished on {dayFmt.format(hover.date)}
+          </>
         ) : (
-          <><span className="font-semibold tabular-nums text-fg">{total}</span> finished on {active} {active === 1 ? 'day' : 'days'} in the last year{streak > 1 ? `, ${streak} days in a row lately` : ''}</>
+          <>
+            <span className="font-semibold tabular-nums text-fg">{total}</span> finished on {active} {active === 1 ? 'day' : 'days'} in the
+            last year{streak > 1 ? `, ${streak} days in a row lately` : ''}
+          </>
         )}
       </p>
       <div ref={scroller} className="overflow-x-auto pb-1">
@@ -548,7 +755,11 @@ function Heatmap({ cells }: { cells: { date: Date; n: number }[] }) {
         </div>
       </div>
       <div className="flex items-center gap-1.5 text-xs text-faint">
-        Less {fill.map((f, i) => <span key={i} className="size-3 rounded-[3px]" style={{ background: f }} aria-hidden />)} More
+        Less{' '}
+        {fill.map((f, i) => (
+          <span key={i} className="size-3 rounded-[3px]" style={{ background: f }} aria-hidden />
+        ))}{' '}
+        More
       </div>
     </div>
   )
@@ -562,10 +773,27 @@ function Donut({ rows }: { rows: { id: Kind; label: string; hours: number }[] })
   const cur = active == null ? null : shown[active]
   return (
     <div className="flex flex-wrap items-center gap-6">
-      <div className="relative size-44 shrink-0" role="img" aria-label={`Donut chart of estimated hours by type, ${whole(total)} hours in total.`}>
+      <div
+        className="relative size-44 shrink-0"
+        role="img"
+        aria-label={`Donut chart of estimated hours by type, ${whole(total)} hours in total.`}
+      >
         <ResponsiveContainer width="100%" height="100%">
           <PieChart {...noKeys}>
-            <Pie rootTabIndex={-1} data={shown} dataKey="hours" nameKey="label" innerRadius="68%" outerRadius="100%" paddingAngle={shown.length > 1 ? 2 : 0} cornerRadius={4} stroke="none" onMouseLeave={() => setActive(null)} onMouseEnter={(_: unknown, i: number) => setActive(i)} {...anim}>
+            <Pie
+              rootTabIndex={-1}
+              data={shown}
+              dataKey="hours"
+              nameKey="label"
+              innerRadius="68%"
+              outerRadius="100%"
+              paddingAngle={shown.length > 1 ? 2 : 0}
+              cornerRadius={4}
+              stroke="none"
+              onMouseLeave={() => setActive(null)}
+              onMouseEnter={(_: unknown, i: number) => setActive(i)}
+              {...anim}
+            >
               {shown.map((r, i) => (
                 <Cell key={r.id} fill={color(r.id)} opacity={active == null || active === i ? 1 : 0.35} />
               ))}
@@ -573,7 +801,9 @@ function Donut({ rows }: { rows: { id: Kind; label: string; hours: number }[] })
           </PieChart>
         </ResponsiveContainer>
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-          <span className="text-2xl font-semibold tabular-nums"><Rolling value={cur ? cur.hours : total} format={(n) => `${whole(n)}h`} /></span>
+          <span className="text-2xl font-semibold tabular-nums">
+            <Rolling value={cur ? cur.hours : total} format={(n) => `${whole(n)}h`} />
+          </span>
           <span className="text-xs text-muted">{cur ? cur.label : 'in total'}</span>
         </div>
       </div>
@@ -585,10 +815,10 @@ function Donut({ rows }: { rows: { id: Kind; label: string; hours: number }[] })
             onMouseLeave={() => setActive(null)}
             className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm transition-opacity ${active == null || active === i ? '' : 'opacity-50'}`}
           >
-              <span className="size-2.5 rounded-sm" style={{ background: color(r.id) }} aria-hidden />
-              <span className="flex-1 text-left text-muted">{r.label}</span>
-              <span className="font-medium tabular-nums">{whole(r.hours)}h</span>
-              <span className="w-10 text-right text-xs tabular-nums text-faint">{total ? Math.round((r.hours / total) * 100) : 0}%</span>
+            <span className="size-2.5 rounded-sm" style={{ background: color(r.id) }} aria-hidden />
+            <span className="flex-1 text-left text-muted">{r.label}</span>
+            <span className="font-medium tabular-nums">{whole(r.hours)}h</span>
+            <span className="w-10 text-right text-xs tabular-nums text-faint">{total ? Math.round((r.hours / total) * 100) : 0}%</span>
           </li>
         ))}
       </ul>
@@ -597,7 +827,8 @@ function Donut({ rows }: { rows: { id: Kind; label: string; hours: number }[] })
 }
 
 function age(from: Date, today: Date) {
-  const months = (today.getFullYear() - from.getFullYear()) * 12 + today.getMonth() - from.getMonth() - (today.getDate() < from.getDate() ? 1 : 0)
+  const months =
+    (today.getFullYear() - from.getFullYear()) * 12 + today.getMonth() - from.getMonth() - (today.getDate() < from.getDate() ? 1 : 0)
   if (months < 1) {
     const days = Math.max(0, Math.round((+today - +from) / 86400000))
     return `${days} ${days === 1 ? 'day' : 'days'}`
@@ -708,9 +939,17 @@ export function Stats() {
         // Archived titles count: finishing something and then archiving it shouldn't make its priority look worse.
         const items = all.filter((i) => !addedAsDone(i) && (i.priority ?? 'none') === p.id)
         const done = items.filter((i) => i.progress === 'completed')
-        const waits = done.flatMap((i) => (i.addedAt && i.completedAt ? [(+new Date(i.completedAt) - +new Date(i.addedAt)) / 86400000] : []))
+        const waits = done.flatMap((i) =>
+          i.addedAt && i.completedAt ? [(+new Date(i.completedAt) - +new Date(i.addedAt)) / 86400000] : [],
+        )
         const m = median(waits)
-        return { label: p.label, total: items.length, finished: done.length, done: items.length ? Math.round((done.length / items.length) * 100) : 0, median: m == null ? null : Math.max(0, Math.round(m)) }
+        return {
+          label: p.label,
+          total: items.length,
+          finished: done.length,
+          done: items.length ? Math.round((done.length / items.length) * 100) : 0,
+          median: m == null ? null : Math.max(0, Math.round(m)),
+        }
       }).filter((p) => p.total > 0),
     [all],
   )
@@ -806,7 +1045,10 @@ export function Stats() {
       <div className="mx-auto max-w-6xl space-y-5">
         <h1 className="text-2xl font-semibold tracking-tight text-fg">Stats</h1>
         <p className="max-w-xl rounded-lg border border-dashed border-line px-4 py-6 text-sm text-muted">
-          Add a few titles and mark what you finish, and this page shows how your list is moving. <Link to="/search" className="text-fg underline underline-offset-2">Find something to add</Link>
+          Add a few titles and mark what you finish, and this page shows how your list is moving.{' '}
+          <Link to="/search" className="text-fg underline underline-offset-2">
+            Find something to add
+          </Link>
         </p>
       </div>
     )
@@ -818,7 +1060,8 @@ export function Stats() {
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-fg">Stats</h1>
           <p className="text-sm text-muted">
-            What you’ve finished, what’s waiting, and whether the list is shrinking.{isSample && <span className="text-faint"> Sample library.</span>}
+            What you’ve finished, what’s waiting, and whether the list is shrinking.
+            {isSample && <span className="text-faint"> Sample library.</span>}
           </p>
         </div>
         <button
@@ -843,7 +1086,16 @@ export function Stats() {
           label="Time range"
           value={prefs.range}
           onChange={(range) => setPrefs({ range })}
-          options={RANGES.map((r) => ({ id: r.id, title: r.label, label: <><span className="sm:hidden">{r.short}</span><span className="hidden sm:inline">{r.label}</span></> }))}
+          options={RANGES.map((r) => ({
+            id: r.id,
+            title: r.label,
+            label: (
+              <>
+                <span className="sm:hidden">{r.short}</span>
+                <span className="hidden sm:inline">{r.label}</span>
+              </>
+            ),
+          }))}
         />
         <div role="group" aria-label="Media types" className="flex flex-wrap gap-1.5">
           {KINDS.map((k) => {
@@ -863,7 +1115,11 @@ export function Stats() {
                 }}
                 className={`flex h-11 items-center gap-2 rounded-full border px-3 text-sm sm:h-8 ${on ? 'border-line bg-raised text-fg' : 'border-dashed border-line text-faint'}`}
               >
-                <span className="size-2.5 rounded-full" style={{ background: on ? color(k.id) : 'transparent', boxShadow: on ? undefined : `inset 0 0 0 1.5px ${color(k.id)}` }} aria-hidden />
+                <span
+                  className="size-2.5 rounded-full"
+                  style={{ background: on ? color(k.id) : 'transparent', boxShadow: on ? undefined : `inset 0 0 0 1.5px ${color(k.id)}` }}
+                  aria-hidden
+                />
                 {k.label}
               </button>
             )
@@ -887,7 +1143,13 @@ export function Stats() {
         >
           <div className="mb-2 flex items-center justify-between gap-2">
             <p className="text-sm font-semibold text-fg">Show on this page</p>
-            <button type="button" onClick={closeCustomize} aria-label="Close" title="Close" className="-m-2 flex size-11 items-center justify-center rounded-md text-muted hover:text-fg sm:size-9">
+            <button
+              type="button"
+              onClick={closeCustomize}
+              aria-label="Close"
+              title="Close"
+              className="-m-2 flex size-11 items-center justify-center rounded-md text-muted hover:text-fg sm:size-9"
+            >
               <X className="size-4" />
             </button>
           </div>
@@ -933,7 +1195,11 @@ export function Stats() {
               : 'Nothing finished yet. Mark what you watch, play or read as done, and these charts fill in.'}
           </p>
           {ev.finishes.length > 0 && prefs.range !== 'all' && (
-            <button type="button" onClick={() => setPrefs({ range: 'all' })} className="h-11 shrink-0 rounded-md border border-line px-3 text-fg hover:border-accent sm:h-9">
+            <button
+              type="button"
+              onClick={() => setPrefs({ range: 'all' })}
+              className="h-11 shrink-0 rounded-md border border-line px-3 text-fg hover:border-accent sm:h-9"
+            >
               See all time
             </button>
           )}
@@ -947,17 +1213,42 @@ export function Stats() {
             label: 'Finished',
             value: totals.finished,
             format: whole,
-            note: kinds.filter((k) => totals.byKind[k.id].done).map((k) => { const n = totals.byKind[k.id].done; const l = mediaLabels[k.id]; return `${n} ${(n === 1 ? l.singular : l.plural).toLowerCase().replace("tv ", "TV ")}` }).join(', ') || 'Nothing yet in this period',
+            note:
+              kinds
+                .filter((k) => totals.byKind[k.id].done)
+                .map((k) => {
+                  const n = totals.byKind[k.id].done
+                  const l = mediaLabels[k.id]
+                  return `${n} ${(n === 1 ? l.singular : l.plural).toLowerCase().replace('tv ', 'TV ')}`
+                })
+                .join(', ') || 'Nothing yet in this period',
             spark: 'finished' as const,
             sparkData: data,
-            delta: priorFinished != null && priorFinished >= MIN_FINISHES && totals.finished !== priorFinished ? (totals.finished - priorFinished) / priorFinished : null,
+            delta:
+              priorFinished != null && priorFinished >= MIN_FINISHES && totals.finished !== priorFinished
+                ? (totals.finished - priorFinished) / priorFinished
+                : null,
           },
-          { label: 'Time spent', value: totals.hours, format: (n: number) => `${whole(n)}h`, note: 'Estimated from runtimes and time to beat', spark: 'hours' as const, sparkData: data },
+          {
+            label: 'Time spent',
+            value: totals.hours,
+            format: (n: number) => `${whole(n)}h`,
+            note: 'Estimated from runtimes and time to beat',
+            spark: 'hours' as const,
+            sparkData: data,
+          },
           {
             label: 'Waiting',
             value: waiting.length,
             format: whole,
-            note: net > 0 ? `${net} more added than finished` : net < 0 ? `${-net} more finished than added` : totals.added ? 'As many added as finished' : 'None added or finished in this period',
+            note:
+              net > 0
+                ? `${net} more added than finished`
+                : net < 0
+                  ? `${-net} more finished than added`
+                  : totals.added
+                    ? 'As many added as finished'
+                    : 'None added or finished in this period',
             tone: net > 0 ? 'text-bad' : net < 0 ? 'text-good' : undefined,
             spark: 'backlog' as const,
             sparkData: flowData,
@@ -966,8 +1257,12 @@ export function Stats() {
           {
             label: 'Time to clear',
             value: weeksToClear ?? 0,
-            format: (n: number) => (weeksToClear == null ? '—' : n >= 104 ? `~${Math.round(n / 52)} yrs` : `~${Math.max(1, Math.round(n))} wks`),
-            note: weeksToClear == null ? `${whole(waitingHours)}h waiting. Finish a few more to estimate a pace` : `${whole(waitingHours)}h waiting, at your pace in this period`,
+            format: (n: number) =>
+              weeksToClear == null ? '—' : n >= 104 ? `~${Math.round(n / 52)} yrs` : `~${Math.max(1, Math.round(n))} wks`,
+            note:
+              weeksToClear == null
+                ? `${whole(waitingHours)}h waiting. Finish a few more to estimate a pace`
+                : `${whole(waitingHours)}h waiting, at your pace in this period`,
           },
         ].map((t) => (
           <div key={t.label} className="flex flex-col rounded-lg border border-line bg-surface p-4">
@@ -984,9 +1279,20 @@ export function Stats() {
                 </span>
               )}
             </div>
-            <p className="mt-1 text-3xl font-semibold tracking-tight tabular-nums text-fg"><Rolling value={t.value} format={t.format} /></p>
+            <p className="mt-1 text-3xl font-semibold tracking-tight tabular-nums text-fg">
+              <Rolling value={t.value} format={t.format} />
+            </p>
             <p className={`mt-1 text-xs ${'tone' in t && t.tone ? t.tone : 'text-faint'}`}>{t.note}</p>
-            {'spark' in t && t.spark && <div className="mt-auto"><Spark data={t.sparkData!} k={t.spark} fit={'fit' in t && t.fit} color={t.spark === 'backlog' ? 'var(--color-muted)' : DONE} /></div>}
+            {'spark' in t && t.spark && (
+              <div className="mt-auto">
+                <Spark
+                  data={t.sparkData!}
+                  k={t.spark}
+                  fit={'fit' in t && t.fit}
+                  color={t.spark === 'backlog' ? 'var(--color-muted)' : DONE}
+                />
+              </div>
+            )}
           </div>
         ))}
       </div>
@@ -997,7 +1303,11 @@ export function Stats() {
             wide
             title="Backlog in and out"
             scope={rangeLabel}
-            description={flowView === 'size' ? 'How long your list was. Worked back from today, so it’s approximate.' : 'Titles added against titles finished.'}
+            description={
+              flowView === 'size'
+                ? 'How long your list was. Worked back from today, so it’s approximate.'
+                : 'Titles added against titles finished.'
+            }
             views={
               <Segmented
                 label="Backlog view"
@@ -1015,31 +1325,85 @@ export function Stats() {
             styles={flowView === 'flow' ? ['bar', 'line'] : undefined}
             style={flowStyle}
             onStyle={setStyle('flow')}
-            empty={flowView === 'flow' ? (totals.added + totals.finished === 0 ? 'Nothing added or finished in this period.' : null) : waiting.length || totals.added + totals.finished ? null : 'Nothing on your list in this period.'}
+            empty={
+              flowView === 'flow'
+                ? totals.added + totals.finished === 0
+                  ? 'Nothing added or finished in this period.'
+                  : null
+                : waiting.length || totals.added + totals.finished
+                  ? null
+                  : 'Nothing on your list in this period.'
+            }
             readout={
               <p className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm text-muted">
                 {scrub && <span className="text-xs text-faint">{scrub.long}</span>}
                 {flowView === 'size' ? (
-                  <span><span className="text-2xl font-semibold tabular-nums text-fg"><Rolling value={scrub ? (scrub.backlog ?? 0) : waiting.length} format={whole} /></span> waiting</span>
+                  <span>
+                    <span className="text-2xl font-semibold tabular-nums text-fg">
+                      <Rolling value={scrub ? (scrub.backlog ?? 0) : waiting.length} format={whole} />
+                    </span>{' '}
+                    waiting
+                  </span>
                 ) : (
                   <>
-                    <span><span className="text-2xl font-semibold tabular-nums text-fg"><Rolling value={scrub ? scrub.added : totals.added} format={whole} /></span> added</span>
-                    <span><span className="text-2xl font-semibold tabular-nums text-fg"><Rolling value={scrub ? scrub.finished : totals.finished} format={whole} /></span> finished</span>
+                    <span>
+                      <span className="text-2xl font-semibold tabular-nums text-fg">
+                        <Rolling value={scrub ? scrub.added : totals.added} format={whole} />
+                      </span>{' '}
+                      added
+                    </span>
+                    <span>
+                      <span className="text-2xl font-semibold tabular-nums text-fg">
+                        <Rolling value={scrub ? scrub.finished : totals.finished} format={whole} />
+                      </span>{' '}
+                      finished
+                    </span>
                   </>
                 )}
               </p>
             }
-            table={<DataTable cols={[{ key: 'long', label: 'Period' }, { key: 'added', label: 'Added' }, { key: 'finished', label: 'Finished' }, { key: 'backlog', label: 'Waiting (approx.)' }]} rows={flowData} />}
+            table={
+              <DataTable
+                cols={[
+                  { key: 'long', label: 'Period' },
+                  { key: 'added', label: 'Added' },
+                  { key: 'finished', label: 'Finished' },
+                  { key: 'backlog', label: 'Waiting (approx.)' },
+                ]}
+                rows={flowData}
+              />
+            }
           >
             {flowView === 'size' ? (
               <>
                 <Legend line items={[{ label: 'Waiting', color: 'var(--color-muted)' }]} />
-                <TimeChart label="Chart of how many titles were waiting over time." data={flowData} style="area" onScrub={setScrub} series={[{ key: 'backlog', label: 'waiting', color: 'var(--color-muted)' }]} />
+                <TimeChart
+                  label="Chart of how many titles were waiting over time."
+                  data={flowData}
+                  style="area"
+                  onScrub={setScrub}
+                  series={[{ key: 'backlog', label: 'waiting', color: 'var(--color-muted)' }]}
+                />
               </>
             ) : (
               <>
-                <Legend line={flowStyle === 'line'} items={[{ label: 'Added', color: 'var(--s-wait)' }, { label: 'Finished', color: DONE }]} />
-                <TimeChart label="Chart of titles added and finished per period." data={data} style={flowStyle} onScrub={setScrub} series={[{ key: 'added', label: 'added', color: 'var(--s-wait)' }, { key: 'finished', label: 'finished', color: DONE }]} />
+                <Legend
+                  line={flowStyle === 'line'}
+                  items={[
+                    { label: 'Added', color: 'var(--s-wait)' },
+                    { label: 'Finished', color: DONE },
+                  ]}
+                />
+                <TimeChart
+                  label="Chart of titles added and finished per period."
+                  data={data}
+                  style={flowStyle}
+                  onScrub={setScrub}
+                  series={[
+                    { key: 'added', label: 'added', color: 'var(--s-wait)' },
+                    { key: 'finished', label: 'finished', color: DONE },
+                  ]}
+                />
               </>
             )}
           </Card>
@@ -1052,7 +1416,16 @@ export function Stats() {
             scope="Last 12 months"
             description="Days you finished something. Tap or hover a day for the count."
             empty={heat.some((c) => c.n) ? null : 'Nothing finished in the last year yet.'}
-            table={<DataTable cols={[{ key: 'long', label: 'Month' }, { key: 'finished', label: 'Finished' }, { key: 'days', label: 'Active days' }]} rows={heatMonths(heat)} />}
+            table={
+              <DataTable
+                cols={[
+                  { key: 'long', label: 'Month' },
+                  { key: 'finished', label: 'Finished' },
+                  { key: 'days', label: 'Active days' },
+                ]}
+                rows={heatMonths(heat)}
+              />
+            }
           >
             <Heatmap cells={heat} />
           </Card>
@@ -1066,10 +1439,17 @@ export function Stats() {
             styles={['stack', 'bar', 'line']}
             style={styleOf('byType', 'stack')}
             onStyle={setStyle('byType')}
-            table={<DataTable cols={[{ key: 'long', label: 'Period' }, ...kinds.map((k) => ({ key: k.id, label: k.label }))]} rows={data} />}
+            table={
+              <DataTable cols={[{ key: 'long', label: 'Period' }, ...kinds.map((k) => ({ key: k.id, label: k.label }))]} rows={data} />
+            }
           >
             <Legend line={styleOf('byType', 'stack') === 'line'} items={kindSeries} />
-            <TimeChart label="Chart of titles finished per period, by type." data={data} style={styleOf('byType', 'stack')} series={kindSeries} />
+            <TimeChart
+              label="Chart of titles finished per period, by type."
+              data={data}
+              style={styleOf('byType', 'stack')}
+              series={kindSeries}
+            />
           </Card>
         )}
 
@@ -1081,7 +1461,16 @@ export function Stats() {
             styles={['bar', 'donut']}
             style={styleOf('time', 'donut')}
             onStyle={setStyle('time')}
-            table={<DataTable cols={[{ key: 'label', label: 'Type' }, { key: 'done', label: 'Finished' }, { key: 'hours', label: 'Hours' }]} rows={kinds.map((k) => ({ label: k.label, ...totals.byKind[k.id] }))} />}
+            table={
+              <DataTable
+                cols={[
+                  { key: 'label', label: 'Type' },
+                  { key: 'done', label: 'Finished' },
+                  { key: 'hours', label: 'Hours' },
+                ]}
+                rows={kinds.map((k) => ({ label: k.label, ...totals.byKind[k.id] }))}
+              />
+            }
           >
             {styleOf('time', 'donut') === 'donut' ? (
               <Donut rows={kinds.map((k) => ({ id: k.id, label: k.label, hours: totals.byKind[k.id].hours }))} />
@@ -1094,7 +1483,10 @@ export function Stats() {
                     <li key={k.id} className="grid grid-cols-[4.5rem_1fr_3.5rem] items-center gap-3 text-sm">
                       <span className="text-muted">{k.label}</span>
                       <span className="h-2.5 rounded-full bg-raised">
-                        <span className="block h-full rounded-full transition-[width] duration-500 ease-out motion-reduce:transition-none" style={{ width: `${(h / max) * 100}%`, background: color(k.id) }} />
+                        <span
+                          className="block h-full rounded-full transition-[width] duration-500 ease-out motion-reduce:transition-none"
+                          style={{ width: `${(h / max) * 100}%`, background: color(k.id) }}
+                        />
                       </span>
                       <span className="text-right font-medium tabular-nums">{whole(h)}h</span>
                     </li>
@@ -1102,7 +1494,10 @@ export function Stats() {
                 })}
               </ul>
             )}
-            <p className="text-xs text-faint">Games use your Steam or GOG hours where linked. TV counts {EPISODE_MINUTES} minutes an episode, books {PAGES_PER_HOUR} pages an hour.</p>
+            <p className="text-xs text-faint">
+              Games use your Steam or GOG hours where linked. TV counts {EPISODE_MINUTES} minutes an episode, books {PAGES_PER_HOUR} pages
+              an hour.
+            </p>
           </Card>
         )}
 
@@ -1112,7 +1507,17 @@ export function Stats() {
             scope="All time"
             description="How much of each priority you’ve finished, and how long those usually waited."
             empty={priority.length ? null : 'Nothing here yet.'}
-            table={<DataTable cols={[{ key: 'label', label: 'Priority' }, { key: 'finished', label: 'Finished' }, { key: 'total', label: 'Titles' }, { key: 'median', label: 'Typical wait (days)' }]} rows={priority.map((p) => ({ ...p, median: p.median ?? '—' }))} />}
+            table={
+              <DataTable
+                cols={[
+                  { key: 'label', label: 'Priority' },
+                  { key: 'finished', label: 'Finished' },
+                  { key: 'total', label: 'Titles' },
+                  { key: 'median', label: 'Typical wait (days)' },
+                ]}
+                rows={priority.map((p) => ({ ...p, median: p.median ?? '—' }))}
+              />
+            }
           >
             <ul className="space-y-4">
               {priority.map((p) => (
@@ -1120,7 +1525,8 @@ export function Stats() {
                   <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
                     <span className="font-medium text-fg">{p.label}</span>
                     <span className="text-muted">
-                      <span className="font-semibold tabular-nums text-fg">{p.done}%</span> of {p.total} finished{p.median != null && `, usually after ${p.median} ${p.median === 1 ? 'day' : 'days'}`}
+                      <span className="font-semibold tabular-nums text-fg">{p.done}%</span> of {p.total} finished
+                      {p.median != null && `, usually after ${p.median} ${p.median === 1 ? 'day' : 'days'}`}
                     </span>
                   </div>
                   <span className="block h-2.5 rounded-full bg-raised">
@@ -1138,25 +1544,68 @@ export function Stats() {
             scope={rangeLabel}
             description="Movies and TV watched in this period against what’s still waiting, by where each is available now."
             empty={sources.length ? null : 'Connect your media server or streaming services in Settings to see where things are.'}
-            table={<DataTable cols={[{ key: 'label', label: 'Where' }, { key: 'watched', label: 'Watched' }, { key: 'waiting', label: 'Waiting' }]} rows={sources} />}
+            table={
+              <DataTable
+                cols={[
+                  { key: 'label', label: 'Where' },
+                  { key: 'watched', label: 'Watched' },
+                  { key: 'waiting', label: 'Waiting' },
+                ]}
+                rows={sources}
+              />
+            }
           >
-            <Legend items={[{ label: 'Watched', color: DONE }, { label: 'Waiting', color: 'var(--s-wait)' }]} />
-            <div style={{ height: Math.max(120, sources.length * 40 + 24) }} role="img" aria-label="Bar chart of titles watched and waiting by where they're available. Use Show as table for the numbers.">
+            <Legend
+              items={[
+                { label: 'Watched', color: DONE },
+                { label: 'Waiting', color: 'var(--s-wait)' },
+              ]}
+            />
+            <div
+              style={{ height: Math.max(120, sources.length * 40 + 24) }}
+              role="img"
+              aria-label="Bar chart of titles watched and waiting by where they're available. Use Show as table for the numbers."
+            >
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart {...noKeys} data={sources} layout="vertical" margin={{ top: 0, right: 8, bottom: 0, left: 0 }} barGap={2} barCategoryGap="28%">
+                <BarChart
+                  {...noKeys}
+                  data={sources}
+                  layout="vertical"
+                  margin={{ top: 0, right: 8, bottom: 0, left: 0 }}
+                  barGap={2}
+                  barCategoryGap="28%"
+                >
                   <CartesianGrid horizontal={false} stroke="var(--s-grid)" />
                   <XAxis type="number" {...axis} allowDecimals={false} />
                   <YAxis type="category" dataKey="label" {...axis} width={112} />
-                  <Tooltip cursor={{ fill: 'var(--color-raised)', opacity: 0.6 }} content={<ChartTooltip rows={[{ key: 'watched', label: 'watched', color: DONE }, { key: 'waiting', label: 'waiting', color: 'var(--s-wait)' }]} />} />
+                  <Tooltip
+                    cursor={{ fill: 'var(--color-raised)', opacity: 0.6 }}
+                    content={
+                      <ChartTooltip
+                        rows={[
+                          { key: 'watched', label: 'watched', color: DONE },
+                          { key: 'waiting', label: 'waiting', color: 'var(--s-wait)' },
+                        ]}
+                      />
+                    }
+                  />
                   <Bar dataKey="watched" fill={DONE} radius={[0, 4, 4, 0]} maxBarSize={12} {...anim} />
                   <Bar dataKey="waiting" fill="var(--s-wait)" radius={[0, 4, 4, 0]} maxBarSize={12} {...anim} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
-            {idle && <p className="text-xs text-faint">{idle.label}: nothing watched in this period, {idle.waiting} waiting.</p>}
+            {idle && (
+              <p className="text-xs text-faint">
+                {idle.label}: nothing watched in this period, {idle.waiting} waiting.
+              </p>
+            )}
             {!sources.some((s) => s.label !== 'Not available') && (
               <p className="text-xs text-faint">
-                Connect your media server or streaming services in <Link to="/settings#accounts" className="underline underline-offset-2 hover:text-fg">Settings</Link> to see where things are.
+                Connect your media server or streaming services in{' '}
+                <Link to="/settings#accounts" className="underline underline-offset-2 hover:text-fg">
+                  Settings
+                </Link>{' '}
+                to see where things are.
               </p>
             )}
           </Card>
@@ -1168,14 +1617,46 @@ export function Stats() {
             scope="All time"
             description="Liked against didn’t like, by type. Tap or hover a bar for dropped."
             empty={anyRatings ? null : 'Rate what you finish and it shows here.'}
-            table={<DataTable cols={[{ key: 'label', label: 'Type' }, { key: 'liked', label: 'Liked' }, { key: 'disliked', label: 'Didn’t like' }, { key: 'dropped', label: 'Dropped' }]} rows={ratings.map((r) => ({ ...r, disliked: -r.disliked }))} />}
+            table={
+              <DataTable
+                cols={[
+                  { key: 'label', label: 'Type' },
+                  { key: 'liked', label: 'Liked' },
+                  { key: 'disliked', label: 'Didn’t like' },
+                  { key: 'dropped', label: 'Dropped' },
+                ]}
+                rows={ratings.map((r) => ({ ...r, disliked: -r.disliked }))}
+              />
+            }
           >
-            <Legend items={[{ label: 'Liked', color: 'var(--color-good)' }, { label: 'Didn’t like', color: 'var(--color-bad)' }]} />
-            <div style={{ height: Math.max(120, ratings.length * 48 + 24) }} role="img" aria-label={`Bar chart of liked and didn’t-like titles by type: ${ratings.map((r) => `${r.label} ${r.liked} liked, ${-r.disliked} didn’t like, ${r.dropped} dropped`).join('; ')}.`}>
+            <Legend
+              items={[
+                { label: 'Liked', color: 'var(--color-good)' },
+                { label: 'Didn’t like', color: 'var(--color-bad)' },
+              ]}
+            />
+            <div
+              style={{ height: Math.max(120, ratings.length * 48 + 24) }}
+              role="img"
+              aria-label={`Bar chart of liked and didn’t-like titles by type: ${ratings.map((r) => `${r.label} ${r.liked} liked, ${-r.disliked} didn’t like, ${r.dropped} dropped`).join('; ')}.`}
+            >
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart {...noKeys} data={ratings} layout="vertical" stackOffset="sign" margin={{ top: 0, right: 40, bottom: 0, left: 0 }} barCategoryGap="30%">
+                <BarChart
+                  {...noKeys}
+                  data={ratings}
+                  layout="vertical"
+                  stackOffset="sign"
+                  margin={{ top: 0, right: 40, bottom: 0, left: 0 }}
+                  barCategoryGap="30%"
+                >
                   <CartesianGrid horizontal={false} stroke="var(--s-grid)" />
-                  <XAxis type="number" {...axis} allowDecimals={false} padding={{ left: 20 }} tickFormatter={(v: number) => String(Math.abs(v))} />
+                  <XAxis
+                    type="number"
+                    {...axis}
+                    allowDecimals={false}
+                    padding={{ left: 20 }}
+                    tickFormatter={(v: number) => String(Math.abs(v))}
+                  />
                   <YAxis type="category" dataKey="label" {...axis} width={64} />
                   <ReferenceLine x={0} stroke="var(--color-faint)" />
                   <Tooltip
@@ -1186,15 +1667,38 @@ export function Stats() {
                       return (
                         <div className="rounded-md border border-line bg-raised px-3 py-2 text-sm shadow-lg">
                           <p className="mb-1 text-xs text-muted">{r.label}</p>
-                          <p><span className="font-semibold tabular-nums">{r.liked}</span> <span className="text-muted">liked</span></p>
-                          <p><span className="font-semibold tabular-nums">{-r.disliked}</span> <span className="text-muted">didn’t like</span></p>
-                          <p><span className="font-semibold tabular-nums">{r.dropped}</span> <span className="text-muted">dropped</span></p>
+                          <p>
+                            <span className="font-semibold tabular-nums">{r.liked}</span> <span className="text-muted">liked</span>
+                          </p>
+                          <p>
+                            <span className="font-semibold tabular-nums">{-r.disliked}</span>{' '}
+                            <span className="text-muted">didn’t like</span>
+                          </p>
+                          <p>
+                            <span className="font-semibold tabular-nums">{r.dropped}</span> <span className="text-muted">dropped</span>
+                          </p>
                         </div>
                       )
                     }}
                   />
-                  <Bar dataKey="disliked" stackId="r" fill="var(--color-bad)" radius={[4, 0, 0, 4]} maxBarSize={18} {...anim} label={{ position: 'right', fill: 'var(--color-muted)', fontSize: 12, formatter: barLabel }} />
-                  <Bar dataKey="liked" stackId="r" fill="var(--color-good)" radius={[0, 4, 4, 0]} maxBarSize={18} {...anim} label={{ position: 'right', fill: 'var(--color-muted)', fontSize: 12, formatter: barLabel }} />
+                  <Bar
+                    dataKey="disliked"
+                    stackId="r"
+                    fill="var(--color-bad)"
+                    radius={[4, 0, 0, 4]}
+                    maxBarSize={18}
+                    {...anim}
+                    label={{ position: 'right', fill: 'var(--color-muted)', fontSize: 12, formatter: barLabel }}
+                  />
+                  <Bar
+                    dataKey="liked"
+                    stackId="r"
+                    fill="var(--color-good)"
+                    radius={[0, 4, 4, 0]}
+                    maxBarSize={18}
+                    {...anim}
+                    label={{ position: 'right', fill: 'var(--color-muted)', fontSize: 12, formatter: barLabel }}
+                  />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -1202,11 +1706,19 @@ export function Stats() {
         )}
 
         {show('oldest') && (
-          <Card title="Waiting longest" scope="Right now" description="The oldest titles on your list. Still want them?" empty={oldest.length ? null : waiting.length ? 'These titles have no added date yet.' : 'Nothing waiting. Nice.'}>
+          <Card
+            title="Waiting longest"
+            scope="Right now"
+            description="The oldest titles on your list. Still want them?"
+            empty={oldest.length ? null : waiting.length ? 'These titles have no added date yet.' : 'Nothing waiting. Nice.'}
+          >
             <ul className="-mx-2 divide-y divide-line">
               {oldest.map((i) => (
                 <li key={i.id}>
-                  <Link to={`/title/${i.title.id}`} className="flex items-center justify-between gap-3 rounded-md px-2 py-2.5 text-sm hover:bg-raised">
+                  <Link
+                    to={`/title/${i.title.id}`}
+                    className="flex items-center justify-between gap-3 rounded-md px-2 py-2.5 text-sm hover:bg-raised"
+                  >
                     <span className="min-w-0">
                       <span className="block truncate font-medium text-fg">{i.title.title}</span>
                       <span className="text-xs text-muted">
@@ -1224,7 +1736,9 @@ export function Stats() {
       </div>
       {hiddenImports > 0 && (
         <p className="text-xs text-faint">
-          {hiddenImports.toLocaleString()} {hiddenImports === 1 ? 'title was' : 'titles were'} added already finished (imports, or logged straight away). {hiddenImports === 1 ? 'It isn’t' : 'They aren’t'} counted as added or finished, so one import day doesn’t swamp the charts.
+          {hiddenImports.toLocaleString()} {hiddenImports === 1 ? 'title was' : 'titles were'} added already finished (imports, or logged
+          straight away). {hiddenImports === 1 ? 'It isn’t' : 'They aren’t'} counted as added or finished, so one import day doesn’t swamp
+          the charts.
         </p>
       )}
       {prefs.hidden.length === CARDS.length && (

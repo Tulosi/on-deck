@@ -55,7 +55,9 @@ export function releaseInfo(title: Title): ReleaseInfo {
 export function fullRelease(title: Title): ReleaseInfo | null {
   const ms = title.details?.release_milestones
   if (title.details?.early_access !== true || !Array.isArray(ms)) return null
-  const m = (ms as { kind?: string; date?: string | null; precision?: Precision; label?: string | null }[]).find((x) => x?.kind === 'release')
+  const m = (ms as { kind?: string; date?: string | null; precision?: Precision; label?: string | null }[]).find(
+    (x) => x?.kind === 'release',
+  )
   if (!m?.date || !m.precision || m.precision === 'tbd') return null
   const today = todayIso()
   if (m.precision !== 'day') return { preRelease: true, date: m.date, precision: m.precision, fuzzyLabel: m.label ?? undefined }
@@ -65,8 +67,7 @@ export function fullRelease(title: Title): ReleaseInfo | null {
 /** Poster chip for a 1.0 date: "1.0 in 38 days", "1.0 Q2 2027", "1.0 today". */
 export const fullReleaseChip = (info: ReleaseInfo) => `1.0 ${releaseChip(info).replace(/^(In|Today|Tomorrow)\b/, (w) => w.toLowerCase())}`
 
-const monthDay = (iso: string) =>
-  new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+const monthDay = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
 
 /** Short poster label: "TODAY", "TOMORROW", "IN 12 DAYS", "DEC 18", "MAR 14 '27", or "TBA". */
 export function releaseChip(info: ReleaseInfo): string {
@@ -109,9 +110,7 @@ export interface TvSchedule {
 export function tvSchedule(title: Title): TvSchedule | null {
   if (title.mediaType !== 'tv') return null
   const next = title.details?.next_episode_to_air as
-    | { air_date?: string; season_number?: number; episode_number?: number }
-    | null
-    | undefined
+    { air_date?: string; season_number?: number; episode_number?: number } | null | undefined
   if (!next?.air_date || next.season_number == null || next.episode_number == null) return null
   const today = todayIso()
   if (next.air_date < today) return null // stale; refreshed on the next library load

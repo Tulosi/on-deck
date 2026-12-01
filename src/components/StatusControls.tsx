@@ -12,7 +12,16 @@ import { episodeCode } from '../lib/release'
 import { upNext } from '../lib/home'
 import { useKeys, useStatusKeys } from '../lib/shortcuts'
 import { toast } from '../lib/toast'
-import { airedCounter, completion, episodeWatched, isOngoing, overrideOf, seasonsOf, tickEpisodePatch, watchEpisodePatch } from '../lib/seasons'
+import {
+  airedCounter,
+  completion,
+  episodeWatched,
+  isOngoing,
+  overrideOf,
+  seasonsOf,
+  tickEpisodePatch,
+  watchEpisodePatch,
+} from '../lib/seasons'
 import { type MediaType, type Progress, type UserItem } from '../types'
 import { labelClass, Segmented, ArchiveButton, Toggle, Notes, useSaver, SaveState } from './trackingParts'
 import { latestAired, TvProgressSection, NextUp } from './TvProgress'
@@ -147,13 +156,16 @@ export function StatusControls({ item }: { item: UserItem }) {
         : left === 1
           ? 'Marked 1 episode watched'
           : `Marked watched up to ${episodeCode(marks.tvProgress!)}`
-    void save({ progress, ...marks }, () =>
-      toast({ message, key: item.id, action: { label: 'Undo', onClick: () => void save(before) } }),
-    )
+    void save({ progress, ...marks }, () => toast({ message, key: item.id, action: { label: 'Undo', onClick: () => void save(before) } }))
   }
   // Next episode watched, from the button or W. Undo puts back the episode (and status) from before.
   const markNext = (ep: { season: number; episode: number }) => {
-    const before = { tvProgress: item.tvProgress ?? null, episodeOverrides: item.episodeOverrides ?? {}, progress: item.progress, dates: datesOf(item) }
+    const before = {
+      tvProgress: item.tvProgress ?? null,
+      episodeOverrides: item.episodeOverrides ?? {},
+      progress: item.progress,
+      dates: datesOf(item),
+    }
     void save({ ...watchEpisodePatch(item, ep), ...(item.progress === 'wanted' && { progress: 'in_progress' as const }) }, () =>
       toast({ message: `Marked ${episodeCode(ep)} watched`, key: item.id, action: { label: 'Undo', onClick: () => void save(before) } }),
     )
@@ -180,11 +192,7 @@ export function StatusControls({ item }: { item: UserItem }) {
           <SaveState pending={pending} error={error} onRetry={retry} />
         </div>
         {type === 'game' || type === 'book' ? (
-          <Toggle
-            on={item.owned}
-            onClick={() => save({ owned: !item.owned })}
-            activeClass="border-good/60 bg-good/10 text-good"
-          >
+          <Toggle on={item.owned} onClick={() => save({ owned: !item.owned })} activeClass="border-good/60 bg-good/10 text-good">
             <Library className="size-4" /> Owned
             {item.owned && <Check className="size-3.5" />}
           </Toggle>
@@ -294,7 +302,6 @@ export function StatusControls({ item }: { item: UserItem }) {
           save={save}
         />
       )}
-
     </section>
   )
 }
@@ -309,30 +316,30 @@ export function TrackingDetails({ item }: { item: UserItem }) {
         <SaveState pending={pending} error={error} onRetry={retry} />
       </div>
       <div className="space-y-1.5">
-      <p className={labelClass}>Rating</p>
-      <div className="flex flex-wrap gap-2">
-        <Toggle
-          on={item.verdict === 'liked'}
-          onClick={() => save({ verdict: item.verdict === 'liked' ? null : 'liked' })}
-          activeClass="border-good/60 bg-good/10 text-good"
-        >
-          <ThumbsUp className="size-4" /> Liked it
-        </Toggle>
-        <Toggle
-          on={item.verdict === 'disliked'}
-          onClick={() => save({ verdict: item.verdict === 'disliked' ? null : 'disliked' })}
-          activeClass="border-bad/60 bg-bad/10 text-bad"
-        >
-          <ThumbsDown className="size-4" /> Didn’t like it
-        </Toggle>
-        <Toggle
-          on={item.favourite}
-          onClick={() => save({ favourite: !item.favourite })}
-          activeClass="border-accent/70 bg-accent/10 text-accent-ink"
-        >
-          <Star className={clsx('size-4', item.favourite && 'fill-current')} /> All-time favourite
-        </Toggle>
-      </div>
+        <p className={labelClass}>Rating</p>
+        <div className="flex flex-wrap gap-2">
+          <Toggle
+            on={item.verdict === 'liked'}
+            onClick={() => save({ verdict: item.verdict === 'liked' ? null : 'liked' })}
+            activeClass="border-good/60 bg-good/10 text-good"
+          >
+            <ThumbsUp className="size-4" /> Liked it
+          </Toggle>
+          <Toggle
+            on={item.verdict === 'disliked'}
+            onClick={() => save({ verdict: item.verdict === 'disliked' ? null : 'disliked' })}
+            activeClass="border-bad/60 bg-bad/10 text-bad"
+          >
+            <ThumbsDown className="size-4" /> Didn’t like it
+          </Toggle>
+          <Toggle
+            on={item.favourite}
+            onClick={() => save({ favourite: !item.favourite })}
+            activeClass="border-accent/70 bg-accent/10 text-accent-ink"
+          >
+            <Star className={clsx('size-4', item.favourite && 'fill-current')} /> All-time favourite
+          </Toggle>
+        </div>
       </div>
 
       <PriorityScale value={item.priority ?? 'none'} onChange={(p) => save({ priority: p === 'none' ? null : p })} />

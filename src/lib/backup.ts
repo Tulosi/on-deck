@@ -91,7 +91,10 @@ export async function buildExport(userId: string): Promise<ExportFile> {
   const db = supabase!
   const [{ data: items, error: e1 }, { data: cols, error: e2 }, { data: profile, error: e3 }] = await Promise.all([
     db.from('user_items').select(`id, ${ITEM_FIELDS.join(', ')}, title:titles(media_type, source, source_id, title, year)`),
-    db.from('collections').select('name, description, rules, created_at, collection_items(user_item_id, position, added_at)').order('created_at'),
+    db
+      .from('collections')
+      .select('name, description, rules, created_at, collection_items(user_item_id, position, added_at)')
+      .order('created_at'),
     db.from('profiles').select(SETTINGS_FIELDS.join(', ')).eq('user_id', userId).maybeSingle(),
   ])
   if (e1 || e2 || e3) throw e1 ?? e2 ?? e3
@@ -249,7 +252,12 @@ export async function importExport(
     const [media_type, source] = k.split('|')
     for (let i = 0; i < refs.length; i += 100) {
       const ids = refs.slice(i, i + 100).map((r) => r.source_id)
-      const { data } = await db.from('titles').select('id, source_id').eq('media_type', media_type).eq('source', source).in('source_id', ids)
+      const { data } = await db
+        .from('titles')
+        .select('id, source_id')
+        .eq('media_type', media_type)
+        .eq('source', source)
+        .in('source_id', ids)
       for (const t of (data ?? []) as { id: string; source_id: string }[]) titleIdByKey.set(`${media_type}:${source}:${t.source_id}`, t.id)
     }
   }
@@ -285,7 +293,10 @@ export async function importExport(
         existing.slice(i, i + 20).map((it) => {
           const patch: Record<string, unknown> = { ...ITEM_DEFAULTS }
           for (const f of ITEM_FIELDS) if (it[f] !== undefined) patch[f] = it[f]
-          return db.from('user_items').update(patch).eq('id', itemIdByKey.get(refKey(it.title))!)
+          return db
+            .from('user_items')
+            .update(patch)
+            .eq('id', itemIdByKey.get(refKey(it.title))!)
         }),
       )
       results.forEach((r, j) => {
@@ -321,7 +332,10 @@ export async function importExport(
     const fileKeys = new Set(fileItems.map((it) => refKey(it.title)))
     const extra = [...itemIdByKey].filter(([k]) => !fileKeys.has(k)).map(([, id]) => id)
     for (let i = 0; i < extra.length; i += 100) {
-      const { error: e } = await db.from('user_items').delete().in('id', extra.slice(i, i + 100))
+      const { error: e } = await db
+        .from('user_items')
+        .delete()
+        .in('id', extra.slice(i, i + 100))
       if (e) report.failed.push({ title: '(removing titles not in the file)', reason: e.message })
       else report.removed += Math.min(100, extra.length - i)
     }

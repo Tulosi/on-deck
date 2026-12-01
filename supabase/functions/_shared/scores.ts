@@ -26,14 +26,7 @@ export function scoresAreFresh(ratings: Record<string, unknown> | null | undefin
   return Date.now() - at < (ratings?.imdb ? 7 * DAY_MS : DAY_MS)
 }
 
-const SCORE_KEYS: (keyof Scores)[] = [
-  'imdb',
-  'imdb_votes',
-  'rotten_tomatoes',
-  'rt_audience',
-  'scores_source',
-  'scores_checked_at',
-]
+const SCORE_KEYS: (keyof Scores)[] = ['imdb', 'imdb_votes', 'rotten_tomatoes', 'rt_audience', 'scores_source', 'scores_checked_at']
 
 /** Picks the cached score fields out of an existing ratings object. */
 export function cachedScores(ratings: Record<string, unknown>): Scores {
@@ -99,9 +92,7 @@ async function fromOmdb(imdbId: string | null): Promise<Scores | null> {
       if (typeof d.Error === 'string' && /limit/i.test(d.Error)) return null
       return { scores_source: 'omdb', scores_checked_at: checkedAt }
     }
-    const rt = (d.Ratings as { Source: string; Value: string }[] | undefined)?.find(
-      (r) => r.Source === 'Rotten Tomatoes',
-    )
+    const rt = (d.Ratings as { Source: string; Value: string }[] | undefined)?.find((r) => r.Source === 'Rotten Tomatoes')
     const votes = clean(d.imdbVotes)
     return {
       imdb: clean(d.imdbRating),

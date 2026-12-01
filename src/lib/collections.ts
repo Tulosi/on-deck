@@ -151,21 +151,10 @@ export function useCollectionActions() {
   const queryClient = useQueryClient()
   const refresh = () => queryClient.invalidateQueries({ queryKey: key(user?.id) })
   const list = () => queryClient.getQueryData<Collection[]>(key(user?.id)) ?? []
-  const setList = (fn: (l: Collection[]) => Collection[]) =>
-    queryClient.setQueryData<Collection[]>(key(user?.id), (l) => fn(l ?? []))
+  const setList = (fn: (l: Collection[]) => Collection[]) => queryClient.setQueryData<Collection[]>(key(user?.id), (l) => fn(l ?? []))
 
   const create = useMutation({
-    mutationFn: async ({
-      name,
-      description,
-      itemId,
-      rules,
-    }: {
-      name: string
-      description?: string
-      itemId?: string
-      rules?: string
-    }) => {
+    mutationFn: async ({ name, description, itemId, rules }: { name: string; description?: string; itemId?: string; rules?: string }) => {
       const { data, error } = await supabase!
         .from('collections')
         .insert({ name: name.trim(), description: description?.trim() || null, rules: rules ?? null })
@@ -173,7 +162,9 @@ export function useCollectionActions() {
         .single()
       if (error) throw error
       if (itemId) {
-        const { error: addError } = await supabase!.from('collection_items').insert({ collection_id: data.id, user_item_id: itemId, position: 0 })
+        const { error: addError } = await supabase!
+          .from('collection_items')
+          .insert({ collection_id: data.id, user_item_id: itemId, position: 0 })
         if (addError) throw addError
       }
       return data.id as string
@@ -237,7 +228,10 @@ export function useCollectionActions() {
         const position = list().find((c) => c.id === collectionId)?.itemIds.length ?? 0
         const { error } = await supabase!
           .from('collection_items')
-          .upsert({ collection_id: collectionId, user_item_id: itemId, position }, { onConflict: 'collection_id,user_item_id', ignoreDuplicates: true })
+          .upsert(
+            { collection_id: collectionId, user_item_id: itemId, position },
+            { onConflict: 'collection_id,user_item_id', ignoreDuplicates: true },
+          )
         if (error) throw error
       } else {
         const { error } = await supabase!.from('collection_items').delete().eq('collection_id', collectionId).eq('user_item_id', itemId)
@@ -269,7 +263,11 @@ export function useCollectionActions() {
       // Save every position (lists are small; older rows may share position 0).
       await Promise.all(
         ids.map((id) =>
-          supabase!.from('collection_items').update({ position: ids.indexOf(id) }).eq('collection_id', collectionId).eq('user_item_id', id),
+          supabase!
+            .from('collection_items')
+            .update({ position: ids.indexOf(id) })
+            .eq('collection_id', collectionId)
+            .eq('user_item_id', id),
         ),
       )
     },

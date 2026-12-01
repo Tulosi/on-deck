@@ -52,7 +52,9 @@ export function useScrollRoom(key: string, root: RefObject<HTMLElement | null>) 
       const need = window.scrollY + window.innerHeight
       // How long the page would be without the hold: the content's end plus <main>'s bottom padding.
       const el = root.current
-      const natural = el ? el.getBoundingClientRect().bottom + window.scrollY + (parseFloat(getComputedStyle(main!).paddingBottom) || 0) : Infinity
+      const natural = el
+        ? el.getBoundingClientRect().bottom + window.scrollY + (parseFloat(getComputedStyle(main!).paddingBottom) || 0)
+        : Infinity
       if (natural >= need - 1) return stop()
       if (need < hold) {
         hold = need

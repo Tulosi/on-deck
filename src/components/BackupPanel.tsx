@@ -2,15 +2,26 @@ import { useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, Download, Loader2, Upload } from 'lucide-react'
 import { useAuth } from '../lib/auth'
-import { buildExport, downloadJson, importExport, notInFile, readExport, type ExportFile, type ImportMode, type ImportReport } from '../lib/backup'
+import {
+  buildExport,
+  downloadJson,
+  importExport,
+  notInFile,
+  readExport,
+  type ExportFile,
+  type ImportMode,
+  type ImportReport,
+} from '../lib/backup'
 import { useCollections } from '../lib/collections'
 import { useItems } from '../lib/library'
 import { plainError } from '../lib/errors'
 
 const btn = 'flex h-9 items-center gap-2 rounded-md border border-line px-3 text-sm text-fg hover:border-accent disabled:opacity-60'
-const primary = 'flex h-9 items-center gap-2 rounded-md bg-accent px-3 text-sm font-medium text-accent-fg hover:brightness-95 disabled:opacity-60'
+const primary =
+  'flex h-9 items-center gap-2 rounded-md bg-accent px-3 text-sm font-medium text-accent-fg hover:brightness-95 disabled:opacity-60'
 /** Replace removes titles, so it looks like a warning rather than the usual go-ahead. */
-const danger = 'flex h-9 items-center gap-2 rounded-md border border-bad/70 bg-bad/10 px-3 text-sm font-medium text-bad hover:bg-bad/15 disabled:opacity-60'
+const danger =
+  'flex h-9 items-center gap-2 rounded-md border border-bad/70 bg-bad/10 px-3 text-sm font-medium text-bad hover:bg-bad/15 disabled:opacity-60'
 
 /** Settings → Backup: export the library + settings as JSON, or bring an export in (added to, or replacing, the library). */
 export function BackupPanel({ onSetUpAccounts }: { onSetUpAccounts: () => void }) {
@@ -90,7 +101,12 @@ export function BackupPanel({ onSetUpAccounts }: { onSetUpAccounts: () => void }
     ? new Date(pending.exported_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
     : ''
   // What Replace would take away, so it's said before anything happens.
-  const toRemove = pending ? notInFile(pending, allItems.map((i) => i.title.sourceKey).filter((k): k is string => !!k)).length : 0
+  const toRemove = pending
+    ? notInFile(
+        pending,
+        allItems.map((i) => i.title.sourceKey).filter((k): k is string => !!k),
+      ).length
+    : 0
   const fileCollections = new Set((pending?.collections ?? []).map((c) => c.name.trim().toLowerCase()))
   const collectionsToRemove = pending ? collections.filter((c) => !fileCollections.has(c.name.trim().toLowerCase())).length : 0
   const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
@@ -102,7 +118,13 @@ export function BackupPanel({ onSetUpAccounts }: { onSetUpAccounts: () => void }
           {exporting ? <Loader2 className="size-4 animate-spin" /> : <Download className="size-4" />}
           Export
         </button>
-        <input ref={fileInput} type="file" accept="application/json,.json" className="hidden" onChange={(e) => void pick(e.target.files?.[0])} />
+        <input
+          ref={fileInput}
+          type="file"
+          accept="application/json,.json"
+          className="hidden"
+          onChange={(e) => void pick(e.target.files?.[0])}
+        />
         <button type="button" onClick={() => fileInput.current?.click()} disabled={!!pending || !!progress} className={btn}>
           <Upload className="size-4" /> Import…
         </button>
@@ -153,8 +175,7 @@ export function BackupPanel({ onSetUpAccounts }: { onSetUpAccounts: () => void }
                       .filter(Boolean)
                       .join(' and ')}
                   </b>{' '}
-                  that aren’t in the file. A copy of your library as it is now downloads first, so you can import it
-                  to get them back.
+                  that aren’t in the file. A copy of your library as it is now downloads first, so you can import it to get them back.
                 </p>
               </div>
             )}
@@ -167,9 +188,7 @@ export function BackupPanel({ onSetUpAccounts }: { onSetUpAccounts: () => void }
               />
               <span>
                 <span className="block text-fg">Also replace my settings with the file’s</span>
-                <span className="block text-xs text-muted">
-                  Region, services, labels, notifications and navigation.
-                </span>
+                <span className="block text-xs text-muted">Region, services, labels, notifications and navigation.</span>
               </span>
             </label>
             <div className="flex gap-2">
@@ -208,7 +227,9 @@ export function BackupPanel({ onSetUpAccounts }: { onSetUpAccounts: () => void }
                 : ''}
               {report.removed ? `. ${plural(report.removed, 'title')} removed` : ''}
               {report.collectionsRemoved ? `. ${plural(report.collectionsRemoved, 'collection')} removed` : ''}
-              {report.collectionsCreated ? `. ${report.collectionsCreated} collection${report.collectionsCreated === 1 ? '' : 's'} created` : ''}
+              {report.collectionsCreated
+                ? `. ${report.collectionsCreated} collection${report.collectionsCreated === 1 ? '' : 's'} created`
+                : ''}
               {report.collectionsUpdated ? `. ${report.collectionsUpdated} topped up` : ''}
               {report.settingsApplied ? '. Settings applied' : ''}.
             </p>
@@ -227,8 +248,8 @@ export function BackupPanel({ onSetUpAccounts }: { onSetUpAccounts: () => void }
             {report.wasEmpty && (
               <div className="space-y-1.5 border-t border-good/30 pt-2">
                 <p className="text-fg">
-                  <b>Next: link your accounts.</b> Account links aren’t part of a backup, so connect Plex (and Seerr) for
-                  watch progress and availability, and Steam for ownership and playtime.
+                  <b>Next: link your accounts.</b> Account links aren’t part of a backup, so connect Plex (and Seerr) for watch progress and
+                  availability, and Steam for ownership and playtime.
                 </p>
                 <button type="button" onClick={onSetUpAccounts} className={btn}>
                   Set up accounts

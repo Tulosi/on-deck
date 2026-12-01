@@ -47,7 +47,9 @@ export const fetchPlexRecent = () => callFn<CandidateList>('importer', { action:
 
 /** Dismissed: remembered, so the title isn't offered again (here or in the import picker). */
 export async function skipCandidate(userId: string, c: Candidate) {
-  const { error } = await supabase!.from('import_skips').upsert({ user_id: userId, key: c.key }, { onConflict: 'user_id,key', ignoreDuplicates: true })
+  const { error } = await supabase!
+    .from('import_skips')
+    .upsert({ user_id: userId, key: c.key }, { onConflict: 'user_id,key', ignoreDuplicates: true })
   if (error) throw error
 }
 
@@ -62,7 +64,8 @@ function initialStatus(c: Candidate): { progress: Progress; owned: boolean } {
   // sortValue = minutes played
   if (c.group === 'New on Steam' || c.group === 'New on GOG' || c.group === 'On GOG, not played')
     return { progress: c.sortValue > 0 ? 'in_progress' : 'wanted', owned: true }
-  if (c.mediaType === 'game') return c.group === 'Steam wishlist' ? { progress: 'wanted', owned: false } : { progress: 'in_progress', owned: true }
+  if (c.mediaType === 'game')
+    return c.group === 'Steam wishlist' ? { progress: 'wanted', owned: false } : { progress: 'in_progress', owned: true }
   if (c.mediaType === 'movie') return { progress: 'completed', owned: false }
   return { progress: 'in_progress', owned: false } // shows: Plex / Jellyfin sync then sets the episode; Caught up / Watched follow
 }
@@ -123,14 +126,19 @@ export async function importCandidates(
   // Remember choices for next time: unticked → skipped; picked → no longer skipped.
   if (notChosen.length) {
     for (let i = 0; i < notChosen.length; i += 200) {
-      await db
-        .from('import_skips')
-        .upsert(
-          notChosen.slice(i, i + 200).map((c) => ({ user_id: userId, key: c.key })),
-          { onConflict: 'user_id,key', ignoreDuplicates: true },
-        )
+      await db.from('import_skips').upsert(
+        notChosen.slice(i, i + 200).map((c) => ({ user_id: userId, key: c.key })),
+        { onConflict: 'user_id,key', ignoreDuplicates: true },
+      )
     }
   }
-  if (chosen.length) await db.from('import_skips').delete().in('key', chosen.map((c) => c.key))
+  if (chosen.length)
+    await db
+      .from('import_skips')
+      .delete()
+      .in(
+        'key',
+        chosen.map((c) => c.key),
+      )
   return result
 }

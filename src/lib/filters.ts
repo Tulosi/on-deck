@@ -145,7 +145,11 @@ export function parseFilters(p: URLSearchParams): Filters {
   const rating = negList(p.get('rating'), RATING)
   const genre = hasGenres ? negList(p.get('genre'), null) : { values: [], neg: false }
   // Older links: "online" co-op is now plain Co-op, and Split-screen sits under Local co-op.
-  const coopParam = p.get('coop')?.replace(/\bonline\b/g, 'coop').replace(/\bsplit\b/g, 'local') ?? null
+  const coopParam =
+    p
+      .get('coop')
+      ?.replace(/\bonline\b/g, 'coop')
+      .replace(/\bsplit\b/g, 'local') ?? null
   const coop = isGame ? negList(coopParam, COOP) : { values: [], neg: false }
   const neg: Filters['neg'] = {}
   if (status.neg) neg.status = true
@@ -179,9 +183,15 @@ export function parseFilters(p: URLSearchParams): Filters {
     length: isGame ? incList(p.get('length'), LENGTH) : [],
     maxPrice: isGame ? int(p.get('maxprice')) : null,
     // "updated" (Last updated, any edit) became Last watched / played / read; old links and smart collections keep working.
-    sort: p.get('sort') === 'updated' ? 'played' : (SORTS as string[]).includes(p.get('sort') ?? '') ? (p.get('sort') as SortKey) : DEFAULT_SORT,
+    sort:
+      p.get('sort') === 'updated'
+        ? 'played'
+        : (SORTS as string[]).includes(p.get('sort') ?? '')
+          ? (p.get('sort') as SortKey)
+          : DEFAULT_SORT,
     // Group by type is only offered across types; inside one type it falls back to no grouping.
-    group: (GROUPS as string[]).includes(p.get('group') ?? '') && !(type && p.get('group') === 'type') ? (p.get('group') as GroupKey) : 'none',
+    group:
+      (GROUPS as string[]).includes(p.get('group') ?? '') && !(type && p.get('group') === 'type') ? (p.get('group') as GroupKey) : 'none',
     sortRev: p.get('sortrev') === '1',
     groupRev: p.get('grouprev') === '1',
   }
@@ -262,7 +272,22 @@ export function withType(f: Filters, type: MediaType | null): Filters {
   delete neg.genre
   delete neg.coop
   const group = type && f.group === 'type' ? 'none' : f.group
-  return { ...f, type, types: type ? [type] : [], neg, group, genre: [], tvStatus: [], tvProgress: [], coop: [], deck: [], access: [], deal: [], length: [], maxPrice: null }
+  return {
+    ...f,
+    type,
+    types: type ? [type] : [],
+    neg,
+    group,
+    genre: [],
+    tvStatus: [],
+    tvProgress: [],
+    coop: [],
+    deck: [],
+    access: [],
+    deal: [],
+    length: [],
+    maxPrice: null,
+  }
 }
 
 export function clearFilters(f: Filters): Filters {
@@ -363,7 +388,13 @@ export function applyFilters(items: UserItem[], f: Filters): UserItem[] {
       if (i.verdict === 'disliked') r.add('disliked')
       if (i.favourite) r.add('favourite')
       if (!i.verdict && !i.favourite) r.add('unrated')
-      if (!keep('rating', f.rating.some((x) => r.has(x)))) return false
+      if (
+        !keep(
+          'rating',
+          f.rating.some((x) => r.has(x)),
+        )
+      )
+        return false
     }
     if (f.minScore != null) {
       const sc = normalisedScore(i)
@@ -388,13 +419,27 @@ export function applyFilters(items: UserItem[], f: Filters): UserItem[] {
       const t = i.addedAt ? Date.parse(i.addedAt) : NaN
       if (!Number.isFinite(t) || now - t > ADDED_DAYS[f.added] * 86_400_000) return false
     }
-    if (f.genre.length && !keep('genre', f.genre.some((g) => i.title.genres.includes(g)))) return false
+    if (
+      f.genre.length &&
+      !keep(
+        'genre',
+        f.genre.some((g) => i.title.genres.includes(g)),
+      )
+    )
+      return false
     if (f.tvStatus.length) {
       const s = tvStatusOf(i)
       if (!s || !f.tvStatus.includes(s)) return false
     }
     if (f.tvProgress.length && !f.tvProgress.includes(tvProgressOf(i))) return false
-    if (f.coop.length && !keep('coop', f.coop.some((c) => playModes(i).has(c)))) return false
+    if (
+      f.coop.length &&
+      !keep(
+        'coop',
+        f.coop.some((c) => playModes(i).has(c)),
+      )
+    )
+      return false
     if (f.deck.length && !f.deck.includes(i.title.details?.steam_deck as DeckFilter)) return false
     if (f.access.length) {
       const ea = i.title.details?.early_access === true
@@ -488,7 +533,11 @@ export function sortItems(items: UserItem[], sort: SortKey, reverse = false): Us
       i.progress === 'stalled' ||
       (type === 'game' && (play?.minutes ?? 0) > 0) ||
       // Shows: caught up means you've seen everything out; an episode pointer or a season marked Watched counts too.
-      (type === 'tv' && (i.progress === 'caught_up' || !!i.tvProgress || Object.values(i.seasonOverrides ?? {}).includes('watched') || Object.values(i.episodeOverrides ?? {}).includes(true)))
+      (type === 'tv' &&
+        (i.progress === 'caught_up' ||
+          !!i.tvProgress ||
+          Object.values(i.seasonOverrides ?? {}).includes('watched') ||
+          Object.values(i.episodeOverrides ?? {}).includes(true)))
     if (!started) return null
     // Started but no date at all: still ahead of everything never started.
     return Date.parse(i.lastActivityAt ?? i.startedAt ?? i.completedAt ?? '') || 1
@@ -516,7 +565,10 @@ export function sortItems(items: UserItem[], sort: SortKey, reverse = false): Us
   const how: { has?: (i: UserItem) => boolean; cmp: (a: UserItem, b: UserItem) => number } = (() => {
     switch (sort) {
       case 'priority':
-        return { has: (i: UserItem) => !!i.priority, cmp: (a: UserItem, b: UserItem) => PRIORITY_RANK[a.priority!] - PRIORITY_RANK[b.priority!] || byAddedDesc(a, b) }
+        return {
+          has: (i: UserItem) => !!i.priority,
+          cmp: (a: UserItem, b: UserItem) => PRIORITY_RANK[a.priority!] - PRIORITY_RANK[b.priority!] || byAddedDesc(a, b),
+        }
       case 'added':
         return { cmp: byAddedDesc }
       case 'score':
@@ -533,7 +585,8 @@ export function sortItems(items: UserItem[], sort: SortKey, reverse = false): Us
       }
       case 'length': // shortest first
         return num(hoursToBeat, 1)
-      case 'progress': { // furthest through first; ties, most recently watched first
+      case 'progress': {
+        // furthest through first; ties, most recently watched first
         const p = num(through, -1)
         const active = (i: UserItem) => Date.parse(i.lastActivityAt ?? i.updatedAt ?? '') || 0
         return { has: p.has, cmp: (a: UserItem, b: UserItem) => p.cmp(a, b) || active(b) - active(a) }
@@ -556,7 +609,12 @@ const STATUS_LABEL: Record<Progress, string> = Object.fromEntries(
   (['wanted', 'in_progress', 'caught_up', 'stalled', 'completed', 'dropped'] as Progress[]).map((p) => [p, statusLabel(p)]),
 ) as Record<Progress, string>
 const TYPE_LABEL: Record<MediaType, string> = { movie: 'Movies', tv: 'TV shows', game: 'Games', book: 'Books' }
-const PRIORITY_LABEL: Record<string, string> = { high: 'High priority', medium: 'Medium priority', low: 'Low priority', none: 'No priority' }
+const PRIORITY_LABEL: Record<string, string> = {
+  high: 'High priority',
+  medium: 'Medium priority',
+  low: 'Low priority',
+  none: 'No priority',
+}
 
 /**
  * Groups already-sorted items, keeping each group's order. Group order is fixed per key (`reverse` flips it). With one type selected,
@@ -617,14 +675,44 @@ export const LABELS = {
   added: { '7d': 'Last 7 days', '30d': 'Last 30 days', '90d': 'Last 90 days', '365d': 'Last year' } as Record<AddedFilter, string>,
   tvStatus: { airing: 'Airing', returning: 'Returning', upcoming: 'Upcoming', ended: 'Ended' } as Record<TvStatusFilter, string>,
   tvProgress: { not_started: 'Not started', midway: 'Mid-way', caught_up: 'Caught up' } as Record<TvProgressFilter, string>,
-  sort: { priority: 'Priority', added: 'Recently added', release: 'Release date', score: 'Score', title: 'Title', played: 'Last activity', price: 'Price', discount: 'Discount %', length: 'Length', progress: 'Progress' } as Record<SortKey, string>,
+  sort: {
+    priority: 'Priority',
+    added: 'Recently added',
+    release: 'Release date',
+    score: 'Score',
+    title: 'Title',
+    played: 'Last activity',
+    price: 'Price',
+    discount: 'Discount %',
+    length: 'Length',
+    progress: 'Progress',
+  } as Record<SortKey, string>,
   coop: { single: 'Single player', multi: 'Multiplayer', coop: 'Co-op', local: 'Local co-op', pvp: 'PvP' } as Record<CoopFilter, string>,
   deck: { verified: 'Deck Verified', playable: 'Deck Playable', unsupported: 'Deck Unsupported' } as Record<DeckFilter, string>,
   access: { early_access: 'Early Access', full_release: 'Full release (1.0)' } as Record<AccessFilter, string>,
   deal: { on_sale: 'On sale', historical_low: 'Historical low', free: 'Free-To-Play' } as Record<DealFilter, string>,
-  length: { short: 'Short (under 10h)', medium: 'Medium (10–30h)', long: 'Long (30–60h)', epic: 'Epic (60h+)' } as Record<LengthFilter, string>,
+  length: { short: 'Short (under 10h)', medium: 'Medium (10–30h)', long: 'Long (30–60h)', epic: 'Epic (60h+)' } as Record<
+    LengthFilter,
+    string
+  >,
   group: { none: 'No grouping', status: 'Status', type: 'Type', priority: 'Priority', year: 'Release year' } as Record<GroupKey, string>,
-  options: { COOP, DECK, ACCESS, DEAL, LENGTH, STATUS, PRIORITY, RATING, AVAILABILITY, RELEASE, ADDED, TV_STATUS, TV_PROGRESS, SORTS, GROUPS },
+  options: {
+    COOP,
+    DECK,
+    ACCESS,
+    DEAL,
+    LENGTH,
+    STATUS,
+    PRIORITY,
+    RATING,
+    AVAILABILITY,
+    RELEASE,
+    ADDED,
+    TV_STATUS,
+    TV_PROGRESS,
+    SORTS,
+    GROUPS,
+  },
 }
 
 /** Number of active (non-arranging) filters — for the Filters button badge. */

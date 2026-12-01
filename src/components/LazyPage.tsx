@@ -62,7 +62,10 @@ export function HomeSkeleton() {
         <div className="h-6 w-24 rounded-md bg-raised" />
         <div className="mt-3 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {Array.from({ length: 3 }, (_, i) => (
-            <div key={i} className={`h-64 rounded-lg border border-line bg-surface ${i > 0 ? 'max-md:hidden' : ''} ${i > 1 ? 'max-xl:hidden' : ''}`} />
+            <div
+              key={i}
+              className={`h-64 rounded-lg border border-line bg-surface ${i > 0 ? 'max-md:hidden' : ''} ${i > 1 ? 'max-xl:hidden' : ''}`}
+            />
           ))}
         </div>
       </div>

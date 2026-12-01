@@ -19,8 +19,8 @@ export function SampleWelcome() {
           You’re looking at a sample library
         </h2>
         <p className="mt-1 max-w-prose text-sm text-muted">
-          Try it out: mark episodes, change statuses, rate things, search. Nothing here is saved, and it all resets when you
-          reload. Sign in to track your own movies, shows, games and books.
+          Try it out: mark episodes, change statuses, rate things, search. Nothing here is saved, and it all resets when you reload. Sign in
+          to track your own movies, shows, games and books.
         </p>
       </div>
       <div className="mt-4 flex shrink-0 items-center gap-2 sm:mt-0 sm:pr-8">

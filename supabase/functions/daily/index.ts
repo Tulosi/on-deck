@@ -8,14 +8,7 @@
 //    release_day · week_before · date_changed · announced · available · price_low · price_deal
 // Rules: docs/SPEC.md → Notifications. Release rules: _shared/releases.ts; price rules: _shared/prices.ts.
 import { admin, HttpError, isJob, json, secret, serve } from '../_shared/http.ts'
-import {
-  daysBetween,
-  eventLabel,
-  UNRELEASED_STATUS,
-  upcomingEvents,
-  type ReleaseEvent,
-  type ReleaseInput,
-} from '../_shared/releases.ts'
+import { daysBetween, eventLabel, UNRELEASED_STATUS, upcomingEvents, type ReleaseEvent, type ReleaseInput } from '../_shared/releases.ts'
 import { cheapest, gamePriceFromRow, type PriceRow } from '../_shared/prices.ts'
 import { pushToUser, type PushMessage } from '../_shared/push.ts'
 import { finalSeasonOf, pickSource, plexPatch, type Progress } from '../_shared/plexApply.ts'
@@ -195,7 +188,9 @@ const PLEX_PER_RUN = 6
 async function syncPlex(db: ReturnType<typeof admin>, userId: string, hasTime: () => boolean): Promise<number> {
   const { data } = await db
     .from('user_items')
-    .select('id, progress, current_season, current_episode, season_overrides, episode_overrides, plex_sync, watch_source, title:titles(title, media_type, source, source_id, metadata)')
+    .select(
+      'id, progress, current_season, current_episode, season_overrides, episode_overrides, plex_sync, watch_source, title:titles(title, media_type, source, source_id, metadata)',
+    )
     .eq('user_id', userId)
     .neq('plex_sync', false)
     .is('archived_at', null)
@@ -203,9 +198,7 @@ async function syncPlex(db: ReturnType<typeof admin>, userId: string, hasTime: (
     .order('plex_checked_at', { ascending: true, nullsFirst: true })
     .limit(40)
   const rows = ((data ?? []) as unknown as Json[]).filter(
-    (r) =>
-      r.title?.source === 'tmdb' &&
-      (r.title.media_type === 'tv' || (r.title.media_type === 'movie' && r.progress !== 'caught_up')),
+    (r) => r.title?.source === 'tmdb' && (r.title.media_type === 'tv' || (r.title.media_type === 'movie' && r.progress !== 'caught_up')),
   )
   let n = 0
   for (const r of rows.slice(0, PLEX_PER_RUN)) {
@@ -325,7 +318,10 @@ serve(async (req) => {
 
   // ── 2 + 3. Per user: refresh availability and prices, then write alerts ──
   const users = [...new Set(items.map((i) => i.user_id))]
-  const { data: profiles } = await db.from('profiles').select('user_id, timezone, country_code, daily_checked_at, alert_settings').in('user_id', users)
+  const { data: profiles } = await db
+    .from('profiles')
+    .select('user_id, timezone, country_code, daily_checked_at, alert_settings')
+    .in('user_id', users)
   const profileOf = new Map(((profiles ?? []) as Json[]).map((p) => [p.user_id as string, p]))
   let alertsWritten = 0
   let plexChecked = 0
@@ -377,7 +373,9 @@ serve(async (req) => {
             title_id: t.id,
             kind: 'date_changed',
             message:
-              from === 'TBA' ? `${t.title}: ${label} date set — ${when(c.event)}` : `${t.title}: ${label} moved from ${from} to ${when(c.event)}`,
+              from === 'TBA'
+                ? `${t.title}: ${label} date set — ${when(c.event)}`
+                : `${t.title}: ${label} moved from ${from} to ${when(c.event)}`,
             payload: { event: c.event, before: c.before ?? null },
             dedup_key: `moved:${t.id}:${k}:${c.event.date ?? 'tba'}:${c.event.precision}`,
           })
@@ -410,15 +408,21 @@ serve(async (req) => {
 
     // Newly available movies / shows you still want to watch.
     const wantScreen = mine.filter(
-      (i) => (i.progress === 'wanted' || i.progress === 'in_progress') && ['movie', 'tv'].includes(titles.get(i.title_id)?.media_type ?? ''),
+      (i) =>
+        (i.progress === 'wanted' || i.progress === 'in_progress') && ['movie', 'tv'].includes(titles.get(i.title_id)?.media_type ?? ''),
     )
     if (wantScreen.length) {
       const { data: avail } = await db
         .from('user_availability')
-        .select('title_id, plex_status, jellyfin_status, streaming, became_available_at, server_ready_at, server_ready_on, server_ready_requested')
+        .select(
+          'title_id, plex_status, jellyfin_status, streaming, became_available_at, server_ready_at, server_ready_on, server_ready_requested',
+        )
         .eq('user_id', userId)
         .eq('available', true)
-        .in('title_id', wantScreen.map((i) => i.title_id))
+        .in(
+          'title_id',
+          wantScreen.map((i) => i.title_id),
+        )
       const { data: integ } = await db.from('user_integrations').select('jellyfin_product').eq('user_id', userId).maybeSingle()
       const jfName = productName(integ?.jellyfin_product)
       const fresh = (at: string | null) => !!at && (!since || at > since)
@@ -479,7 +483,10 @@ serve(async (req) => {
         .from('game_prices')
         .select('*')
         .eq('country_code', String(profile.country_code ?? 'US').toUpperCase())
-        .in('title_id', wantGames.map((i) => i.title_id))
+        .in(
+          'title_id',
+          wantGames.map((i) => i.title_id),
+        )
       // Earlier price alerts, to alert once per sale: again only for a lower price, or after a quiet spell.
       const { data: pastPrices } = await db
         .from('notifications')
@@ -562,7 +569,12 @@ serve(async (req) => {
           tag: n.id,
         }))
         if (fresh.length > 3) {
-          messages.push({ title: 'On Deck', body: `And ${fresh.length - 3} more — open the bell to see them all.`, url: '', tag: 'on-deck-more' })
+          messages.push({
+            title: 'On Deck',
+            body: `And ${fresh.length - 3} more — open the bell to see them all.`,
+            url: '',
+            tag: 'on-deck-more',
+          })
         }
         const r = await pushToUser(db, userId, messages)
         pushesSent += r.sent

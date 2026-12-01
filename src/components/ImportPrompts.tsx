@@ -4,7 +4,18 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Gamepad2, Loader2, Plus, Tv, X } from 'lucide-react'
 import { useAuth } from '../lib/auth'
 import { usePlexStatus, useProfile } from '../lib/integrations'
-import { fetchPlexRecent, fetchSkips, fetchGogNew, fetchSteamNew, importCandidates, markGogSeen, markSteamSeen, skipCandidate, type Candidate, type CandidateList } from '../lib/importer'
+import {
+  fetchPlexRecent,
+  fetchSkips,
+  fetchGogNew,
+  fetchSteamNew,
+  importCandidates,
+  markGogSeen,
+  markSteamSeen,
+  skipCandidate,
+  type Candidate,
+  type CandidateList,
+} from '../lib/importer'
 import { plainError } from '../lib/errors'
 import { POSTER_W } from '../lib/posterWidth'
 import { previewPath } from '../lib/preview'
@@ -52,7 +63,12 @@ function PromptTile({
         <span className="truncate">{c.detail}</span>
       </p>
       <div className="mt-1.5 flex gap-1.5">
-        <button type="button" onClick={onAdd} disabled={busy} className={`${small} bg-accent font-medium text-accent-fg hover:brightness-95`}>
+        <button
+          type="button"
+          onClick={onAdd}
+          disabled={busy}
+          className={`${small} bg-accent font-medium text-accent-fg hover:brightness-95`}
+        >
           {busy ? <Loader2 className="size-3.5 animate-spin" /> : <Plus className="size-3.5" />} Add
         </button>
         <button
@@ -88,7 +104,9 @@ function PromptRow({
         <span className="text-xs text-faint">{hint}</span>
         {action && <span className="ml-auto">{action}</span>}
       </div>
-      <div className="no-scrollbar -mx-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto overflow-y-hidden px-4 pb-1 sm:gap-4">{children}</div>
+      <div className="no-scrollbar -mx-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto overflow-y-hidden px-4 pb-1 sm:gap-4">
+        {children}
+      </div>
     </section>
   )
 }
@@ -148,7 +166,14 @@ function SteamNewPrompt() {
   return (
     <PromptRow title="New on Steam" hint="Add to On Deck?">
       {list.map((c) => (
-        <PromptTile key={c.key} c={c} busy={busy === c.key} onAdd={() => void add(c)} onSkip={() => void skip(c, seen)} skipLabel="Dismiss" />
+        <PromptTile
+          key={c.key}
+          c={c}
+          busy={busy === c.key}
+          onAdd={() => void add(c)}
+          onSkip={() => void skip(c, seen)}
+          skipLabel="Dismiss"
+        />
       ))}
       {error && <p className="self-center text-sm text-bad">{error}</p>}
     </PromptRow>
@@ -169,7 +194,14 @@ function GogNewPrompt() {
   return (
     <PromptRow title="New on GOG" hint="Add to On Deck?">
       {list.map((c) => (
-        <PromptTile key={c.key} c={c} busy={busy === c.key} onAdd={() => void add(c)} onSkip={() => void skip(c, seen)} skipLabel="Dismiss" />
+        <PromptTile
+          key={c.key}
+          c={c}
+          busy={busy === c.key}
+          onAdd={() => void add(c)}
+          onSkip={() => void skip(c, seen)}
+          skipLabel="Dismiss"
+        />
       ))}
       {error && <p className="self-center text-sm text-bad">{error}</p>}
     </PromptRow>
@@ -186,7 +218,13 @@ function PlexRecentPrompt() {
   // Titles you dismissed, read again whenever the app comes back to the front: the list above is
   // kept for 30 minutes, and a skip made on another device (or by an earlier visit) must still hide the title here.
   const skipsKey = ['import-skips', user?.id]
-  const skips = useQuery({ queryKey: skipsKey, enabled: !!plex.data?.linked, staleTime: 0, refetchOnWindowFocus: true, queryFn: fetchSkips })
+  const skips = useQuery({
+    queryKey: skipsKey,
+    enabled: !!plex.data?.linked,
+    staleTime: 0,
+    refetchOnWindowFocus: true,
+    queryFn: fetchSkips,
+  })
   const notInterested = async (c: Candidate) => {
     await skipCandidate(user!.id, c)
     await queryClient.cancelQueries({ queryKey: skipsKey })

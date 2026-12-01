@@ -18,7 +18,10 @@ export function vapidKeys(): VapidKeys | null {
   try {
     const privateJwk = JSON.parse(Deno.env.get('VAPID_PRIVATE_JWK') ?? 'null')
     const publicKey = Deno.env.get('VAPID_PUBLIC_KEY')
-    cached = privateJwk && publicKey ? { privateJwk, publicKey, subject: Deno.env.get('VAPID_SUBJECT') ?? 'https://tulosi.github.io/on-deck/' } : null
+    cached =
+      privateJwk && publicKey
+        ? { privateJwk, publicKey, subject: Deno.env.get('VAPID_SUBJECT') ?? 'https://tulosi.github.io/on-deck/' }
+        : null
   } catch {
     cached = null
   }

@@ -35,7 +35,12 @@ export function ratePrompts(items: UserItem[]): RatePrompt[] {
       const n = finishedSeasons(item).at(-1)
       if (n == null || skipped.includes(`s${n}`)) continue
       const all = item.progress === 'completed'
-      out.push({ item, key: `s${n}`, label: all ? statusLabel('completed', 'tv') : `Finished season ${n}`, at: Date.parse(item.updatedAt!) })
+      out.push({
+        item,
+        key: `s${n}`,
+        label: all ? statusLabel('completed', 'tv') : `Finished season ${n}`,
+        at: Date.parse(item.updatedAt!),
+      })
     } else {
       if (item.progress !== 'completed' || item.verdict || skipped.includes('title')) continue
       const when = item.completedAt ?? item.updatedAt

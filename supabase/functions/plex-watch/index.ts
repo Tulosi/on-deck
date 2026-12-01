@@ -27,8 +27,7 @@ function haveOf(pairs: number[][]): Record<string, number[]> {
 }
 
 /** Does this Plex item carry the given TMDB id? (needs includeGuids=1) */
-const hasTmdb = (item: Json, tmdbId: number) =>
-  ((item?.Guid ?? []) as { id: string }[]).some((g) => g.id === `tmdb://${tmdbId}`)
+const hasTmdb = (item: Json, tmdbId: number) => ((item?.Guid ?? []) as { id: string }[]).some((g) => g.id === `tmdb://${tmdbId}`)
 
 /**
  * Finds the show/movie on one server connection. Returns undefined if the connection failed (try another),
@@ -44,9 +43,7 @@ async function findItem(
   const q = encodeURIComponent(title)
   const hubs = await plexGet(uri, `/hubs/search?query=${q}&limit=10&includeGuids=1`, token)
   if (hubs === null) return undefined
-  const shows = ((hubs?.MediaContainer?.Hub ?? []) as Json[])
-    .filter((h) => h.type === kind)
-    .flatMap((h) => (h.Metadata ?? []) as Json[])
+  const shows = ((hubs?.MediaContainer?.Hub ?? []) as Json[]).filter((h) => h.type === kind).flatMap((h) => (h.Metadata ?? []) as Json[])
   for (const show of shows) {
     if (hasTmdb(show, tmdbId)) return show
     // Search results don't always carry guids — fetch the item to check.
@@ -104,10 +101,7 @@ serve(async (req) => {
       const watched = episodes.filter((e) => (e.viewCount ?? 0) > 0)
       await noteActivity(episodes)
       const last = watched.reduce<Json | null>(
-        (best, e) =>
-          !best || e.parentIndex > best.parentIndex || (e.parentIndex === best.parentIndex && e.index > best.index)
-            ? e
-            : best,
+        (best, e) => (!best || e.parentIndex > best.parentIndex || (e.parentIndex === best.parentIndex && e.index > best.index) ? e : best),
         null,
       )
       return json({

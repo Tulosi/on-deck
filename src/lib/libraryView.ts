@@ -46,8 +46,7 @@ export function useLibraryView(type: MediaType | null): [LibraryView, (v: Librar
     },
     [page, setParams],
   )
-  const view: LibraryView =
-    inUrl === 'progress' ? 'rows' : inUrl === 'covers' ? 'covers' : saved[page] === 'rows' ? 'rows' : 'covers'
+  const view: LibraryView = inUrl === 'progress' ? 'rows' : inUrl === 'covers' ? 'covers' : saved[page] === 'rows' ? 'rows' : 'covers'
   return [view, set]
 }
 

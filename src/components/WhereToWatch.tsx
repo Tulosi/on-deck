@@ -87,9 +87,7 @@ function SeerrRow({ title, server = 'plex', openUrl }: { title: Title; server?: 
   const launch = openUrl ?? (server === 'plex' ? plexUrl : seerr.data.mediaUrl) ?? undefined
   const onPlex = status === 'available' || status === 'partial'
   const copy =
-    status === 'processing' && seerr.data.downloading
-      ? { label: 'Requested, downloading', tone: 'text-info' }
-      : serverCopy(name)[status]
+    status === 'processing' && seerr.data.downloading ? { label: 'Requested, downloading', tone: 'text-info' } : serverCopy(name)[status]
   // TV decides per season; movies by overall state.
   const canRequest = seasons ? !!seerr.data.canRequest : (status === 'missing' || status === 'partial') && !requested
 
@@ -137,22 +135,12 @@ function SeerrRow({ title, server = 'plex', openUrl }: { title: Title; server?: 
         {(onPlex && launch) || seerrUrl || showRequestedBadge || canRequest ? (
           <div className="flex flex-wrap items-center gap-2">
             {onPlex && launch && (
-              <a
-                href={launch}
-                target="_blank"
-                rel="noreferrer"
-                className={`${pill} border border-line text-fg hover:border-accent`}
-              >
+              <a href={launch} target="_blank" rel="noreferrer" className={`${pill} border border-line text-fg hover:border-accent`}>
                 Open in {name} <ExternalLink className="size-3.5" />
               </a>
             )}
             {seerrUrl && (
-              <a
-                href={seerrUrl}
-                target="_blank"
-                rel="noreferrer"
-                className={`${pill} border border-line text-fg hover:border-accent`}
-              >
+              <a href={seerrUrl} target="_blank" rel="noreferrer" className={`${pill} border border-line text-fg hover:border-accent`}>
                 Open in Seerr <ExternalLink className="size-3.5" />
               </a>
             )}
@@ -176,9 +164,9 @@ function SeerrRow({ title, server = 'plex', openUrl }: { title: Title; server?: 
           </div>
         ) : null}
       </div>
-    {seasons && picking && (
-      <SeasonPicker name={name} seasons={seasons} busy={requesting} onCancel={() => setPicking(false)} onRequest={doRequest} />
-    )}
+      {seasons && picking && (
+        <SeasonPicker name={name} seasons={seasons} busy={requesting} onCancel={() => setPicking(false)} onRequest={doRequest} />
+      )}
     </div>
   )
 }
@@ -278,7 +266,17 @@ function SeasonPicker({
 
 const LINK_HINT = { search: 'Search for it on', home: 'Open', options: 'See where to watch it on' } as const
 
-function ProviderList({ label, providers, title, fallback }: { label: string; providers: Provider[]; title: string; fallback: string | null }) {
+function ProviderList({
+  label,
+  providers,
+  title,
+  fallback,
+}: {
+  label: string
+  providers: Provider[]
+  title: string
+  fallback: string | null
+}) {
   if (providers.length === 0) return null
   return (
     <div className="space-y-2">
@@ -432,7 +430,8 @@ export function WhereToWatch({ title }: { title: Title }) {
             Streaming data by{' '}
             <a href="https://www.justwatch.com" target="_blank" rel="noreferrer" className="hover:text-fg hover:underline">
               JustWatch
-            </a>.
+            </a>
+            .
           </p>
         </div>
       ) : null}

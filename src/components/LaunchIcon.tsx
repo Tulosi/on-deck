@@ -7,4 +7,5 @@ export function LaunchIcon({ href, className }: { href: string; className?: stri
 }
 
 /** Tooltip for a launch link. */
-export const launchHint = (href: string) => (href.startsWith('steam:') ? 'Start the game in the Steam app' : 'Open the game in GOG Galaxy, where Play is')
+export const launchHint = (href: string) =>
+  href.startsWith('steam:') ? 'Start the game in the Steam app' : 'Open the game in GOG Galaxy, where Play is'

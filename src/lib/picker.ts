@@ -59,7 +59,8 @@ export function weigh(i: UserItem, now = Date.now()): { weight: number; reasons:
   if (!Number.isNaN(added)) {
     const days = (now - added) / DAY
     w *= 1 + Math.min(days / 365, 1) * 0.5
-    if (i.progress === 'wanted' && days > 180) reasons.push(`On your list since ${new Date(added).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })}`)
+    if (i.progress === 'wanted' && days > 180)
+      reasons.push(`On your list since ${new Date(added).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })}`)
   }
   return { weight: w, reasons: reasons.slice(0, 3) }
 }

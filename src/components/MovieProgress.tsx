@@ -33,7 +33,9 @@ export function MovieProgressSection({
   if (error) {
     return (
       <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
-        <span className="text-bad">{sourceName} sync failed: {friendlyError(error)}</span>
+        <span className="text-bad">
+          {sourceName} sync failed: {friendlyError(error)}
+        </span>
         <button type="button" onClick={onRefresh} disabled={loading} className={pillButton}>
           <RefreshCw className={clsx('size-3', loading && 'animate-spin')} /> Sync from {sourceName}
         </button>
@@ -59,21 +61,14 @@ export function MovieProgressSection({
             aria-valuenow={percent}
             className="flex h-1.5 w-28 overflow-hidden rounded-full bg-faint/55"
           >
-            <div
-              className={clsx('bar-fill h-full', percent >= 100 ? 'bg-good' : 'bg-accent-ink')}
-              style={{ width: `${percent}%` }}
-            />
+            <div className={clsx('bar-fill h-full', percent >= 100 ? 'bg-good' : 'bg-accent-ink')} style={{ width: `${percent}%` }} />
           </div>
           <span className="font-mono text-xs text-muted">{percent}%</span>
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <span className="flex h-9 items-center rounded-lg border border-line bg-bg px-3 font-mono text-sm text-fg">
-          {label}
-        </span>
-        <span className="text-xs text-muted">
-          {syncOn ? watch.server : `Manual override. ${sourceName} says ${label.toLowerCase()}`}
-        </span>
+        <span className="flex h-9 items-center rounded-lg border border-line bg-bg px-3 font-mono text-sm text-fg">{label}</span>
+        <span className="text-xs text-muted">{syncOn ? watch.server : `Manual override. ${sourceName} says ${label.toLowerCase()}`}</span>
         <div className="ml-auto flex flex-wrap gap-2">
           {syncOn ? (
             <SyncedPill loading={loading} onRefresh={onRefresh} server={watch.server} source={sourceName} />

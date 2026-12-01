@@ -95,7 +95,7 @@ async function seriesBooks(series: { id: number; name: string }): Promise<Json[]
   const data = await gql(SERIES_BOOKS, { id: series.id }).catch(() => null)
   const seen = new Set<string>()
   const out: Json[] = []
-  for (const x of ((data?.series_by_pk?.book_series ?? []) as Json[])) {
+  for (const x of (data?.series_by_pk?.book_series ?? []) as Json[]) {
     const bk = x.book as Json
     if (!bk?.title || bk.compilation) continue
     const key = String(bk.title).toLowerCase()
@@ -229,11 +229,7 @@ async function add(hardcoverId: number) {
     refreshed_at: nowIso,
   }
 
-  const { data: saved, error } = await admin()
-    .from('titles')
-    .upsert(row, { onConflict: 'media_type,source,source_id' })
-    .select()
-    .single()
+  const { data: saved, error } = await admin().from('titles').upsert(row, { onConflict: 'media_type,source,source_id' }).select().single()
   if (error) {
     console.error(error)
     throw new HttpError(500, 'title_save_failed')

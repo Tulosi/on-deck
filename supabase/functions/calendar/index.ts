@@ -97,7 +97,10 @@ serve(async (req) => {
   // "Today" a day early, so viewers west of UTC still get today's events.
   const now = new Date()
   const today = new Date(now.getTime() - 86_400_000).toISOString().slice(0, 10)
-  const stamp = now.toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z')
+  const stamp = now
+    .toISOString()
+    .replace(/[-:]/g, '')
+    .replace(/\.\d+Z$/, 'Z')
 
   const lines = [
     'BEGIN:VCALENDAR',
@@ -120,8 +123,7 @@ serve(async (req) => {
     const input: ReleaseInput = { mediaType: t.media_type, releaseDate: t.release_date, details: t.metadata }
     const events: ReleaseEvent[] = upcomingEvents(input, today)
     // Recently released (last 60 days) → keep its release / premiere / launch on the calendar.
-    const recent = (date: string | null | undefined) =>
-      !!date && date < today && daysBetween(date, today) <= KEEP_PAST_DAYS
+    const recent = (date: string | null | undefined) => !!date && date < today && daysBetween(date, today) <= KEEP_PAST_DAYS
     const milestones = Array.isArray(t.metadata?.release_milestones) ? (t.metadata.release_milestones as Json[]) : []
     if (t.media_type === 'game' && milestones.length) {
       const hadEarlyAccess = milestones.some((m) => m.kind === 'early_access')

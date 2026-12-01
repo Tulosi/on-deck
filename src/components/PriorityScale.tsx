@@ -104,7 +104,16 @@ export function PriorityScale({ value, onChange }: { value: Level; onChange: (v:
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const i = LEVELS.findIndex((l) => l.value === value)
-    const to = e.key === 'ArrowRight' || e.key === 'ArrowUp' ? i + 1 : e.key === 'ArrowLeft' || e.key === 'ArrowDown' ? i - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? LEVELS.length - 1 : -2
+    const to =
+      e.key === 'ArrowRight' || e.key === 'ArrowUp'
+        ? i + 1
+        : e.key === 'ArrowLeft' || e.key === 'ArrowDown'
+          ? i - 1
+          : e.key === 'Home'
+            ? 0
+            : e.key === 'End'
+              ? LEVELS.length - 1
+              : -2
     if (to === -2) return
     e.preventDefault()
     const next = LEVELS[Math.max(0, Math.min(LEVELS.length - 1, to))].value

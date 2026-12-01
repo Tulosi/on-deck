@@ -69,8 +69,14 @@ function lineFor(item: UserItem): Line {
     const beat = hoursToBeat(item)
     const minutes = playedOf(item).minutes
     const played = minutes ? minutes / 60 : 0
-    if (played) return { where: h(played), next: beat ? `of about ${h(beat)}` : 'played', bar: beat ? { done: Math.min(played, beat), total: beat, label: `${h(played)} of about ${h(beat)}` } : undefined }
-    const price = !item.owned && item.price ? `${item.price.amount}${item.price.discountPct ? `, ${item.price.discountPct}% off` : ''}` : undefined
+    if (played)
+      return {
+        where: h(played),
+        next: beat ? `of about ${h(beat)}` : 'played',
+        bar: beat ? { done: Math.min(played, beat), total: beat, label: `${h(played)} of about ${h(beat)}` } : undefined,
+      }
+    const price =
+      !item.owned && item.price ? `${item.price.amount}${item.price.discountPct ? `, ${item.price.discountPct}% off` : ''}` : undefined
     return { where: beat ? `~${h(beat)}` : undefined, next: item.owned ? 'Owned' : price, ready: item.owned || !!item.price?.atLow }
   }
   // Books: progress is the status itself ("Reading it", "Read it").
@@ -89,13 +95,26 @@ function plexLine(item: UserItem): string | undefined {
   return undefined
 }
 
-function MarkButton({ ep, title, onClick, className }: { ep: { season: number; episode: number }; title: string; onClick: () => void; className?: string }) {
+function MarkButton({
+  ep,
+  title,
+  onClick,
+  className,
+}: {
+  ep: { season: number; episode: number }
+  title: string
+  onClick: () => void
+  className?: string
+}) {
   return (
     <button
       type="button"
       onClick={onClick}
       aria-label={`Mark ${episodeCode(ep)} of ${title} watched`}
-      className={clsx('hit relative z-10 h-8 shrink-0 rounded-md border border-line bg-surface px-2.5 text-xs text-fg hover:border-accent md:h-7', className)}
+      className={clsx(
+        'hit relative z-10 h-8 shrink-0 rounded-md border border-line bg-surface px-2.5 text-xs text-fg hover:border-accent md:h-7',
+        className,
+      )}
     >
       Mark {episodeCode(ep).slice(3)}
     </button>
@@ -134,19 +153,31 @@ export function ProgressRows({ items }: { items: UserItem[] }) {
                 {OpinionIcon && (
                   <OpinionIcon
                     aria-label={item.favourite ? 'Favourite' : item.verdict === 'liked' ? 'Liked' : 'Didn’t like'}
-                    className={clsx('size-3.5 shrink-0', item.favourite ? 'fill-accent text-accent' : item.verdict === 'liked' ? 'text-good' : 'text-bad')}
+                    className={clsx(
+                      'size-3.5 shrink-0',
+                      item.favourite ? 'fill-accent text-accent' : item.verdict === 'liked' ? 'text-good' : 'text-bad',
+                    )}
                   />
                 )}
               </Link>
               {/* Phone: what's next sits under the title. */}
-              <p className={clsx('truncate text-xs md:hidden', line.ready ? 'text-good' : 'text-muted')}>{line.next ?? title.byline ?? ' '}</p>
+              <p className={clsx('truncate text-xs md:hidden', line.ready ? 'text-good' : 'text-muted')}>
+                {line.next ?? title.byline ?? ' '}
+              </p>
               <p className="hidden truncate text-xs text-muted md:block">{title.byline ?? title.year ?? ' '}</p>
             </div>
 
             <div className="flex items-center justify-end gap-3 md:justify-start">
               <p className={clsx('text-sm text-fg', line.words ? 'whitespace-nowrap' : 'font-mono tabular-nums')}>{line.where ?? ''}</p>
               {/* Phone: the one-tap step sits beside where you are. */}
-              {line.mark && <MarkButton className="md:hidden" onClick={() => markWatched(update, item, line.mark!)} ep={line.mark} title={title.title} />}
+              {line.mark && (
+                <MarkButton
+                  className="md:hidden"
+                  onClick={() => markWatched(update, item, line.mark!)}
+                  ep={line.mark}
+                  title={title.title}
+                />
+              )}
             </div>
 
             <p className={clsx('hidden truncate text-xs md:block', line.ready ? 'text-good' : 'text-muted')}>{line.next ?? ''}</p>
@@ -154,12 +185,11 @@ export function ProgressRows({ items }: { items: UserItem[] }) {
             {/* Thin bar: under the row on phones, its own column on wider screens. */}
             <div className={clsx('col-span-2 col-start-2 md:col-span-1 md:col-start-auto', !line.bar && 'max-md:hidden')}>
               {line.bar && (
-                <div
-                  role="img"
-                  aria-label={line.bar.label}
-                  className="h-1 overflow-hidden rounded-full bg-line"
-                >
-                  <div className="h-full rounded-full bg-fg/70" style={{ width: `${Math.round((line.bar.done / line.bar.total) * 100)}%` }} />
+                <div role="img" aria-label={line.bar.label} className="h-1 overflow-hidden rounded-full bg-line">
+                  <div
+                    className="h-full rounded-full bg-fg/70"
+                    style={{ width: `${Math.round((line.bar.done / line.bar.total) * 100)}%` }}
+                  />
                 </div>
               )}
             </div>

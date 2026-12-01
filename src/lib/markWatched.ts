@@ -22,9 +22,7 @@ export function markWatched(update: Update, item: UserItem, ep: { season: number
         action: {
           label: 'Undo',
           onClick: () => {
-            update({ ...item, ...patch }, before).catch(() =>
-              toast({ message: 'Couldn’t undo that. Try again.', tone: 'error' }),
-            )
+            update({ ...item, ...patch }, before).catch(() => toast({ message: 'Couldn’t undo that. Try again.', tone: 'error' }))
           },
         },
       }),

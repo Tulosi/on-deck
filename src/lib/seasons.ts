@@ -47,7 +47,10 @@ export function firstUnaired(item: UserItem): { season: number; episode: number 
           ? { season: next.season_number, episode: next.episode_number ?? 1 }
           : { season: dates.season_number + 1, episode: 1 }
       const last = d.last_episode_to_air as Ep | null | undefined
-      for (const at of [last?.season_number != null && last.episode_number != null ? { season: last.season_number, episode: last.episode_number } : null, item.tvProgress]) {
+      for (const at of [
+        last?.season_number != null && last.episode_number != null ? { season: last.season_number, episode: last.episode_number } : null,
+        item.tvProgress,
+      ]) {
         if (at && (at.season > after.season || (at.season === after.season && at.episode >= after.episode))) {
           after.season = at.season
           after.episode = at.episode + 1
@@ -105,8 +108,7 @@ export function airedCounter(item: UserItem) {
   }
 }
 
-export const overrideOf = (item: UserItem, season: number): SeasonOverride | 'auto' =>
-  item.seasonOverrides?.[String(season)] ?? 'auto'
+export const overrideOf = (item: UserItem, season: number): SeasonOverride | 'auto' => item.seasonOverrides?.[String(season)] ?? 'auto'
 
 /** Watched by the season setting and the "watched up to" pointer alone, before single-episode ticks. */
 function baseWatched(item: UserItem, season: number, episode: number): boolean {

@@ -26,8 +26,7 @@ import { statusLabelFor } from '../lib/statusLabels'
 import { rulesFrom, useFilters } from '../lib/useFilters'
 import { useCollectionActions, useCollections } from '../lib/collections'
 
-const grid =
-  'grid grid-cols-3 gap-x-3 gap-y-5 sm:grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] sm:gap-x-4 sm:gap-y-6'
+const grid = 'grid grid-cols-3 gap-x-3 gap-y-5 sm:grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] sm:gap-x-4 sm:gap-y-6'
 
 /**
  * One removable pill per active filter value, plus Clear all. `covered`: settings a Show/Hide toggle below already
@@ -46,19 +45,45 @@ function ActiveFilters({
   const without = <T,>(list: T[], v: T) => list.filter((x) => x !== v)
   // "Is not" groups read as "Not: …".
   const not = (key: 'status' | 'rating' | 'genre' | 'coop', label: string) => (f.neg[key] ? `Not: ${label}` : label)
-  f.status.forEach((v) => pills.push({ key: `s-${v}`, label: not('status', statusLabelFor(v, f.types)), remove: () => set({ ...f, status: without(f.status, v) }) }))
-  f.priority.forEach((v) => pills.push({ key: `p-${v}`, label: `Priority: ${LABELS.priority[v]}`, remove: () => set({ ...f, priority: without(f.priority, v) }) }))
-  f.rating.forEach((v) => pills.push({ key: `r-${v}`, label: not('rating', LABELS.rating[v]), remove: () => set({ ...f, rating: without(f.rating, v) }) }))
-  f.availability.forEach((v) =>
-    pills.push({ key: `av-${v}`, label: v === 'available' ? 'Available to me' : LABELS.availability[v], remove: () => set({ ...f, availability: without(f.availability, v) }) }),
+  f.status.forEach((v) =>
+    pills.push({
+      key: `s-${v}`,
+      label: not('status', statusLabelFor(v, f.types)),
+      remove: () => set({ ...f, status: without(f.status, v) }),
+    }),
   )
-  f.release.forEach((v) => !(covered.released && v === 'released') && pills.push({ key: `rel-${v}`, label: LABELS.release[v], remove: () => set({ ...f, release: without(f.release, v) }) }))
+  f.priority.forEach((v) =>
+    pills.push({ key: `p-${v}`, label: `Priority: ${LABELS.priority[v]}`, remove: () => set({ ...f, priority: without(f.priority, v) }) }),
+  )
+  f.rating.forEach((v) =>
+    pills.push({ key: `r-${v}`, label: not('rating', LABELS.rating[v]), remove: () => set({ ...f, rating: without(f.rating, v) }) }),
+  )
+  f.availability.forEach((v) =>
+    pills.push({
+      key: `av-${v}`,
+      label: v === 'available' ? 'Available to me' : LABELS.availability[v],
+      remove: () => set({ ...f, availability: without(f.availability, v) }),
+    }),
+  )
+  f.release.forEach(
+    (v) =>
+      !(covered.released && v === 'released') &&
+      pills.push({ key: `rel-${v}`, label: LABELS.release[v], remove: () => set({ ...f, release: without(f.release, v) }) }),
+  )
   f.genre.forEach((v) => pills.push({ key: `g-${v}`, label: not('genre', v), remove: () => set({ ...f, genre: without(f.genre, v) }) }))
-  f.tvStatus.forEach((v) => pills.push({ key: `ts-${v}`, label: LABELS.tvStatus[v], remove: () => set({ ...f, tvStatus: without(f.tvStatus, v) }) }))
-  f.coop.forEach((v) => pills.push({ key: `co-${v}`, label: not('coop', LABELS.coop[v]), remove: () => set({ ...f, coop: without(f.coop, v) }) }))
+  f.tvStatus.forEach((v) =>
+    pills.push({ key: `ts-${v}`, label: LABELS.tvStatus[v], remove: () => set({ ...f, tvStatus: without(f.tvStatus, v) }) }),
+  )
+  f.coop.forEach((v) =>
+    pills.push({ key: `co-${v}`, label: not('coop', LABELS.coop[v]), remove: () => set({ ...f, coop: without(f.coop, v) }) }),
+  )
   f.deck.forEach((v) => pills.push({ key: `dk-${v}`, label: LABELS.deck[v], remove: () => set({ ...f, deck: without(f.deck, v) }) }))
-  f.access.forEach((v) => pills.push({ key: `ac-${v}`, label: LABELS.access[v], remove: () => set({ ...f, access: without(f.access, v) }) }))
-  f.length.forEach((v) => pills.push({ key: `ln-${v}`, label: LABELS.length[v], remove: () => set({ ...f, length: without(f.length, v) }) }))
+  f.access.forEach((v) =>
+    pills.push({ key: `ac-${v}`, label: LABELS.access[v], remove: () => set({ ...f, access: without(f.access, v) }) }),
+  )
+  f.length.forEach((v) =>
+    pills.push({ key: `ln-${v}`, label: LABELS.length[v], remove: () => set({ ...f, length: without(f.length, v) }) }),
+  )
   f.deal.forEach((v) => pills.push({ key: `dl-${v}`, label: LABELS.deal[v], remove: () => set({ ...f, deal: without(f.deal, v) }) }))
   if (f.maxPrice != null) pills.push({ key: 'maxprice', label: `Under ${f.maxPrice}`, remove: () => set({ ...f, maxPrice: null }) })
   // Filters that left the panel, still honoured when an older link or saved collection uses them: shown here so
@@ -71,9 +96,12 @@ function ActiveFilters({
       remove: () => set({ ...f, yearFrom: null, yearTo: null }),
     })
   if (f.added) pills.push({ key: 'added', label: `Added: ${LABELS.added[f.added]}`, remove: () => set({ ...f, added: null }) })
-  f.tvProgress.forEach((v) => pills.push({ key: `tp-${v}`, label: LABELS.tvProgress[v], remove: () => set({ ...f, tvProgress: without(f.tvProgress, v) }) }))
+  f.tvProgress.forEach((v) =>
+    pills.push({ key: `tp-${v}`, label: LABELS.tvProgress[v], remove: () => set({ ...f, tvProgress: without(f.tvProgress, v) }) }),
+  )
   // The Archive page is archived=only; that's the page itself, not a filter to remove.
-  if (f.archived === 'include' && !covered.archived) pills.push({ key: 'archived', label: 'Including archived', remove: () => set({ ...f, archived: 'hide' }) })
+  if (f.archived === 'include' && !covered.archived)
+    pills.push({ key: 'archived', label: 'Including archived', remove: () => set({ ...f, archived: 'hide' }) })
   if (pills.length === 0) return null
 
   return (
@@ -114,7 +142,19 @@ function Reorderable({ on, children }: { on: boolean; children: React.ReactNode 
 }
 
 /** One Progress view section: a heading that folds it shut or opens it, then its rows. */
-function ProgressSection({ label, count, folded, onToggle, children }: { label?: string; count: number; folded: boolean; onToggle: () => void; children: ReactNode }) {
+function ProgressSection({
+  label,
+  count,
+  folded,
+  onToggle,
+  children,
+}: {
+  label?: string
+  count: number
+  folded: boolean
+  onToggle: () => void
+  children: ReactNode
+}) {
   const id = useId()
   if (!label) return <section>{children}</section>
   return (
@@ -129,7 +169,10 @@ function ProgressSection({ label, count, folded, onToggle, children }: { label?:
         >
           <ChevronDown
             aria-hidden="true"
-            className={clsx('size-4 shrink-0 self-center text-faint transition-transform duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] group-hover/fold:text-muted', folded && '-rotate-90')}
+            className={clsx(
+              'size-4 shrink-0 self-center text-faint transition-transform duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] group-hover/fold:text-muted',
+              folded && '-rotate-90',
+            )}
           />
           {label}
           <span className="font-mono text-xs font-normal text-faint">{count}</span>
@@ -370,8 +413,8 @@ export function Library() {
         </p>
       ) : results.length === 0 && f.archived === 'only' && narrowing <= 0 ? (
         <p className="py-16 text-center text-sm text-muted">
-          Nothing archived{shown ? ` in ${typesLabel(f.types, true)}` : ''}. Archive a title from its page to keep it off
-          Home and the Library without losing it.
+          Nothing archived{shown ? ` in ${typesLabel(f.types, true)}` : ''}. Archive a title from its page to keep it off Home and the
+          Library without losing it.
         </p>
       ) : results.length === 0 ? (
         <p className="py-16 text-center text-sm text-muted">
@@ -386,7 +429,13 @@ export function Library() {
           {(f.group === 'none' ? [...groups].sort((x, y) => ROW_ORDER.indexOf(x.key) - ROW_ORDER.indexOf(y.key)) : groups).map((g) => (
             // Each section folds shut from its heading (remembered on this device), so a long Finished list can
             // stay out of the way. Folding is instant: it's a tap you'll make often.
-            <ProgressSection key={g.key} label={g.label} count={g.items.length} folded={folded.has(`${f.group === 'none' ? 'status' : f.group}:${g.key}`)} onToggle={() => toggleFold(`${f.group === 'none' ? 'status' : f.group}:${g.key}`)}>
+            <ProgressSection
+              key={g.key}
+              label={g.label}
+              count={g.items.length}
+              folded={folded.has(`${f.group === 'none' ? 'status' : f.group}:${g.key}`)}
+              onToggle={() => toggleFold(`${f.group === 'none' ? 'status' : f.group}:${g.key}`)}
+            >
               <ProgressRows items={g.items} />
             </ProgressSection>
           ))}
@@ -434,7 +483,11 @@ export function Library() {
 
       {isSample && (
         <p className="mt-10 text-center text-xs text-faint">
-          A sample library to try out. <Link to="/login" className="hit text-accent-ink hover:underline">Sign in</Link> to keep your own.
+          A sample library to try out.{' '}
+          <Link to="/login" className="hit text-accent-ink hover:underline">
+            Sign in
+          </Link>{' '}
+          to keep your own.
         </p>
       )}
     </div>

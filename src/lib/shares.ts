@@ -83,8 +83,7 @@ export function useShareActions() {
       const { error } = await supabase!.from('share_links').update({ revoked_at: new Date().toISOString() }).eq('id', id)
       if (error) throw error
     },
-    onMutate: (id) =>
-      queryClient.setQueryData<ShareLink[]>(key(user?.id), (l) => (l ?? []).filter((x) => x.id !== id)),
+    onMutate: (id) => queryClient.setQueryData<ShareLink[]>(key(user?.id), (l) => (l ?? []).filter((x) => x.id !== id)),
     onSettled: refresh,
   })
 

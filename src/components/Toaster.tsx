@@ -52,7 +52,12 @@ function ToastView({ t }: { t: Toast }) {
           {t.action.label}
         </button>
       )}
-      <button type="button" aria-label="Dismiss" onClick={() => dismiss(t.id)} className="hit grid size-7 place-items-center rounded-md text-muted hover:text-fg">
+      <button
+        type="button"
+        aria-label="Dismiss"
+        onClick={() => dismiss(t.id)}
+        className="hit grid size-7 place-items-center rounded-md text-muted hover:text-fg"
+      >
         <X className="size-4" />
       </button>
     </div>

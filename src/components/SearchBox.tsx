@@ -6,11 +6,20 @@ import { Loader2, Maximize2, Search, X } from 'lucide-react'
 import { useAuth } from '../lib/auth'
 import { resultKey, type SearchResult } from '../lib/library'
 import { useDebounced, useSearch, type SearchType } from '../lib/search'
-import { isSearchType, ResultRow, SampleSearch, SEARCH_TYPES, saveType, useSearchTypes, savedType, SearchResultsBody, useAdder } from './SearchResults'
+import {
+  isSearchType,
+  ResultRow,
+  SampleSearch,
+  SEARCH_TYPES,
+  saveType,
+  useSearchTypes,
+  savedType,
+  SearchResultsBody,
+  useAdder,
+} from './SearchResults'
 
 /** Full search page URL for a query and type. */
-export const fullSearchHref = (q: string, type: SearchType) =>
-  `/search?q=${encodeURIComponent(q)}${type !== 'all' ? `&type=${type}` : ''}`
+export const fullSearchHref = (q: string, type: SearchType) => `/search?q=${encodeURIComponent(q)}${type !== 'all' ? `&type=${type}` : ''}`
 
 /**
  * Top-bar search with a type picker (Movies · TV · Games · Books · All). Only the chosen type's source is
@@ -152,9 +161,7 @@ export function SearchBox() {
         )}
         {/* Keyboard hint, only with a mouse/trackpad and while the box is empty and unfocused. */}
         {!text && !open && (
-          <kbd className="hidden shrink-0 rounded border border-line px-1.5 font-mono text-[11px] text-faint pointer-fine:sm:block">
-            /
-          </kbd>
+          <kbd className="hidden shrink-0 rounded border border-line px-1.5 font-mono text-[11px] text-faint pointer-fine:sm:block">/</kbd>
         )}
       </label>
 
@@ -169,7 +176,11 @@ export function SearchBox() {
         <div className="absolute inset-x-0 top-11 z-40 max-h-[70vh] overflow-y-auto overscroll-contain rounded-xl border border-line bg-surface shadow-2xl shadow-black/40 max-sm:fixed max-sm:inset-x-3 max-sm:top-14">
           {/* Type picker + close */}
           <div className="sticky top-0 z-10 flex items-center gap-1 border-b border-line bg-surface py-2 pr-2 pl-3">
-            <div role="radiogroup" aria-label="Search for" className="flex min-w-0 flex-1 gap-1 overflow-x-auto overflow-y-hidden [scrollbar-width:none]">
+            <div
+              role="radiogroup"
+              aria-label="Search for"
+              className="flex min-w-0 flex-1 gap-1 overflow-x-auto overflow-y-hidden [scrollbar-width:none]"
+            >
               {searchTypes.map((t) => {
                 const Icon = t.icon
                 const active = t.value === type
@@ -206,30 +217,30 @@ export function SearchBox() {
             <SampleSearch text={text} type={type} onOpen={close} onAll={() => setType('all')} />
           ) : !hasQuery ? (
             <p className="px-4 py-4 text-sm text-faint">
-              Type a title to search {current.label === 'All' ? 'everything' : current.label.toLowerCase()}. Add a year
-              (“dune 2021”) to see that year first.
+              Type a title to search {current.label === 'All' ? 'everything' : current.label.toLowerCase()}. Add a year (“dune 2021”) to see
+              that year first.
             </p>
           ) : (
             <SearchResultsBody s={s} row={row} onSuggest={(t) => setText(t)} onAll={type !== 'all' ? () => setType('all') : undefined} />
           )}
 
           {user && (
-          <div className="sticky bottom-0 flex items-center justify-between gap-3 border-t border-line bg-surface px-4 py-2">
-            <p className="text-xs text-faint">
-              {type === 'game'
-                ? 'PC games from IGDB'
-                : type === 'book'
-                  ? 'Books from Hardcover'
-                  : type === 'all'
-                    ? 'From TMDB, IGDB and Hardcover'
-                    : 'From TMDB'}
-            </p>
-            {user && hasQuery && (
-              <button type="button" onClick={openFull} className="flex items-center gap-1.5 text-xs text-accent-ink hover:underline">
-                <Maximize2 className="size-3.5" /> Open full results
-              </button>
-            )}
-          </div>
+            <div className="sticky bottom-0 flex items-center justify-between gap-3 border-t border-line bg-surface px-4 py-2">
+              <p className="text-xs text-faint">
+                {type === 'game'
+                  ? 'PC games from IGDB'
+                  : type === 'book'
+                    ? 'Books from Hardcover'
+                    : type === 'all'
+                      ? 'From TMDB, IGDB and Hardcover'
+                      : 'From TMDB'}
+              </p>
+              {user && hasQuery && (
+                <button type="button" onClick={openFull} className="flex items-center gap-1.5 text-xs text-accent-ink hover:underline">
+                  <Maximize2 className="size-3.5" /> Open full results
+                </button>
+              )}
+            </div>
           )}
         </div>
       )}

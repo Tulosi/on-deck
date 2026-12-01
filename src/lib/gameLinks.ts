@@ -7,7 +7,9 @@ import { gameSourceOf } from './gameSource'
 import { gogLaunch } from './gog'
 import { steamLaunch, type SteamLink } from './steam'
 
-export function gameLaunch(item: Pick<UserItem, 'title' | 'gameSource' | 'steamPlaytimeMinutes' | 'gogPlaytimeMinutes' | 'steamLastPlayed' | 'gogLastPlayed'>): SteamLink | undefined {
+export function gameLaunch(
+  item: Pick<UserItem, 'title' | 'gameSource' | 'steamPlaytimeMinutes' | 'gogPlaytimeMinutes' | 'steamLastPlayed' | 'gogLastPlayed'>,
+): SteamLink | undefined {
   const { steamAppId, gogId } = item.title
   const onSteam = !!steamAppId && item.steamPlaytimeMinutes != null
   const onGog = !!gogId && item.gogPlaytimeMinutes != null

@@ -50,7 +50,13 @@ interface Seen {
  * cleared on another device (or before the app was reopened) holds here too. Signed out (sample library), they only
  * last for this visit.
  */
-export function useNewSince(): { since: string | null; cleared: string | null; dismissed: Dismissed; clear: () => void; dismiss: (item: UserItem) => void } {
+export function useNewSince(): {
+  since: string | null
+  cleared: string | null
+  dismissed: Dismissed
+  clear: () => void
+  dismiss: (item: UserItem) => void
+} {
   const { user } = useAuth()
   const queryClient = useQueryClient()
   const queryKey = ['new-cleared', user?.id ?? null]
@@ -61,7 +67,11 @@ export function useNewSince(): { since: string | null; cleared: string | null; d
     refetchOnWindowFocus: true,
     queryFn: async (): Promise<Seen> => {
       // last_seen_home_at now means "row cleared at".
-      const { data, error } = await supabase!.from('profiles').select('last_seen_home_at, new_dismissed').eq('user_id', user!.id).maybeSingle()
+      const { data, error } = await supabase!
+        .from('profiles')
+        .select('last_seen_home_at, new_dismissed')
+        .eq('user_id', user!.id)
+        .maybeSingle()
       if (error) throw error
       return { cleared: (data?.last_seen_home_at as string | null) ?? null, dismissed: (data?.new_dismissed as Dismissed | null) ?? {} }
     },
@@ -86,7 +96,8 @@ export function useNewSince(): { since: string | null; cleared: string | null; d
 
   const dismiss = (item: UserItem) => {
     const at = new Date().toISOString()
-    const set = (fn: (d: Dismissed) => Dismissed) => queryClient.setQueryData<Seen>(queryKey, (s) => ({ ...(s ?? { cleared: null, dismissed: {} }), dismissed: fn(s?.dismissed ?? {}) }))
+    const set = (fn: (d: Dismissed) => Dismissed) =>
+      queryClient.setQueryData<Seen>(queryKey, (s) => ({ ...(s ?? { cleared: null, dismissed: {} }), dismissed: fn(s?.dismissed ?? {}) }))
     undoable({
       message: `${item.title.title} removed from New for you`,
       key: `new:${item.id}`,
@@ -112,7 +123,13 @@ export function useNewSince(): { since: string | null; cleared: string | null; d
   }
 
   const loaded = q.data !== undefined || q.isError
-  return { since: loaded ? sinceFrom(q.data?.cleared ?? null) : null, cleared: q.data?.cleared ?? null, dismissed: q.data?.dismissed ?? {}, clear, dismiss }
+  return {
+    since: loaded ? sinceFrom(q.data?.cleared ?? null) : null,
+    cleared: q.data?.cleared ?? null,
+    dismissed: q.data?.dismissed ?? {},
+    clear,
+    dismiss,
+  }
 }
 
 // ── Building the row ──
@@ -139,9 +156,14 @@ function fromNotification(n: Notification): { label: string; rank: number } | nu
     }
     case 'announced':
     case 'date_changed': {
-      const m = msg.match(/: (Season \d+ premiere|Release|Full release \(1\.0\)|Early Access launch|Series premiere) (announced|date set|moved)/)
+      const m = msg.match(
+        /: (Season \d+ premiere|Release|Full release \(1\.0\)|Early Access launch|Series premiere) (announced|date set|moved)/,
+      )
       if (!m) return null
-      return { label: m[2] === 'moved' ? 'Date moved' : m[1].startsWith('Season') ? 'New season dated' : 'Date announced', rank: RANK.announced }
+      return {
+        label: m[2] === 'moved' ? 'Date moved' : m[1].startsWith('Season') ? 'New season dated' : 'Date announced',
+        rank: RANK.announced,
+      }
     }
     default:
       return null
@@ -180,7 +202,12 @@ export function newForYou(items: UserItem[], notifications: Notification[], sinc
     const r = fromNotification(n)
     if (!item || !r) continue
     // A premiere alert goes once that season's first episode is marked (a series premiere: S1 E1).
-    const season = n.kind === 'release_day' ? (n.message.startsWith('Premieres today') ? 1 : Number(n.message.match(/^Season (\d+) premieres today/)?.[1])) : 0
+    const season =
+      n.kind === 'release_day'
+        ? n.message.startsWith('Premieres today')
+          ? 1
+          : Number(n.message.match(/^Season (\d+) premieres today/)?.[1])
+        : 0
     if (season && reached(item, season, 1)) continue
     offer({ item, ...r, at: n.createdAt })
   }

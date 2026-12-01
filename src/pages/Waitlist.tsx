@@ -2,18 +2,7 @@ import { addTransitionType, startTransition, useMemo, useState, ViewTransition }
 import { usePageTitle } from '../lib/usePageTitle'
 import { Link, useSearchParams } from 'react-router-dom'
 import clsx from 'clsx'
-import {
-  BookOpen,
-  CalendarDays,
-  CalendarPlus,
-  ChevronLeft,
-  ChevronRight,
-  Film,
-  Gamepad2,
-  List,
-  Tv,
-  type LucideIcon,
-} from 'lucide-react'
+import { BookOpen, CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, Film, Gamepad2, List, Tv, type LucideIcon } from 'lucide-react'
 import { PageHeader } from '../components/PageHeader'
 import { CalendarFeed } from '../components/CalendarFeed'
 import { useItems } from '../lib/library'
@@ -118,7 +107,13 @@ function EntryList({ entries }: { entries: WaitlistEntry[] }) {
 
 /** The list while the library loads: a heading and a few rows in EntryRow's shape. */
 function ListSkeleton() {
-  const rows: [string, string][] = [['w-48', 'w-20'], ['w-36', 'w-28'], ['w-56', 'w-16'], ['w-40', 'w-24'], ['w-32', 'w-20']]
+  const rows: [string, string][] = [
+    ['w-48', 'w-20'],
+    ['w-36', 'w-28'],
+    ['w-56', 'w-16'],
+    ['w-40', 'w-24'],
+    ['w-32', 'w-20'],
+  ]
   return (
     <Loading label="Loading your calendar" className="max-w-4xl space-y-2">
       <BoneText w="w-24" />
@@ -203,15 +198,7 @@ function shiftMonth(ym: string, by: number): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`
 }
 
-function CalendarView({
-  entries,
-  month,
-  setMonth,
-}: {
-  entries: WaitlistEntry[]
-  month: string
-  setMonth: (ym: string) => void
-}) {
+function CalendarView({ entries, month, setMonth }: { entries: WaitlistEntry[]; month: string; setMonth: (ym: string) => void }) {
   // Month arrows slide the grid in the direction you went.
   const go = (ym: string) => {
     if (ym === month) return
@@ -246,16 +233,10 @@ function CalendarView({
   // Default selection: today if something's out, else the next day this month with a release.
   const nextBusy = cells.find((c): c is string => !!c && c >= today && (byDay.get(c)?.length ?? 0) > 0)
   const day =
-    selected && inMonth(selected)
-      ? selected
-      : inMonth(today) && byDay.has(today)
-        ? today
-        : (nextBusy ?? (inMonth(today) ? today : null))
+    selected && inMonth(selected) ? selected : inMonth(today) && byDay.has(today) ? today : (nextBusy ?? (inMonth(today) ? today : null))
   const dayEntries = day ? (byDay.get(day) ?? []) : []
   const notOnCalendar = entries.filter((e) => !e.event.date || e.event.precision !== 'day').length
-  const weekdays = Array.from({ length: 7 }, (_, i) =>
-    new Date(2026, 10, 1 + i).toLocaleDateString(undefined, { weekday: 'short' }),
-  ) // Nov 1, 2026 is a Sunday
+  const weekdays = Array.from({ length: 7 }, (_, i) => new Date(2026, 10, 1 + i).toLocaleDateString(undefined, { weekday: 'short' })) // Nov 1, 2026 is a Sunday
 
   return (
     <div className="space-y-4">
@@ -293,69 +274,73 @@ function CalendarView({
       </div>
 
       <ViewTransition key={month} enter={MONTH_IN} exit={MONTH_OUT} default="none">
-      <div className="overflow-hidden rounded-lg border border-line">
-        <div className="grid grid-cols-7 border-b border-line bg-surface">
-          {weekdays.map((w) => (
-            <div key={w} className="py-2 text-center text-xs text-muted">
-              {w}
-            </div>
-          ))}
-        </div>
-        <div className="grid grid-cols-7 gap-px bg-line">
-          {cells.map((iso, i) => {
-            if (!iso) return <div key={`x${i}`} className="min-h-12 bg-bg sm:min-h-20 lg:min-h-28" />
-            const list = byDay.get(iso) ?? []
-            const isToday = iso === today
-            const isSel = iso === day
-            return (
-              <button
-                key={iso}
-                type="button"
-                onClick={() => setSelected(iso)}
-                aria-label={`${new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, { month: 'long', day: 'numeric' })}: ${list.length} release${list.length === 1 ? '' : 's'}`}
-                aria-pressed={isSel}
-                className={clsx(
-                  'no-press flex min-h-12 flex-col items-stretch gap-1 p-1 text-left transition-colors sm:min-h-20 sm:p-1.5 lg:min-h-28',
-                  // Past days: the blank cells' quiet fill with faded content. (Fading the whole cell let the grid
-                  // lines show through, so they read heavier than the days to come.)
-                  isSel ? 'bg-raised ring-1 ring-fg/50 ring-inset' : iso < today ? 'bg-bg hover:bg-raised/60' : 'bg-surface hover:bg-raised/60',
-                  iso < today && '[&>*]:opacity-50',
-                )}
-              >
-                <span
+        <div className="overflow-hidden rounded-lg border border-line">
+          <div className="grid grid-cols-7 border-b border-line bg-surface">
+            {weekdays.map((w) => (
+              <div key={w} className="py-2 text-center text-xs text-muted">
+                {w}
+              </div>
+            ))}
+          </div>
+          <div className="grid grid-cols-7 gap-px bg-line">
+            {cells.map((iso, i) => {
+              if (!iso) return <div key={`x${i}`} className="min-h-12 bg-bg sm:min-h-20 lg:min-h-28" />
+              const list = byDay.get(iso) ?? []
+              const isToday = iso === today
+              const isSel = iso === day
+              return (
+                <button
+                  key={iso}
+                  type="button"
+                  onClick={() => setSelected(iso)}
+                  aria-label={`${new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, { month: 'long', day: 'numeric' })}: ${list.length} release${list.length === 1 ? '' : 's'}`}
+                  aria-pressed={isSel}
                   className={clsx(
-                    'flex size-6 items-center justify-center self-start rounded-full font-mono text-xs',
-                    isToday ? 'bg-accent font-semibold text-accent-fg' : 'text-muted',
+                    'no-press flex min-h-12 flex-col items-stretch gap-1 p-1 text-left transition-colors sm:min-h-20 sm:p-1.5 lg:min-h-28',
+                    // Past days: the blank cells' quiet fill with faded content. (Fading the whole cell let the grid
+                    // lines show through, so they read heavier than the days to come.)
+                    isSel
+                      ? 'bg-raised ring-1 ring-fg/50 ring-inset'
+                      : iso < today
+                        ? 'bg-bg hover:bg-raised/60'
+                        : 'bg-surface hover:bg-raised/60',
+                    iso < today && '[&>*]:opacity-50',
                   )}
                 >
-                  {Number(iso.slice(8))}
-                </span>
-                {/* Phone: dots. Larger screens: up to 3 titles. */}
-                {list.length > 0 && (
-                  <span className="flex flex-wrap gap-0.5 px-0.5 sm:hidden">
-                    {list.slice(0, 4).map((e) => (
-                      <span key={`${e.item.id}:${e.event.kind}`} className="size-1.5 rounded-full bg-accent-ink" />
-                    ))}
+                  <span
+                    className={clsx(
+                      'flex size-6 items-center justify-center self-start rounded-full font-mono text-xs',
+                      isToday ? 'bg-accent font-semibold text-accent-fg' : 'text-muted',
+                    )}
+                  >
+                    {Number(iso.slice(8))}
                   </span>
-                )}
-                <span className="hidden flex-col gap-1 sm:flex">
-                  {list.slice(0, 2).map((e) => (
-                    <span
-                      key={`${e.item.id}:${e.event.kind}`}
-                      className="flex items-center gap-1 truncate rounded bg-raised px-1 py-0.5 text-[11px] text-fg"
-                      title={`${e.item.title.title}, ${eventLabel(e.event)}`}
-                    >
-                      <Thumb entry={e} className="h-5 w-3.5 rounded-sm border-0" />
-                      <span className="truncate">{e.item.title.title}</span>
+                  {/* Phone: dots. Larger screens: up to 3 titles. */}
+                  {list.length > 0 && (
+                    <span className="flex flex-wrap gap-0.5 px-0.5 sm:hidden">
+                      {list.slice(0, 4).map((e) => (
+                        <span key={`${e.item.id}:${e.event.kind}`} className="size-1.5 rounded-full bg-accent-ink" />
+                      ))}
                     </span>
-                  ))}
-                  {list.length > 2 && <span className="px-1 text-[11px] text-muted">+{list.length - 2} more</span>}
-                </span>
-              </button>
-            )
-          })}
+                  )}
+                  <span className="hidden flex-col gap-1 sm:flex">
+                    {list.slice(0, 2).map((e) => (
+                      <span
+                        key={`${e.item.id}:${e.event.kind}`}
+                        className="flex items-center gap-1 truncate rounded bg-raised px-1 py-0.5 text-[11px] text-fg"
+                        title={`${e.item.title.title}, ${eventLabel(e.event)}`}
+                      >
+                        <Thumb entry={e} className="h-5 w-3.5 rounded-sm border-0" />
+                        <span className="truncate">{e.item.title.title}</span>
+                      </span>
+                    ))}
+                    {list.length > 2 && <span className="px-1 text-[11px] text-muted">+{list.length - 2} more</span>}
+                  </span>
+                </button>
+              )
+            })}
+          </div>
         </div>
-      </div>
       </ViewTransition>
 
       {day && (
@@ -363,18 +348,14 @@ function CalendarView({
           <h3 className="text-sm font-semibold text-fg">
             {new Date(`${day}T00:00:00`).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}
           </h3>
-          {dayEntries.length === 0 ? (
-            <p className="text-sm text-muted">Nothing out this day.</p>
-          ) : (
-            <EntryList entries={dayEntries} />
-          )}
+          {dayEntries.length === 0 ? <p className="text-sm text-muted">Nothing out this day.</p> : <EntryList entries={dayEntries} />}
         </section>
       )}
 
       {notOnCalendar > 0 && (
         <p className="text-xs text-faint">
-          {notOnCalendar} title{notOnCalendar === 1 ? ' has' : 's have'} no exact date yet, so{' '}
-          {notOnCalendar === 1 ? 'it’s' : 'they’re'} only in the list view.
+          {notOnCalendar} title{notOnCalendar === 1 ? ' has' : 's have'} no exact date yet, so {notOnCalendar === 1 ? 'it’s' : 'they’re'}{' '}
+          only in the list view.
         </p>
       )}
     </div>
@@ -405,60 +386,62 @@ export function Waitlist() {
       { replace: true },
     )
 
-  const entries = waitlistEntries(items).filter(
-    (e) => !type || e.item.title.mediaType === type,
-  )
+  const entries = waitlistEntries(items).filter((e) => !type || e.item.title.mediaType === type)
 
   return (
     // The list reads best narrow; the month grid gets the room it needs for titles in each day. The header and
     // controls keep the list's width in both views, so switching views never moves them (only the grid is wider).
     <div className="max-w-7xl">
       <div className="max-w-4xl">
-      <PageHeader title="Calendar" meta={isLoading ? undefined : `${entries.length} upcoming`}>
-        <button
-          type="button"
-          onClick={() => setShowFeed((s) => !s)}
-          aria-expanded={showFeed}
-          className={clsx(
-            'flex h-11 items-center gap-2 rounded-md border px-4 text-sm sm:h-9',
-            showFeed ? 'border-accent text-fg' : 'border-line text-fg hover:border-accent',
-          )}
-        >
-          <CalendarPlus className="size-4" />
-          Add to your calendar
-        </button>
-      </PageHeader>
+        <PageHeader title="Calendar" meta={isLoading ? undefined : `${entries.length} upcoming`}>
+          <button
+            type="button"
+            onClick={() => setShowFeed((s) => !s)}
+            aria-expanded={showFeed}
+            className={clsx(
+              'flex h-11 items-center gap-2 rounded-md border px-4 text-sm sm:h-9',
+              showFeed ? 'border-accent text-fg' : 'border-line text-fg hover:border-accent',
+            )}
+          >
+            <CalendarPlus className="size-4" />
+            Add to your calendar
+          </button>
+        </PageHeader>
 
-      {showFeed && (
-        <div className="mb-6 rounded-lg border border-line bg-surface p-4">
-          <CalendarFeed />
-        </div>
-      )}
+        {showFeed && (
+          <div className="mb-6 rounded-lg border border-line bg-surface p-4">
+            <CalendarFeed />
+          </div>
+        )}
 
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <TypeFilter value={type} onChange={(v) => set('type', v)} />
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <TypeFilter value={type} onChange={(v) => set('type', v)} />
+          </div>
+          <Segmented
+            label="View"
+            value={view}
+            options={[
+              { value: 'list', label: 'List', icon: List },
+              { value: 'month', label: 'Month', icon: CalendarDays },
+            ]}
+            onChange={(v) => set('view', v === 'list' ? null : 'month')}
+          />
         </div>
-        <Segmented
-          label="View"
-          value={view}
-          options={[
-            { value: 'list', label: 'List', icon: List },
-            { value: 'month', label: 'Month', icon: CalendarDays },
-          ]}
-          onChange={(v) => set('view', v === 'list' ? null : 'month')}
-        />
-      </div>
       </div>
 
       {isLoading ? (
-        view === 'month' ? <MonthSkeleton /> : <ListSkeleton />
+        view === 'month' ? (
+          <MonthSkeleton />
+        ) : (
+          <ListSkeleton />
+        )
       ) : view === 'month' ? (
         <CalendarView entries={entries} month={month} setMonth={(ym) => set('month', ym === todayIso().slice(0, 7) ? null : ym)} />
       ) : entries.length === 0 ? (
         <div className="max-w-4xl rounded-lg border border-dashed border-line px-4 py-8 text-center text-sm text-muted">
-          Nothing upcoming{type ? ' of this type' : ''}. Add an unreleased movie, show or game, or a show that’s
-          airing or has a new season announced, and it’ll show up here with its date.
+          Nothing upcoming{type ? ' of this type' : ''}. Add an unreleased movie, show or game, or a show that’s airing or has a new season
+          announced, and it’ll show up here with its date.
         </div>
       ) : (
         <div className="max-w-4xl">

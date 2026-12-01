@@ -96,192 +96,191 @@ export function Login() {
 
   return (
     <div className="mx-auto mt-6 max-w-sm md:mt-12">
-    {/* One line on what this is, for anyone arriving here first. */}
-    {mode !== 'forgot' && (
-      <p className="mb-4 text-center text-sm text-pretty text-muted">
-        Keep track of the movies, shows, games and books you’re watching, playing and reading.
-      </p>
-    )}
-    <div className="space-y-6 rounded-lg border border-line bg-surface p-6">
-      {/* The logo is in the top bar already; the heading is for screen readers. */}
-      {mode !== 'forgot' && <h1 className="sr-only">{mode === 'sign-up' ? 'Create an On Deck account' : 'Sign in to On Deck'}</h1>}
-
-      {!supabase ? (
-        <p className="text-sm text-muted">
-          Sign-in needs Supabase. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to .env.local.
+      {/* One line on what this is, for anyone arriving here first. */}
+      {mode !== 'forgot' && (
+        <p className="mb-4 text-center text-sm text-pretty text-muted">
+          Keep track of the movies, shows, games and books you’re watching, playing and reading.
         </p>
-      ) : (
-        <>
-          {mode === 'forgot' ? (
-            <div className="space-y-1">
-              <h1 className="text-lg font-semibold tracking-tight text-fg">Reset your password</h1>
-              <p className="text-sm text-muted">We’ll email you a link to set a new one.</p>
-            </div>
-          ) : (
-            // A two-way switch: screen readers hear which one is picked, not just see the shading.
-            <div role="radiogroup" aria-label="Sign in or create an account" className="flex gap-1 rounded-lg border border-line bg-bg p-1">
-              {(['sign-in', 'sign-up'] as const).map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  role="radio"
-                  aria-checked={mode === m}
-                  onClick={() => switchMode(m)}
-                  className={clsx(
-                    'flex-1 rounded-md py-3 text-sm transition-colors sm:py-1.5',
-                    mode === m ? 'bg-raised text-fg' : 'text-muted hover:text-fg',
-                  )}
-                >
-                  {m === 'sign-in' ? 'Sign in' : 'Create account'}
-                </button>
-              ))}
-            </div>
-          )}
+      )}
+      <div className="space-y-6 rounded-lg border border-line bg-surface p-6">
+        {/* The logo is in the top bar already; the heading is for screen readers. */}
+        {mode !== 'forgot' && <h1 className="sr-only">{mode === 'sign-up' ? 'Create an On Deck account' : 'Sign in to On Deck'}</h1>}
 
-          <form onSubmit={submit} noValidate className="space-y-3">
-            <label className="block space-y-1.5">
-              <span className="text-xs text-muted">Email</span>
-              <input
-                name="email"
-                id="email"
-                spellCheck={false}
-                type="email"
-                required
-                autoComplete="email"
-                value={email}
-                aria-invalid={!!fieldErrors.email}
-                aria-describedby={fieldErrors.email ? 'email-error' : undefined}
-                onChange={(e) => {
-                  setEmail(e.target.value)
-                  setFieldErrors((f) => ({ ...f, email: undefined }))
-                }}
-                className={inputClass}
-              />
-              {fieldErrors.email && (
-                <span id="email-error" className="block text-xs text-bad">
-                  {fieldErrors.email}
-                </span>
-              )}
-            </label>
-            {mode !== 'forgot' && (
-              <div className="space-y-1.5">
-                <span className="flex items-baseline justify-between">
-                  <label htmlFor="password" className="text-xs text-muted">
-                    Password
-                  </label>
-                  {mode === 'sign-in' && (
-                    <button
-                      type="button"
-                      onClick={() => switchMode('forgot')}
-                      className="hit text-xs text-accent-ink hover:underline"
-                    >
-                      Forgot password?
-                    </button>
-                  )}
-                </span>
-                <div className="relative">
-                  <input
-                    name="password"
-                    id="password"
-                    type={showPassword ? 'text' : 'password'}
-                    required
-                    minLength={mode === 'sign-up' ? 8 : undefined}
-                    autoComplete={mode === 'sign-in' ? 'current-password' : 'new-password'}
-                    value={password}
-                    aria-invalid={!!fieldErrors.password}
-                    aria-describedby={fieldErrors.password ? 'password-error' : mode === 'sign-up' ? 'password-hint' : undefined}
-                    onChange={(e) => {
-                      setPassword(e.target.value)
-                      setFieldErrors((f) => ({ ...f, password: undefined, confirm: undefined }))
-                    }}
-                    className={clsx(inputClass, 'pr-11')}
-                  />
+        {!supabase ? (
+          <p className="text-sm text-muted">Sign-in needs Supabase. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to .env.local.</p>
+        ) : (
+          <>
+            {mode === 'forgot' ? (
+              <div className="space-y-1">
+                <h1 className="text-lg font-semibold tracking-tight text-fg">Reset your password</h1>
+                <p className="text-sm text-muted">We’ll email you a link to set a new one.</p>
+              </div>
+            ) : (
+              // A two-way switch: screen readers hear which one is picked, not just see the shading.
+              <div
+                role="radiogroup"
+                aria-label="Sign in or create an account"
+                className="flex gap-1 rounded-lg border border-line bg-bg p-1"
+              >
+                {(['sign-in', 'sign-up'] as const).map((m) => (
                   <button
+                    key={m}
                     type="button"
-                    onClick={() => setShowPassword((v) => !v)}
-                    aria-label="Show password"
-                    aria-pressed={showPassword}
-                    aria-controls={mode === 'sign-up' ? 'password confirm-password' : 'password'}
-                    title={showPassword ? 'Hide password' : 'Show password'}
-                    className="absolute inset-y-0 right-0 grid w-11 place-items-center rounded-r-md text-muted hover:text-fg"
+                    role="radio"
+                    aria-checked={mode === m}
+                    onClick={() => switchMode(m)}
+                    className={clsx(
+                      'flex-1 rounded-md py-3 text-sm transition-colors sm:py-1.5',
+                      mode === m ? 'bg-raised text-fg' : 'text-muted hover:text-fg',
+                    )}
                   >
-                    {showPassword ? <EyeOff className="size-4" aria-hidden="true" /> : <Eye className="size-4" aria-hidden="true" />}
+                    {m === 'sign-in' ? 'Sign in' : 'Create account'}
                   </button>
-                </div>
-                {fieldErrors.password ? (
-                  <span id="password-error" className="block text-xs text-bad">
-                    {fieldErrors.password}
-                  </span>
-                ) : (
-                  mode === 'sign-up' && (
-                    <span id="password-hint" className="text-xs text-faint">
-                      At least 8 characters.
-                    </span>
-                  )
-                )}
+                ))}
               </div>
             )}
-            {mode === 'sign-up' && (
+
+            <form onSubmit={submit} noValidate className="space-y-3">
               <label className="block space-y-1.5">
-                <span className="text-xs text-muted">Confirm password</span>
+                <span className="text-xs text-muted">Email</span>
                 <input
-                  name="confirm-password"
-                  id="confirm-password"
-                  type={showPassword ? 'text' : 'password'}
+                  name="email"
+                  id="email"
+                  spellCheck={false}
+                  type="email"
                   required
-                  // new-password on both, so a password manager's suggested password fills both fields.
-                  autoComplete="new-password"
-                  value={confirm}
-                  aria-invalid={!!fieldErrors.confirm}
-                  aria-describedby={fieldErrors.confirm ? 'confirm-error' : undefined}
+                  autoComplete="email"
+                  value={email}
+                  aria-invalid={!!fieldErrors.email}
+                  aria-describedby={fieldErrors.email ? 'email-error' : undefined}
                   onChange={(e) => {
-                    setConfirm(e.target.value)
-                    setFieldErrors((f) => ({ ...f, confirm: undefined }))
-                  }}
-                  // Said as soon as you leave the field, not only on Create account.
-                  onBlur={() => {
-                    if (confirm && password && confirm !== password) setFieldErrors((f) => ({ ...f, confirm: 'The two passwords don’t match.' }))
+                    setEmail(e.target.value)
+                    setFieldErrors((f) => ({ ...f, email: undefined }))
                   }}
                   className={inputClass}
                 />
-                {fieldErrors.confirm && (
-                  <span id="confirm-error" className="block text-xs text-bad">
-                    {fieldErrors.confirm}
+                {fieldErrors.email && (
+                  <span id="email-error" className="block text-xs text-bad">
+                    {fieldErrors.email}
                   </span>
                 )}
               </label>
-            )}
+              {mode !== 'forgot' && (
+                <div className="space-y-1.5">
+                  <span className="flex items-baseline justify-between">
+                    <label htmlFor="password" className="text-xs text-muted">
+                      Password
+                    </label>
+                    {mode === 'sign-in' && (
+                      <button type="button" onClick={() => switchMode('forgot')} className="hit text-xs text-accent-ink hover:underline">
+                        Forgot password?
+                      </button>
+                    )}
+                  </span>
+                  <div className="relative">
+                    <input
+                      name="password"
+                      id="password"
+                      type={showPassword ? 'text' : 'password'}
+                      required
+                      minLength={mode === 'sign-up' ? 8 : undefined}
+                      autoComplete={mode === 'sign-in' ? 'current-password' : 'new-password'}
+                      value={password}
+                      aria-invalid={!!fieldErrors.password}
+                      aria-describedby={fieldErrors.password ? 'password-error' : mode === 'sign-up' ? 'password-hint' : undefined}
+                      onChange={(e) => {
+                        setPassword(e.target.value)
+                        setFieldErrors((f) => ({ ...f, password: undefined, confirm: undefined }))
+                      }}
+                      className={clsx(inputClass, 'pr-11')}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((v) => !v)}
+                      aria-label="Show password"
+                      aria-pressed={showPassword}
+                      aria-controls={mode === 'sign-up' ? 'password confirm-password' : 'password'}
+                      title={showPassword ? 'Hide password' : 'Show password'}
+                      className="absolute inset-y-0 right-0 grid w-11 place-items-center rounded-r-md text-muted hover:text-fg"
+                    >
+                      {showPassword ? <EyeOff className="size-4" aria-hidden="true" /> : <Eye className="size-4" aria-hidden="true" />}
+                    </button>
+                  </div>
+                  {fieldErrors.password ? (
+                    <span id="password-error" className="block text-xs text-bad">
+                      {fieldErrors.password}
+                    </span>
+                  ) : (
+                    mode === 'sign-up' && (
+                      <span id="password-hint" className="text-xs text-faint">
+                        At least 8 characters.
+                      </span>
+                    )
+                  )}
+                </div>
+              )}
+              {mode === 'sign-up' && (
+                <label className="block space-y-1.5">
+                  <span className="text-xs text-muted">Confirm password</span>
+                  <input
+                    name="confirm-password"
+                    id="confirm-password"
+                    type={showPassword ? 'text' : 'password'}
+                    required
+                    // new-password on both, so a password manager's suggested password fills both fields.
+                    autoComplete="new-password"
+                    value={confirm}
+                    aria-invalid={!!fieldErrors.confirm}
+                    aria-describedby={fieldErrors.confirm ? 'confirm-error' : undefined}
+                    onChange={(e) => {
+                      setConfirm(e.target.value)
+                      setFieldErrors((f) => ({ ...f, confirm: undefined }))
+                    }}
+                    // Said as soon as you leave the field, not only on Create account.
+                    onBlur={() => {
+                      if (confirm && password && confirm !== password)
+                        setFieldErrors((f) => ({ ...f, confirm: 'The two passwords don’t match.' }))
+                    }}
+                    className={inputClass}
+                  />
+                  {fieldErrors.confirm && (
+                    <span id="confirm-error" className="block text-xs text-bad">
+                      {fieldErrors.confirm}
+                    </span>
+                  )}
+                </label>
+              )}
 
-            {/* Announced by screen readers as soon as they appear. */}
-            {error && (
-              <p role="alert" className="text-sm text-bad">
-                {error}
-              </p>
-            )}
-            {notice && (
-              <p role="status" className="text-sm text-good">
-                {notice}
-              </p>
-            )}
+              {/* Announced by screen readers as soon as they appear. */}
+              {error && (
+                <p role="alert" className="text-sm text-bad">
+                  {error}
+                </p>
+              )}
+              {notice && (
+                <p role="status" className="text-sm text-good">
+                  {notice}
+                </p>
+              )}
 
-            <button
-              type="submit"
-              disabled={busy}
-              className="flex h-11 w-full items-center justify-center gap-2 rounded-md bg-accent sm:h-10 text-sm font-medium text-accent-fg hover:brightness-95 disabled:opacity-60"
-            >
-              {busy && <Loader2 className="size-4 animate-spin" />}
-              {mode === 'sign-in' ? 'Sign in' : mode === 'sign-up' ? 'Create account' : 'Send reset link'}
-            </button>
-          </form>
+              <button
+                type="submit"
+                disabled={busy}
+                className="flex h-11 w-full items-center justify-center gap-2 rounded-md bg-accent sm:h-10 text-sm font-medium text-accent-fg hover:brightness-95 disabled:opacity-60"
+              >
+                {busy && <Loader2 className="size-4 animate-spin" />}
+                {mode === 'sign-in' ? 'Sign in' : mode === 'sign-up' ? 'Create account' : 'Send reset link'}
+              </button>
+            </form>
 
-          {mode === 'forgot' && (
-            <button type="button" onClick={() => switchMode('sign-in')} className="hit text-sm text-muted hover:text-fg">
-              ← Back to sign in
-            </button>
-          )}
-        </>
-      )}
-    </div>
+            {mode === 'forgot' && (
+              <button type="button" onClick={() => switchMode('sign-in')} className="hit text-sm text-muted hover:text-fg">
+                ← Back to sign in
+              </button>
+            )}
+          </>
+        )}
+      </div>
       <p className="mt-4 text-center">
         <Link to="/" className="hit text-sm text-muted hover:text-fg">
           Back to the sample library

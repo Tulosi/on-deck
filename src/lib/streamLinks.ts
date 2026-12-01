@@ -7,7 +7,11 @@ type Rule = { match: RegExp; search?: (q: string) => string; home: string }
 
 const RULES: Rule[] = [
   { match: /^netflix/i, search: (q) => `https://www.netflix.com/search?q=${q}`, home: 'https://www.netflix.com' },
-  { match: /^amazon prime video|^prime video/i, search: (q) => `https://www.primevideo.com/search?phrase=${q}`, home: 'https://www.primevideo.com' },
+  {
+    match: /^amazon prime video|^prime video/i,
+    search: (q) => `https://www.primevideo.com/search?phrase=${q}`,
+    home: 'https://www.primevideo.com',
+  },
   { match: /^hulu/i, home: 'https://www.hulu.com' },
   { match: /^disney/i, home: 'https://www.disneyplus.com' },
   { match: /^(hbo )?max$/i, home: 'https://play.hbomax.com' },
@@ -34,7 +38,11 @@ const RULES: Rule[] = [
 ]
 
 /** A link for `service`, aiming at `title` on it where the service has a search. */
-export function streamLink(service: string, title: string, fallback: string | null): { href: string; kind: 'search' | 'home' | 'options' } | null {
+export function streamLink(
+  service: string,
+  title: string,
+  fallback: string | null,
+): { href: string; kind: 'search' | 'home' | 'options' } | null {
   const rule = RULES.find((r) => r.match.test(service.trim()))
   if (rule?.search) return { href: rule.search(encodeURIComponent(title)), kind: 'search' }
   if (rule) return { href: rule.home, kind: 'home' }

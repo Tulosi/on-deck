@@ -123,4 +123,3 @@ export function gamePriceFromRow(r: PriceRow): GamePrice {
     fetchedAt: r.fetched_at,
   }
 }
-

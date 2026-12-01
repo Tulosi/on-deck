@@ -49,7 +49,10 @@ serve(async (req) => {
 
   switch (body?.action) {
     case 'link': {
-      const username = String(body.username ?? '').trim().replace(/^https?:\/\/(www\.)?gog\.com\/u\//i, '').replace(/[/?#].*$/, '')
+      const username = String(body.username ?? '')
+        .trim()
+        .replace(/^https?:\/\/(www\.)?gog\.com\/u\//i, '')
+        .replace(/[/?#].*$/, '')
       if (!GOG_USERNAME.test(username)) throw new HttpError(400, 'gog_bad_username')
       const lib = await gogLibrary(username)
       if (!lib.ok) throw new HttpError(lib.reason === 'unavailable' ? 502 : 400, `gog_${lib.reason}`)

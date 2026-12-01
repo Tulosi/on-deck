@@ -78,12 +78,19 @@ export const authHeaders = (auth: string | SeerrAuth): SeerrAuth => (typeof auth
  * Checks an API key and finds the Seerr user linked to this Jellyfin account (Jellyfin ids are compared without
  * dashes). Returns who requests will be made as.
  */
-export async function keyUser(base: string, key: string, jellyfinUserId: string | null): Promise<{ id: number | null; name: string | null }> {
+export async function keyUser(
+  base: string,
+  key: string,
+  jellyfinUserId: string | null,
+): Promise<{ id: number | null; name: string | null }> {
   const me = await seerrFetch(base, '/api/v1/auth/me', { headers: { ...keyAuth(key), Accept: 'application/json' } })
   if (me.status === 401 || me.status === 403) throw new HttpError(403, 'seerr_key_denied')
   if (!me.ok) throw new HttpError(502, `seerr_error_${me.status}`)
   const owner = await me.json()
-  const norm = (v: unknown) => String(v ?? '').replace(/-/g, '').toLowerCase()
+  const norm = (v: unknown) =>
+    String(v ?? '')
+      .replace(/-/g, '')
+      .toLowerCase()
   if (jellyfinUserId) {
     const res = await seerrFetch(base, '/api/v1/user?take=500', { headers: { ...keyAuth(key), Accept: 'application/json' } })
     if (res.ok) {
@@ -101,4 +108,3 @@ export async function details(base: string, auth: string | SeerrAuth, mediaType:
   if (!res.ok) throw new HttpError(502, `seerr_error_${res.status}`)
   return await res.json()
 }
-

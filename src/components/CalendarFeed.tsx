@@ -36,7 +36,8 @@ const feedKey = (userId: string | undefined) => ['calendar-feed', userId]
 /** Feed URL for a token. https for copy/paste; webcal:// makes Apple Calendar / Outlook subscribe on click. */
 function feedUrls(token: string, only: FeedFilter) {
   // The file name in the path gives calendar apps a readable name (the function ignores it).
-  const file = only === 'new' ? 'on-deck-default' : `on-deck-${{ all: 'everything', movie: 'movies', tv: 'tv', game: 'games', book: 'books' }[only]}`
+  const file =
+    only === 'new' ? 'on-deck-default' : `on-deck-${{ all: 'everything', movie: 'movies', tv: 'tv', game: 'games', book: 'books' }[only]}`
   const https = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/calendar/${file}.ics?token=${token}&only=${only}`
   const webcal = https.replace(/^https?:/, 'webcal:')
   return {
@@ -46,8 +47,7 @@ function feedUrls(token: string, only: FeedFilter) {
   }
 }
 
-const btn =
-  'flex h-9 items-center gap-2 rounded-md border border-line px-3 text-sm text-fg hover:border-accent disabled:opacity-60'
+const btn = 'flex h-9 items-center gap-2 rounded-md border border-line px-3 text-sm text-fg hover:border-accent disabled:opacity-60'
 
 /**
  * Private calendar subscription (Calendar page → "Add to your calendar"). Creates a secret feed link on
@@ -131,8 +131,8 @@ export function CalendarFeed() {
       <div>
         <p className="text-sm font-medium text-fg">Calendar subscription</p>
         <p className="mt-1 text-sm text-muted">
-          Release dates from your library, in Google Calendar, Apple Calendar or Outlook. It
-          updates by itself, though Google can take up to a day to pick up changes.
+          Release dates from your library, in Google Calendar, Apple Calendar or Outlook. It updates by itself, though Google can take up to
+          a day to pick up changes.
         </p>
       </div>
 
@@ -166,9 +166,7 @@ export function CalendarFeed() {
             </button>
             {showMore && <div className="space-y-2">{MORE.map(option)}</div>}
           </fieldset>
-          <p className="text-xs text-faint">
-            Each option is its own calendar. Pick one, then add it; you can add more than one.
-          </p>
+          <p className="text-xs text-faint">Each option is its own calendar. Pick one, then add it; you can add more than one.</p>
           <div className="flex flex-wrap gap-2">
             <a href={urls.google} target="_blank" rel="noreferrer" className={btn}>
               Add to Google Calendar
@@ -190,18 +188,13 @@ export function CalendarFeed() {
             </button>
           </div>
           <p className="text-xs text-faint">
-            Keep this link private: anyone who has it can see your upcoming releases. If it gets out, make a new one
-            and the old link stops working.
+            Keep this link private: anyone who has it can see your upcoming releases. If it gets out, make a new one and the old link stops
+            working.
           </p>
           {confirmReset ? (
             <div className="flex flex-wrap items-center gap-2 text-sm">
               <span className="text-muted">Calendars using the old link will stop updating.</span>
-              <button
-                type="button"
-                disabled={create.isPending}
-                onClick={() => create.mutate({ replace: true })}
-                className={btn}
-              >
+              <button type="button" disabled={create.isPending} onClick={() => create.mutate({ replace: true })} className={btn}>
                 {create.isPending && <Loader2 className="size-4 animate-spin" />}
                 Make new link
               </button>

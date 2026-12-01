@@ -19,8 +19,34 @@ import { Bone, BoneText, Loading } from '../components/Skeleton'
 
 // Regions offered for streaming availability (and, later, game prices).
 const COUNTRIES = [
-  'US', 'CA', 'GB', 'IE', 'AU', 'NZ', 'DE', 'AT', 'CH', 'FR', 'BE', 'NL', 'ES', 'PT', 'IT',
-  'SE', 'NO', 'DK', 'FI', 'PL', 'BR', 'MX', 'AR', 'IN', 'JP', 'KR', 'SG', 'ZA',
+  'US',
+  'CA',
+  'GB',
+  'IE',
+  'AU',
+  'NZ',
+  'DE',
+  'AT',
+  'CH',
+  'FR',
+  'BE',
+  'NL',
+  'ES',
+  'PT',
+  'IT',
+  'SE',
+  'NO',
+  'DK',
+  'FI',
+  'PL',
+  'BR',
+  'MX',
+  'AR',
+  'IN',
+  'JP',
+  'KR',
+  'SG',
+  'ZA',
 ]
 const regionName = (() => {
   try {
@@ -41,7 +67,11 @@ function RegionSection() {
   useEffect(() => () => clearTimeout(savedTimer.current), [])
 
   return (
-    <Section id="region" title="Region" description="Sets which streaming services and game stores On Deck checks, and the currency for prices.">
+    <Section
+      id="region"
+      title="Region"
+      description="Sets which streaming services and game stores On Deck checks, and the currency for prices."
+    >
       {profile.isLoading ? (
         <LoadingRow label="Loading region" />
       ) : (
@@ -180,9 +210,7 @@ function StreamingSection() {
               Show all {matching.length}
             </button>
           )}
-          <p className="text-xs text-faint">
-            {selected.size} selected · Data by JustWatch
-          </p>
+          <p className="text-xs text-faint">{selected.size} selected · Data by JustWatch</p>
           <p role="alert" className="text-sm text-bad empty:hidden">
             {error ?? ''}
           </p>
@@ -217,25 +245,31 @@ function ThemeToggle() {
   }
   return (
     // Compact, beside the page title: one switch doesn't need a card. Saved on this device.
-    <div ref={group} role="radiogroup" aria-label="Theme (saved on this device)" onKeyDown={onKey} className="relative inline-flex rounded-lg border border-line bg-bg p-1">
-        <span aria-hidden="true" className="slide-ind rounded-md bg-raised" />
-        {options.map((o) => (
-          <button
-            key={o.value}
-            type="button"
-            role="radio"
-            data-value={o.value}
-            aria-checked={theme === o.value}
-            tabIndex={theme === o.value ? 0 : -1}
-            onClick={() => setTheme(o.value)}
-            className={clsx(
-              'hit relative h-7 rounded-md px-3 text-sm',
-              theme === o.value ? 'font-medium text-fg' : 'text-muted hover:text-fg',
-            )}
-          >
-            {o.label}
-          </button>
-        ))}
+    <div
+      ref={group}
+      role="radiogroup"
+      aria-label="Theme (saved on this device)"
+      onKeyDown={onKey}
+      className="relative inline-flex rounded-lg border border-line bg-bg p-1"
+    >
+      <span aria-hidden="true" className="slide-ind rounded-md bg-raised" />
+      {options.map((o) => (
+        <button
+          key={o.value}
+          type="button"
+          role="radio"
+          data-value={o.value}
+          aria-checked={theme === o.value}
+          tabIndex={theme === o.value ? 0 : -1}
+          onClick={() => setTheme(o.value)}
+          className={clsx(
+            'hit relative h-7 rounded-md px-3 text-sm',
+            theme === o.value ? 'font-medium text-fg' : 'text-muted hover:text-fg',
+          )}
+        >
+          {o.label}
+        </button>
+      ))}
     </div>
   )
 }
@@ -293,7 +327,9 @@ function PhoneTabsSection({ open }: { open: boolean }) {
       <summary className="flex cursor-pointer list-none items-center gap-3 rounded-lg p-4 select-none sm:p-5 [&::-webkit-details-marker]:hidden">
         <div className="min-w-0 flex-1">
           <span className="block text-lg font-semibold tracking-tight text-fg">Phone navigation bar</span>
-          <span className="mt-1 block text-sm text-muted">Choose up to five pages for the bar at the bottom of your phone. Everything else is under More.</span>
+          <span className="mt-1 block text-sm text-muted">
+            Choose up to five pages for the bar at the bottom of your phone. Everything else is under More.
+          </span>
         </div>
         <ChevronDown className="size-4 flex-none text-muted transition-transform group-open:rotate-180" aria-hidden="true" />
       </summary>
@@ -316,7 +352,10 @@ const JUMPS: [id: string, label: string][] = [
 
 /** What each part of Settings does once you're signed in, so signed out isn't a blank page. */
 const PREVIEW: [title: string, what: string][] = [
-  ['Connections', 'Link Plex, Jellyfin or Emby to see what’s on your server, Seerr to request what isn’t, and Steam or GOG for your games.'],
+  [
+    'Connections',
+    'Link Plex, Jellyfin or Emby to see what’s on your server, Seerr to request what isn’t, and Steam or GOG for your games.',
+  ],
   ['Region and streaming', 'Choose your country and services, so On Deck flags what’s available where.'],
   ['Notifications', 'Get alerts for releases, new seasons and game price drops.'],
   ['Collections', 'Turn the Waitlist, Early Access and Deals collections on or off.'],
@@ -337,7 +376,10 @@ function SignedOutSettings() {
         ))}
       </dl>
       <div className="flex flex-wrap gap-2">
-        <Link to="/login" className="flex h-11 items-center rounded-lg bg-accent px-4 text-sm font-semibold text-accent-fg hover:brightness-105 sm:h-9">
+        <Link
+          to="/login"
+          className="flex h-11 items-center rounded-lg bg-accent px-4 text-sm font-semibold text-accent-fg hover:brightness-105 sm:h-9"
+        >
           Sign in
         </Link>
         <Link
@@ -432,7 +474,12 @@ export function Settings() {
             <Section sub id="sharing" title="Sharing">
               <ShareLinksSettings />
             </Section>
-            <Section sub id="backup" title="Backup and restore" description="Save your library, collections and settings to a file, or restore from one. Connections aren’t included.">
+            <Section
+              sub
+              id="backup"
+              title="Backup and restore"
+              description="Save your library, collections and settings to a file, or restore from one. Connections aren’t included."
+            >
               <BackupPanel onSetUpAccounts={() => jumpTo('accounts')} />
             </Section>
             <StatusSection open={hash === '#status'} />

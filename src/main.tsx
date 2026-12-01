@@ -61,38 +61,43 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <PersistQueryClientProvider
       client={queryClient}
-      persistOptions={{ persister, buster: CACHE_BUSTER, maxAge: 7 * 24 * 60 * 60_000, dehydrateOptions: { shouldDehydrateQuery: shouldKeep } }}
+      persistOptions={{
+        persister,
+        buster: CACHE_BUSTER,
+        maxAge: 7 * 24 * 60 * 60_000,
+        dehydrateOptions: { shouldDehydrateQuery: shouldKeep },
+      }}
     >
       <AuthProvider>
-      <BrowserRouter basename={basename}>
-        <Routes>
-          <Route path="/s/:token" element={<SharedList />} />
-          <Route element={<AppShell />}>
-            <Route index element={<Home />} />
-            <Route path="library" element={<Library />} />
-            {/* Old category pages → Library shortcuts. */}
-            <Route path="movies" element={<Navigate to="/library?type=movie" replace />} />
-            <Route path="tv" element={<Navigate to="/library?type=tv" replace />} />
-            <Route path="games" element={<Navigate to="/library?type=game" replace />} />
-            <Route path="books" element={<Navigate to="/library?type=book" replace />} />
-            <Route path="title/:id" element={<TitleDetail />} />
-            <Route path="preview/:type/:source/:id" element={<TitlePreview />} />
-            <Route path="calendar" element={<Waitlist />} />
-            <Route path="search" element={<SearchPage />} />
-            <Route path="import/:source" element={<ImportPage />} />
-            <Route path="waitlist" element={<RedirectWaitlist />} />
-            <Route path="collections" element={<Collections />} />
-            <Route path="collections/:id" element={<CollectionDetail />} />
-            <Route path="stats" element={<Stats />} />
-            <Route path="settings" element={<Settings />} />
-            {ConnectionsMock && <Route path="mock-connections" element={<ConnectionsMock />} />}
-            {EpisodesMock && <Route path="mock-episodes" element={<EpisodesMock />} />}
-            <Route path="login" element={<Login />} />
-            <Route path="reset-password" element={<ResetPassword />} />
-            <Route path="*" element={<NotFound />} />
-          </Route>
-        </Routes>
-      </BrowserRouter>
+        <BrowserRouter basename={basename}>
+          <Routes>
+            <Route path="/s/:token" element={<SharedList />} />
+            <Route element={<AppShell />}>
+              <Route index element={<Home />} />
+              <Route path="library" element={<Library />} />
+              {/* Old category pages → Library shortcuts. */}
+              <Route path="movies" element={<Navigate to="/library?type=movie" replace />} />
+              <Route path="tv" element={<Navigate to="/library?type=tv" replace />} />
+              <Route path="games" element={<Navigate to="/library?type=game" replace />} />
+              <Route path="books" element={<Navigate to="/library?type=book" replace />} />
+              <Route path="title/:id" element={<TitleDetail />} />
+              <Route path="preview/:type/:source/:id" element={<TitlePreview />} />
+              <Route path="calendar" element={<Waitlist />} />
+              <Route path="search" element={<SearchPage />} />
+              <Route path="import/:source" element={<ImportPage />} />
+              <Route path="waitlist" element={<RedirectWaitlist />} />
+              <Route path="collections" element={<Collections />} />
+              <Route path="collections/:id" element={<CollectionDetail />} />
+              <Route path="stats" element={<Stats />} />
+              <Route path="settings" element={<Settings />} />
+              {ConnectionsMock && <Route path="mock-connections" element={<ConnectionsMock />} />}
+              {EpisodesMock && <Route path="mock-episodes" element={<EpisodesMock />} />}
+              <Route path="login" element={<Login />} />
+              <Route path="reset-password" element={<ResetPassword />} />
+              <Route path="*" element={<NotFound />} />
+            </Route>
+          </Routes>
+        </BrowserRouter>
       </AuthProvider>
     </PersistQueryClientProvider>
   </StrictMode>,

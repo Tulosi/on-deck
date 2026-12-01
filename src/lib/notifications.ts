@@ -28,18 +28,20 @@ export function useNotifications() {
         .order('created_at', { ascending: false })
         .limit(60)
       if (error) throw error
-      return (data ?? [])
-        // "Seed" rows only mark what was already true when alerts were switched on; they aren't news.
-        .filter((n) => !(n.payload as { seed?: boolean } | null)?.seed)
-        .slice(0, 50)
-        .map((n) => ({
-          id: n.id as string,
-          titleId: n.title_id as string | null,
-          kind: n.kind as string,
-          message: n.message as string,
-          createdAt: n.created_at as string,
-          readAt: n.read_at as string | null,
-        }))
+      return (
+        (data ?? [])
+          // "Seed" rows only mark what was already true when alerts were switched on; they aren't news.
+          .filter((n) => !(n.payload as { seed?: boolean } | null)?.seed)
+          .slice(0, 50)
+          .map((n) => ({
+            id: n.id as string,
+            titleId: n.title_id as string | null,
+            kind: n.kind as string,
+            message: n.message as string,
+            createdAt: n.created_at as string,
+            readAt: n.read_at as string | null,
+          }))
+      )
     },
   })
 }

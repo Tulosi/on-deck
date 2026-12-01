@@ -37,7 +37,10 @@ export function ContinueList({ items, total, href, filter }: { items: UserItem[]
   // A new type filter swaps the rows at once (`filter`); a title leaving otherwise folds away.
   const shown = useLeaving(items.slice(0, MAX_ROWS), (i) => i.id, filter)
   // A title moving up into a place one just left (dismissed, finished, moved to Up next) lifts in.
-  const arrived = useArrivals(items.slice(0, MAX_ROWS).map((i) => i.id), filter)
+  const arrived = useArrivals(
+    items.slice(0, MAX_ROWS).map((i) => i.id),
+    filter,
+  )
   if (shown.length === 0) return null
   return (
     <section aria-labelledby="continue" className="max-w-xl space-y-3">
@@ -64,7 +67,10 @@ function ContinueRow({ item, leaving, arriving }: { item: UserItem; leaving: boo
   return (
     <li className={clsx('relative overflow-hidden', leaving && 'leave-y', arriving && !leaving && 'arrive')} inert={leaving}>
       {ep && (
-        <div aria-hidden="true" className="swipe-action absolute inset-0 flex items-center justify-end gap-2 bg-accent pr-5 text-sm font-medium text-accent-fg">
+        <div
+          aria-hidden="true"
+          className="swipe-action absolute inset-0 flex items-center justify-end gap-2 bg-accent pr-5 text-sm font-medium text-accent-fg"
+        >
           <Check className="size-[18px]" />
           {episodeCode(ep)}
         </div>
@@ -80,7 +86,11 @@ function ContinueRow({ item, leaving, arriving }: { item: UserItem; leaving: boo
           </div>
           {(stat.num || stat.sub) && (
             <div className="flex-none text-right">
-              {stat.num && <p className="font-mono text-sm text-fg"><RollingText text={stat.num} /></p>}
+              {stat.num && (
+                <p className="font-mono text-sm text-fg">
+                  <RollingText text={stat.num} />
+                </p>
+              )}
               {stat.sub && <p className="mt-0.5 text-xs text-muted">{stat.sub}</p>}
             </div>
           )}
@@ -104,7 +114,10 @@ function ContinueRow({ item, leaving, arriving }: { item: UserItem; leaving: boo
 /** Next 7 days: a dated list of releases, premieres and new episodes. */
 export function WeekList({ upcoming, href, filter }: { upcoming: Upcoming[]; href: string; filter: string }) {
   const shown = useLeaving(upcoming, (u) => u.item.id, filter)
-  const arrived = useArrivals(upcoming.map((u) => u.item.id), filter)
+  const arrived = useArrivals(
+    upcoming.map((u) => u.item.id),
+    filter,
+  )
   if (shown.length === 0) return null
   return (
     <section aria-labelledby="week" className="max-w-xl space-y-2">

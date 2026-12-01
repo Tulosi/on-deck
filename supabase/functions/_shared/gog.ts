@@ -87,4 +87,3 @@ export async function gogLibrary(username: string): Promise<GogLibrary> {
   }
   return { ok: true, games }
 }
-

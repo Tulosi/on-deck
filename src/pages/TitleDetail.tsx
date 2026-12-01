@@ -104,9 +104,7 @@ function ScoreChips({ title }: { title: Title }) {
       : []
 
   if (chips.length === 0) {
-    return (
-      <p className="mt-3 font-mono text-xs text-faint">{title.needsScores ? 'Fetching scores…' : 'No scores yet'}</p>
-    )
+    return <p className="mt-3 font-mono text-xs text-faint">{title.needsScores ? 'Fetching scores…' : 'No scores yet'}</p>
   }
   return (
     <div className="mt-3 flex flex-wrap gap-2">
@@ -200,10 +198,7 @@ function BookFacts({ d }: { d: Record<string, unknown> }) {
       <Fact label={Array.isArray(d.authors) && d.authors.length > 1 ? 'Authors' : 'Author'} value={authors} />
       <Fact label="Series" value={series?.name ? `${series.name}${series.position ? `, book ${series.position}` : ''}` : undefined} />
       <Fact label="Pages" value={typeof d.pages === 'number' ? d.pages.toLocaleString() : undefined} />
-      <Fact
-        label="Readers on Hardcover"
-        value={typeof d.readers === 'number' && d.readers > 0 ? d.readers.toLocaleString() : undefined}
-      />
+      <Fact label="Readers on Hardcover" value={typeof d.readers === 'number' && d.readers > 0 ? d.readers.toLocaleString() : undefined} />
     </>
   )
 }
@@ -263,7 +258,13 @@ function CastRow({ d }: { d: Record<string, unknown> }) {
                   {p.photo ? (
                     <img src={p.photo} alt="" crossOrigin="anonymous" decoding="async" className="size-full object-cover" />
                   ) : (
-                    <span className="font-mono text-sm text-faint">{p.name.split(' ').map((w) => w[0]).slice(0, 2).join('')}</span>
+                    <span className="font-mono text-sm text-faint">
+                      {p.name
+                        .split(' ')
+                        .map((w) => w[0])
+                        .slice(0, 2)
+                        .join('')}
+                    </span>
                   )}
                 </span>
                 <span className="min-w-0">
@@ -356,10 +357,7 @@ export function TitleBody({
   const next = d.next_episode_to_air as { air_date?: string; season_number?: number; episode_number?: number } | null
   // Mid-season: the next episode isn't a premiere and hasn't aired yet → the current season is still airing.
   const currentlyAiring =
-    title.mediaType === 'tv' &&
-    !!next?.air_date &&
-    (next.episode_number ?? 1) > 1 &&
-    next.air_date >= new Date().toISOString().slice(0, 10)
+    title.mediaType === 'tv' && !!next?.air_date && (next.episode_number ?? 1) > 1 && next.air_date >= new Date().toISOString().slice(0, 10)
   const statusText = currentlyAiring ? 'Currently airing' : typeof d.status === 'string' ? d.status : undefined
 
   return (
@@ -368,7 +366,13 @@ export function TitleBody({
       {/* Shorter band, and just room for Back when there's no backdrop image. */}
       <div className={clsx('relative overflow-hidden bg-surface', title.backdropUrl ? 'h-40 sm:h-52 md:h-60' : 'h-16')}>
         {title.backdropUrl && (
-          <img {...backdropProps(title.backdropUrl)} alt="" crossOrigin="anonymous" fetchPriority="high" className="size-full object-cover opacity-60" />
+          <img
+            {...backdropProps(title.backdropUrl)}
+            alt=""
+            crossOrigin="anonymous"
+            fetchPriority="high"
+            className="size-full object-cover opacity-60"
+          />
         )}
         <div className="absolute inset-0 bg-gradient-to-t from-bg via-bg/40 to-transparent" />
         {/* Lined up with the content block below, which is centred on wide screens. */}
@@ -385,21 +389,26 @@ export function TitleBody({
         </div>
       </div>
 
-      <div className={clsx('relative mx-auto flex max-w-6xl flex-row items-end gap-4 px-4 sm:gap-5 md:px-6', title.backdropUrl ? '-mt-16 md:-mt-24' : 'mt-2')}>
+      <div
+        className={clsx(
+          'relative mx-auto flex max-w-6xl flex-row items-end gap-4 px-4 sm:gap-5 md:px-6',
+          title.backdropUrl ? '-mt-16 md:-mt-24' : 'mt-2',
+        )}
+      >
         <ViewTransition name={morph} share="poster-morph" default="none">
-        <div className="aspect-[2/3] w-24 shrink-0 overflow-hidden rounded-lg border border-line bg-raised shadow-2xl sm:w-36 md:w-40">
-          <Cover
-            title={title}
-            sizes="(min-width: 768px) 160px, (min-width: 640px) 144px, 96px"
-            thumb
-            fetchPriority="high"
-            fallback={
-              <div className="grid size-full place-items-center">
-              <Icon className="size-8 text-faint" />
-            </div>
-            }
-          />
-        </div>
+          <div className="aspect-[2/3] w-24 shrink-0 overflow-hidden rounded-lg border border-line bg-raised shadow-2xl sm:w-36 md:w-40">
+            <Cover
+              title={title}
+              sizes="(min-width: 768px) 160px, (min-width: 640px) 144px, 96px"
+              thumb
+              fetchPriority="high"
+              fallback={
+                <div className="grid size-full place-items-center">
+                  <Icon className="size-8 text-faint" />
+                </div>
+              }
+            />
+          </div>
         </ViewTransition>
         <div className="min-w-0 pb-1">
           <p className="flex items-center gap-1.5 text-sm text-muted">
@@ -467,8 +476,16 @@ export function TitleBody({
               <Fact
                 label={
                   release.preRelease
-                    ? title.mediaType === 'tv' ? 'Premieres' : title.mediaType === 'book' ? 'Publishes' : 'Releases'
-                    : title.mediaType === 'tv' ? 'First aired' : title.mediaType === 'book' ? 'Published' : 'Released'
+                    ? title.mediaType === 'tv'
+                      ? 'Premieres'
+                      : title.mediaType === 'book'
+                        ? 'Publishes'
+                        : 'Releases'
+                    : title.mediaType === 'tv'
+                      ? 'First aired'
+                      : title.mediaType === 'book'
+                        ? 'Published'
+                        : 'Released'
                 }
                 value={release.fuzzyLabel ?? formatDate(title.releaseDate)}
               />

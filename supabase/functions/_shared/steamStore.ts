@@ -105,7 +105,13 @@ const CAT = { multi: 1, single: 2, coop: 9, pvp: 49, onlinePvp: 36, sharedScreen
  */
 export function steamRow(
   item: Json,
-  extra: { itadId?: string | null; steamScore?: number | null; steamReviews?: number | null; metacritic?: number | null; tags?: string[] } | null,
+  extra: {
+    itadId?: string | null
+    steamScore?: number | null
+    steamReviews?: number | null
+    metacritic?: number | null
+    tags?: string[]
+  } | null,
 ) {
   const appId = String(item.appid)
   const nowIso = new Date().toISOString()
@@ -143,9 +149,11 @@ export function steamRow(
       publisher: ((item.basic_info?.publishers ?? []) as Json[]).map((d) => d.name).filter(Boolean),
       igdb_genres: [],
       themes: [],
-      game_modes: [cats.has(CAT.single) && 'Single player', cats.has(CAT.multi) && 'Multiplayer', cats.has(CAT.coop) && 'Co-operative'].filter(
-        Boolean,
-      ),
+      game_modes: [
+        cats.has(CAT.single) && 'Single player',
+        cats.has(CAT.multi) && 'Multiplayer',
+        cats.has(CAT.coop) && 'Co-operative',
+      ].filter(Boolean),
       perspectives: [],
       multiplayer: {
         online_coop: cats.has(CAT.onlineCoop),

@@ -10,7 +10,16 @@ import type { ItemPatch } from '../lib/library'
 import { useSeasonEpisodes } from '../lib/episodes'
 import { nextEpisode } from '../lib/home'
 import { episodeCode } from '../lib/release'
-import { airedCounter, airingDates, episodeWatched, holdKey, overrideOf, tickEpisodePatch, watchedIn, type SeasonMeta } from '../lib/seasons'
+import {
+  airedCounter,
+  airingDates,
+  episodeWatched,
+  holdKey,
+  overrideOf,
+  tickEpisodePatch,
+  watchedIn,
+  type SeasonMeta,
+} from '../lib/seasons'
 import { toast } from '../lib/toast'
 import type { UserItem } from '../types'
 
@@ -66,43 +75,42 @@ export function SeasonList({
 
   return (
     <>
-    <ul aria-label="Seasons" className="divide-y divide-line border-t border-line">
-      {seasons.map((s) => (
-        <SeasonRow
-          key={s.season_number}
-          item={item}
-          season={s}
-          aired={airedIn(s)}
-          have={have ? new Set(have[s.season_number] ?? []) : null}
-          seen={seen ? new Set(seen[s.season_number] ?? []) : null}
-          open={open.has(s.season_number)}
-          onToggle={() => onToggle(s.season_number)}
-          onConfirmUnwatch={(episode, name) => setConfirming({ season: s.season_number, episode, name })}
-          seerr={seerrSeasons?.find((x) => x.number === s.season_number)}
-          request={request}
-          server={sourceName}
-          next={next?.season === s.season_number ? next.episode : null}
-          synced={synced}
-          withYears={withYears}
-          save={save}
-        />
-      ))}
-    </ul>
-    {confirming && (
-      // "Mark unwatched?" for an episode the server says you've watched: sync won't tick it again until you do.
-      <ConfirmDialog
-        key={`${confirming.season}:${confirming.episode}`}
-        title="Mark unwatched?"
-        onConfirm={() => {
-          void save(tickEpisodePatch(item, confirming.season, confirming.episode, false, true))
-          setConfirming(null)
-        }}
-        onClose={() => setConfirming(null)}
-      >
-        {sourceName} says you’ve watched {episodeCode(confirming)} {confirming.name}. It stays unwatched here until you
-        tick it again.
-      </ConfirmDialog>
-    )}
+      <ul aria-label="Seasons" className="divide-y divide-line border-t border-line">
+        {seasons.map((s) => (
+          <SeasonRow
+            key={s.season_number}
+            item={item}
+            season={s}
+            aired={airedIn(s)}
+            have={have ? new Set(have[s.season_number] ?? []) : null}
+            seen={seen ? new Set(seen[s.season_number] ?? []) : null}
+            open={open.has(s.season_number)}
+            onToggle={() => onToggle(s.season_number)}
+            onConfirmUnwatch={(episode, name) => setConfirming({ season: s.season_number, episode, name })}
+            seerr={seerrSeasons?.find((x) => x.number === s.season_number)}
+            request={request}
+            server={sourceName}
+            next={next?.season === s.season_number ? next.episode : null}
+            synced={synced}
+            withYears={withYears}
+            save={save}
+          />
+        ))}
+      </ul>
+      {confirming && (
+        // "Mark unwatched?" for an episode the server says you've watched: sync won't tick it again until you do.
+        <ConfirmDialog
+          key={`${confirming.season}:${confirming.episode}`}
+          title="Mark unwatched?"
+          onConfirm={() => {
+            void save(tickEpisodePatch(item, confirming.season, confirming.episode, false, true))
+            setConfirming(null)
+          }}
+          onClose={() => setConfirming(null)}
+        >
+          {sourceName} says you’ve watched {episodeCode(confirming)} {confirming.name}. It stays unwatched here until you tick it again.
+        </ConfirmDialog>
+      )}
     </>
   )
 }
@@ -158,7 +166,8 @@ function SeasonRow({
 
   // Names and dates from TMDB once unfolded; the airing season's stored dates until then (or signed out).
   const stored = airingDates(item)
-  const announced = item.title.details?.next_episode_to_air as { season_number?: number; episode_number?: number; air_date?: string } | null | undefined
+  const announced = item.title.details?.next_episode_to_air as
+    { season_number?: number; episode_number?: number; air_date?: string } | null | undefined
   const nameOf = (e: number) => info.data?.find((x) => x.n === e)?.name || `Episode ${e}`
   const dateOf = (e: number): string | null => {
     const fetched = info.data?.find((x) => x.n === e)?.air_date
@@ -173,8 +182,7 @@ function SeasonRow({
   // tick against the server is held (e.g. earlier seasons watched on another service) until the server agrees.
   // Unticking one the server has as watched asks first.
   const onServer = (e: number) => synced && !!have?.has(e)
-  const patchFor = (cur: UserItem, e: number, on: boolean) =>
-    tickEpisodePatch(cur, n, e, on, onServer(e) && on !== !!seen?.has(e))
+  const patchFor = (cur: UserItem, e: number, on: boolean) => tickEpisodePatch(cur, n, e, on, onServer(e) && on !== !!seen?.has(e))
   let missing = 0
   let watchedCount = 0
   let anyOnServer = false
@@ -234,7 +242,13 @@ function SeasonRow({
 
   const header = (
     <>
-      <span className={clsx('flex shrink-0 items-center gap-1 text-sm', withYears ? 'w-34' : 'w-24', ignored ? 'text-faint line-through' : 'text-fg')}>
+      <span
+        className={clsx(
+          'flex shrink-0 items-center gap-1 text-sm',
+          withYears ? 'w-34' : 'w-24',
+          ignored ? 'text-faint line-through' : 'text-fg',
+        )}
+      >
         <ChevronRight
           aria-hidden="true"
           className={clsx(
@@ -250,11 +264,18 @@ function SeasonRow({
       <span
         role="img"
         aria-label={
-          aired === 0 ? `Season ${n}: not aired yet` : ignored ? `Season ${n}: ignored` : `Season ${n}: ${w} of ${aired} aired episodes watched`
+          aired === 0
+            ? `Season ${n}: not aired yet`
+            : ignored
+              ? `Season ${n}: ignored`
+              : `Season ${n}: ${w} of ${aired} aired episodes watched`
         }
         className="h-1 flex-1 overflow-hidden rounded-full bg-raised"
       >
-        <span className={clsx('bar-fill block h-full', ignored ? 'bg-warn/70' : done ? 'bg-good' : 'bg-accent-ink')} style={{ width: `${pct}%` }} />
+        <span
+          className={clsx('bar-fill block h-full', ignored ? 'bg-warn/70' : done ? 'bg-good' : 'bg-accent-ink')}
+          style={{ width: `${pct}%` }}
+        />
       </span>
       {/* Folded, a season with gaps on the server says so; open, the rows say it themselves. */}
       {missing > 0 && !open && <span className="shrink-0 text-xs text-warn">{missing} missing</span>}
@@ -326,7 +347,10 @@ function SeasonRow({
                   {loadingNames ? (
                     <span aria-hidden="true" className="h-3 w-2/5 max-w-48 animate-pulse rounded bg-raised motion-reduce:animate-none" />
                   ) : (
-                    <span title={name} className={clsx('min-w-0 flex-1 truncate text-sm', !out ? 'text-faint' : on ? 'text-muted' : 'text-fg')}>
+                    <span
+                      title={name}
+                      className={clsx('min-w-0 flex-1 truncate text-sm', !out ? 'text-faint' : on ? 'text-muted' : 'text-fg')}
+                    >
                       {name}
                     </span>
                   )}
@@ -389,7 +413,9 @@ function SeasonRow({
             )}
           </ol>
           {anyOnServer && (
-            <p className="pb-2 pl-[26px] text-xs text-faint">Follows what you watch on {server}. Ticks you change here stay as you set them.</p>
+            <p className="pb-2 pl-[26px] text-xs text-faint">
+              Follows what you watch on {server}. Ticks you change here stay as you set them.
+            </p>
           )}
           {/* With one episode out, the episode itself is the same click. */}
           {aired > 1 && (

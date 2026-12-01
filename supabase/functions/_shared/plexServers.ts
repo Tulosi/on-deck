@@ -45,4 +45,3 @@ export async function plexGet(uri: string, path: string, token: string, timeoutM
     return null
   }
 }
-

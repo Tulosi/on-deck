@@ -117,9 +117,7 @@ serve(async (req) => {
       if (Array.isArray(body.titleIds) && body.titleIds.length) query = query.in('title_id', body.titleIds.map(String))
       const { data: rows, error } = await query
       if (error) throw new HttpError(500, 'load_failed')
-      const games = ((rows ?? []) as unknown as Json[]).filter(
-        (r) => r.title?.media_type === 'game' && r.title?.external_ids?.steam_appid,
-      )
+      const games = ((rows ?? []) as unknown as Json[]).filter((r) => r.title?.media_type === 'game' && r.title?.external_ids?.steam_appid)
       if (games.length === 0) {
         await stampSynced(user.id, 'steam')
         return json({ checked: 0, newlyOwned: 0, newlyStarted: 0, linked: true })

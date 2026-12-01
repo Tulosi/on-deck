@@ -103,7 +103,12 @@ export function ResultRow({
   return (
     <li className="flex items-center gap-3 px-3 py-2 hover:bg-raised/60">
       {/* Tap the cover or title for its full page (scores, cast, where to watch, prices) before adding. */}
-      <Link to={href} onClick={onOpen} className="flex min-w-0 flex-1 items-center gap-3 text-left" aria-label={`${result.title}: open its page`}>
+      <Link
+        to={href}
+        onClick={onOpen}
+        className="flex min-w-0 flex-1 items-center gap-3 text-left"
+        aria-label={`${result.title}: open its page`}
+      >
         <Cover result={result} className="h-[60px] w-10" />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm font-medium text-fg">{result.title}</span>
@@ -205,7 +210,8 @@ export function SearchResultsBody({
   /** Search every type instead; offered when a one-type search finds nothing. */
   onAll?: () => void
 }) {
-  const nothing = !!onAll && s.sections.every((sec) => !sec.isLoading && !sec.error) && s.total === 0 && !s.nearLoading && s.near.length === 0
+  const nothing =
+    !!onAll && s.sections.every((sec) => !sec.isLoading && !sec.error) && s.total === 0 && !s.nearLoading && s.near.length === 0
   return (
     <>
       {s.year && (
@@ -246,11 +252,7 @@ export function SearchResultsBody({
   )
 }
 
-const fold = (s: string) =>
-  s
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .toLowerCase()
+const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
 const TYPE_ICON = { movie: Film, tv: Tv, game: Gamepad2, book: BookOpen } as const
 
 /**
@@ -301,11 +303,7 @@ export function SampleSearch({
             const Icon = TYPE_ICON[i.title.mediaType]
             return (
               <li key={i.id}>
-                <Link
-                  to={`/title/${i.title.id}`}
-                  onClick={onOpen}
-                  className="flex min-h-11 items-center gap-3 px-4 py-2.5 hover:bg-raised"
-                >
+                <Link to={`/title/${i.title.id}`} onClick={onOpen} className="flex min-h-11 items-center gap-3 px-4 py-2.5 hover:bg-raised">
                   <Icon className="size-4 shrink-0 text-faint" />
                   <span className="min-w-0 flex-1 truncate text-sm text-fg">{i.title.title}</span>
                   {i.title.year != null && <span className="font-mono text-xs text-muted">{i.title.year}</span>}

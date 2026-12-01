@@ -1,4 +1,14 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+  type RefObject,
+} from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import clsx from 'clsx'
 import { ArrowDownUp, Check, Search, SlidersHorizontal, Tag, TagX, X } from 'lucide-react'
@@ -204,8 +214,14 @@ function FilterPanel({ f, set }: { f: Filters; set: (next: Filters) => void }) {
   }, [allItems, f.type])
   /** How many titles picking just this value would leave, with every other filter as it is. In an "is not" group,
    *  picking it excludes it, so the count is what's left without it. */
-  const count = <K extends keyof Filters>(key: K) => (v: string) => applyFilters(allItems, { ...f, [key]: [v] }).length
-  const tog = <K extends keyof Filters>(key: K) => (v: string) => set(toggleValue(f, key, v))
+  const count =
+    <K extends keyof Filters>(key: K) =>
+    (v: string) =>
+      applyFilters(allItems, { ...f, [key]: [v] }).length
+  const tog =
+    <K extends keyof Filters>(key: K) =>
+    (v: string) =>
+      set(toggleValue(f, key, v))
   const negOf = (key: NegKey) => ({ value: !!f.neg[key], set: (neg: boolean) => set({ ...f, neg: { ...f.neg, [key]: neg } }) })
   /** Only options some title of this type in the library has (with the other filters cleared), plus any already picked. */
   const base = clearFilters(f)
@@ -231,7 +247,14 @@ function FilterPanel({ f, set }: { f: Filters; set: (next: Filters) => void }) {
           count={count('status')}
           neg={negOf('status')}
         />
-        <OptionGroup label="Priority" options={present('priority', LABELS.options.PRIORITY)} selected={f.priority} render={(v) => LABELS.priority[v]} onToggle={tog('priority')} count={count('priority')} />
+        <OptionGroup
+          label="Priority"
+          options={present('priority', LABELS.options.PRIORITY)}
+          selected={f.priority}
+          render={(v) => LABELS.priority[v]}
+          onToggle={tog('priority')}
+          count={count('priority')}
+        />
         <OptionGroup
           label="Your rating"
           options={present('rating', LABELS.options.RATING)}
@@ -244,7 +267,14 @@ function FilterPanel({ f, set }: { f: Filters; set: (next: Filters) => void }) {
       </Section>
 
       <Section title="Out and available">
-        <OptionGroup label="Release" options={present('release', LABELS.options.RELEASE)} selected={f.release} render={(v) => LABELS.release[v]} onToggle={tog('release')} count={count('release')} />
+        <OptionGroup
+          label="Release"
+          options={present('release', LABELS.options.RELEASE)}
+          selected={f.release}
+          render={(v) => LABELS.release[v]}
+          onToggle={tog('release')}
+          count={count('release')}
+        />
         <div className="space-y-1.5">
           <p className="text-xs font-medium text-muted">{owns ? 'Owned' : 'Availability'}</p>
           <div className="flex flex-wrap gap-1.5">
@@ -276,14 +306,51 @@ function FilterPanel({ f, set }: { f: Filters; set: (next: Filters) => void }) {
             neg={negOf('genre')}
           />
           {f.type === 'tv' && (
-            <OptionGroup label="Show status" options={present('tvStatus', LABELS.options.TV_STATUS)} selected={f.tvStatus} render={(v) => LABELS.tvStatus[v]} onToggle={tog('tvStatus')} count={count('tvStatus')} />
+            <OptionGroup
+              label="Show status"
+              options={present('tvStatus', LABELS.options.TV_STATUS)}
+              selected={f.tvStatus}
+              render={(v) => LABELS.tvStatus[v]}
+              onToggle={tog('tvStatus')}
+              count={count('tvStatus')}
+            />
           )}
           {f.type === 'game' && (
             <>
-              <OptionGroup label="Players" options={present('coop', LABELS.options.COOP)} selected={f.coop} render={(v) => LABELS.coop[v]} onToggle={tog('coop')} count={count('coop')} neg={negOf('coop')} />
-              <OptionGroup label="Length" hint="Time to beat at a normal pace" options={present('length', LABELS.options.LENGTH)} selected={f.length} render={(v) => LABELS.length[v]} onToggle={tog('length')} count={count('length')} />
-              <OptionGroup label="Steam Deck" options={present('deck', LABELS.options.DECK)} selected={f.deck} render={(v) => LABELS.deck[v]} onToggle={tog('deck')} count={count('deck')} />
-              <OptionGroup label="Early access" options={present('access', LABELS.options.ACCESS)} selected={f.access} render={(v) => LABELS.access[v]} onToggle={tog('access')} count={count('access')} />
+              <OptionGroup
+                label="Players"
+                options={present('coop', LABELS.options.COOP)}
+                selected={f.coop}
+                render={(v) => LABELS.coop[v]}
+                onToggle={tog('coop')}
+                count={count('coop')}
+                neg={negOf('coop')}
+              />
+              <OptionGroup
+                label="Length"
+                hint="Time to beat at a normal pace"
+                options={present('length', LABELS.options.LENGTH)}
+                selected={f.length}
+                render={(v) => LABELS.length[v]}
+                onToggle={tog('length')}
+                count={count('length')}
+              />
+              <OptionGroup
+                label="Steam Deck"
+                options={present('deck', LABELS.options.DECK)}
+                selected={f.deck}
+                render={(v) => LABELS.deck[v]}
+                onToggle={tog('deck')}
+                count={count('deck')}
+              />
+              <OptionGroup
+                label="Early access"
+                options={present('access', LABELS.options.ACCESS)}
+                selected={f.access}
+                render={(v) => LABELS.access[v]}
+                onToggle={tog('access')}
+                count={count('access')}
+              />
               <OptionGroup
                 label="Price & deals"
                 hint="Cheapest of the Steam-key stores and key shops, in your currency"
@@ -316,7 +383,19 @@ function FilterPanel({ f, set }: { f: Filters; set: (next: Filters) => void }) {
   )
 }
 
-function AvailButton({ on, n, title, onClick, children }: { on: boolean; n: number; title?: string; onClick: () => void; children: ReactNode }) {
+function AvailButton({
+  on,
+  n,
+  title,
+  onClick,
+  children,
+}: {
+  on: boolean
+  n: number
+  title?: string
+  onClick: () => void
+  children: ReactNode
+}) {
   return (
     <button
       type="button"
@@ -414,7 +493,11 @@ function FiltersButton({ f, set }: { f: Filters; set: (next: Filters) => void })
     return () => window.removeEventListener('resize', fit)
   }, [open])
 
-  useDismiss(open, useCallback(() => setOpen(false), []), wrap)
+  useDismiss(
+    open,
+    useCallback(() => setOpen(false), []),
+    wrap,
+  )
 
   return (
     <div ref={wrap} className="relative">
@@ -430,13 +513,12 @@ function FiltersButton({ f, set }: { f: Filters; set: (next: Filters) => void })
         <SlidersHorizontal className="size-3.5" />
         Filters
         {count > 0 && (
-          <span className="grid min-w-4 place-items-center rounded-full bg-accent px-1 font-mono text-[10px] text-accent-fg">
-            {count}
-          </span>
+          <span className="grid min-w-4 place-items-center rounded-full bg-accent px-1 font-mono text-[10px] text-accent-fg">{count}</span>
         )}
       </button>
       {open && (
-        <div className="vt-chrome-filters pop-in origin-top fixed inset-x-3 top-28 z-40 max-h-[70vh] overflow-y-auto overscroll-contain rounded-xl sm:origin-top-left border border-line bg-surface p-4 shadow-2xl shadow-black/40 sm:absolute sm:inset-x-auto sm:top-9 sm:left-(--shift) sm:w-[32rem]"
+        <div
+          className="vt-chrome-filters pop-in origin-top fixed inset-x-3 top-28 z-40 max-h-[70vh] overflow-y-auto overscroll-contain rounded-xl sm:origin-top-left border border-line bg-surface p-4 shadow-2xl shadow-black/40 sm:absolute sm:inset-x-auto sm:top-9 sm:left-(--shift) sm:w-[32rem]"
           style={{ '--shift': `${shift}px` } as CSSProperties}
         >
           <div className="mb-4 flex items-center justify-between">
@@ -527,8 +609,19 @@ function SwitchRow({ label, on, onChange, disabled }: { label: string; on: boole
         <ArrowDownUp className="size-3.5 text-muted" aria-hidden="true" />
         {label}
       </span>
-      <span aria-hidden="true" className={clsx('relative block h-5 w-9 shrink-0 rounded-full border transition-colors', on ? 'border-accent bg-accent' : 'border-line bg-raised')}>
-        <span className={clsx('absolute top-0.5 left-0.5 block size-3.5 rounded-full transition-transform duration-150', on ? 'translate-x-4 bg-accent-fg' : 'bg-muted')} />
+      <span
+        aria-hidden="true"
+        className={clsx(
+          'relative block h-5 w-9 shrink-0 rounded-full border transition-colors',
+          on ? 'border-accent bg-accent' : 'border-line bg-raised',
+        )}
+      >
+        <span
+          className={clsx(
+            'absolute top-0.5 left-0.5 block size-3.5 rounded-full transition-transform duration-150',
+            on ? 'translate-x-4 bg-accent-fg' : 'bg-muted',
+          )}
+        />
       </span>
     </button>
   )
@@ -586,7 +679,9 @@ function SortButton({ f, set }: { f: Filters; set: (next: Filters) => void }) {
               <X className="size-4" />
             </button>
           </div>
-          <p id="sort-by" className="mb-1.5 text-xs font-medium text-muted">Sort by</p>
+          <p id="sort-by" className="mb-1.5 text-xs font-medium text-muted">
+            Sort by
+          </p>
           <div role="radiogroup" aria-labelledby="sort-by" className="flex flex-wrap gap-1.5">
             {sortOptions(f).map((o) => (
               <Choice key={o} on={f.sort === o} label={sortLabel(o, f.types)} onClick={() => set({ ...f, sort: o })} />
@@ -594,13 +689,25 @@ function SortButton({ f, set }: { f: Filters; set: (next: Filters) => void }) {
           </div>
           <SwitchRow label="Reverse order" on={f.sortRev} onChange={(on) => set({ ...f, sortRev: on })} />
           <div className="mt-2 border-t border-line pt-4">
-            <p id="group-by" className="mb-1.5 text-xs font-medium text-muted">Group by</p>
+            <p id="group-by" className="mb-1.5 text-xs font-medium text-muted">
+              Group by
+            </p>
             <div role="radiogroup" aria-labelledby="group-by" className="flex flex-wrap gap-1.5">
               {groupOptions(f).map((g) => (
-                <Choice key={g} on={f.group === g} label={g === 'none' ? 'None' : LABELS.group[g]} onClick={() => set({ ...f, group: g })} />
+                <Choice
+                  key={g}
+                  on={f.group === g}
+                  label={g === 'none' ? 'None' : LABELS.group[g]}
+                  onClick={() => set({ ...f, group: g })}
+                />
               ))}
             </div>
-            <SwitchRow label="Reverse groups" on={f.groupRev} disabled={f.group === 'none'} onChange={(on) => set({ ...f, groupRev: on })} />
+            <SwitchRow
+              label="Reverse groups"
+              on={f.groupRev}
+              disabled={f.group === 'none'}
+              onChange={(on) => set({ ...f, groupRev: on })}
+            />
           </div>
         </div>
       )}
@@ -689,4 +796,3 @@ export function Toolbar() {
 
 /** Library URL for a type (used by the sidebar shortcuts). */
 export const libraryHref = (type: MediaType | null) => `/library${type ? `?type=${type}` : ''}`
-

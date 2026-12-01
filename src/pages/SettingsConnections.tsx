@@ -39,7 +39,17 @@ import { checkSteamOwned, startSteamLogin, steamReplyParams, unlinkSteam, verify
 import { undoable } from '../lib/toast'
 import { checkGogOwned, linkGog, unlinkGog } from '../lib/gog'
 import clsx from 'clsx'
-import { Breakable, ConnectionGroup, ConnectionItem, ConnectionsFold, Connected, ConnectedSkeleton, Part, useFold, type ItemState } from './connectionShell'
+import {
+  Breakable,
+  ConnectionGroup,
+  ConnectionItem,
+  ConnectionsFold,
+  Connected,
+  ConnectedSkeleton,
+  Part,
+  useFold,
+  type ItemState,
+} from './connectionShell'
 
 /** A typed server address: trims it, drops trailing slashes, and adds https:// when no scheme was typed (blank stays blank). */
 function cleanUrl(raw: string): string {
@@ -109,7 +119,10 @@ function libraryResult(r: { private?: boolean; newlyOwned?: number; newlyStarted
   if (r.private) return { ok: false, text: privateText }
   return {
     ok: true,
-    text: [r.newlyOwned ? `${r.newlyOwned} newly owned.` : '', r.newlyStarted ? `${r.newlyStarted} moved to In progress.` : ''].filter(Boolean).join(' ') || 'Nothing new.',
+    text:
+      [r.newlyOwned ? `${r.newlyOwned} newly owned.` : '', r.newlyStarted ? `${r.newlyStarted} moved to In progress.` : '']
+        .filter(Boolean)
+        .join(' ') || 'Nothing new.',
   }
 }
 
@@ -221,9 +234,19 @@ function SteamSection() {
 
   const linked = !!profile.data?.steam_id && !gone
   const name = profile.data?.steam_name ?? profile.data?.steam_id ?? 'Steam'
-  const state: ItemState = profile.isLoading ? { kind: 'loading' } : linked ? { kind: 'connected', to: name, synced: profile.data?.steam_synced_at ?? null, importTo: '/import/steam' } : { kind: 'setup' }
+  const state: ItemState = profile.isLoading
+    ? { kind: 'loading' }
+    : linked
+      ? { kind: 'connected', to: name, synced: profile.data?.steam_synced_at ?? null, importTo: '/import/steam' }
+      : { kind: 'setup' }
   return (
-    <ConnectionItem id="steam" name="Steam" tagline="Games and play time" blurb="Mark the games you own and move ones you’ve played to In progress." state={state}>
+    <ConnectionItem
+      id="steam"
+      name="Steam"
+      tagline="Games and play time"
+      blurb="Mark the games you own and move ones you’ve played to In progress."
+      state={state}
+    >
       {linked ? (
         <>
           <Part label="Account">
@@ -357,7 +380,13 @@ function GogSection() {
       ? { kind: 'connected', to: profile.data!.gog_username!, synced: profile.data?.gog_synced_at ?? null, importTo: '/import/gog' }
       : { kind: 'setup' }
   return (
-    <ConnectionItem id="gog" name="GOG" tagline="Games and play time" blurb="Mark the games you own on GOG and pick up their play time from GOG Galaxy." state={state}>
+    <ConnectionItem
+      id="gog"
+      name="GOG"
+      tagline="Games and play time"
+      blurb="Mark the games you own on GOG and pick up their play time from GOG Galaxy."
+      state={state}
+    >
       {linked ? (
         <>
           <Part label="Profile">
@@ -408,8 +437,8 @@ function GogSection() {
             </button>
           </div>
           <p className="text-xs text-faint">
-            GOG has no sign-in for other apps, so On Deck reads your public profile. In GOG’s privacy settings, let everyone see
-            your profile. Play time counts only games started through GOG Galaxy.
+            GOG has no sign-in for other apps, so On Deck reads your public profile. In GOG’s privacy settings, let everyone see your
+            profile. Play time counts only games started through GOG Galaxy.
           </p>
           <RowMessage note={note} id={field.msgId} />
         </form>
@@ -501,7 +530,13 @@ function PlexSection() {
         ? { kind: 'connected', to: serverName, line: details, synced: profile.data?.plex_synced_at ?? null, importTo: '/import/plex' }
         : { kind: 'setup' }
   return (
-    <ConnectionItem id="plex" name="Plex" tagline="Your Plex library" blurb="See what’s on your Plex, sync what you’ve watched, and request what isn’t there." state={state}>
+    <ConnectionItem
+      id="plex"
+      name="Plex"
+      tagline="Your Plex library"
+      blurb="See what’s on your Plex, sync what you’ve watched, and request what isn’t there."
+      state={state}
+    >
       {plexLinked ? (
         <Part label="Server">
           <Connected to={serverName} line={details} />
@@ -645,7 +680,13 @@ function PlexSeerrPart({ plexLinked }: { plexLinked: boolean }) {
             </p>
           )}
           <RowActions>
-            <button ref={change.changeRef} type="button" onClick={change.start} aria-label="Change Seerr address for Plex" className={buttonClass}>
+            <button
+              ref={change.changeRef}
+              type="button"
+              onClick={change.start}
+              aria-label="Change Seerr address for Plex"
+              className={buttonClass}
+            >
               Change
             </button>
             <button type="button" onClick={disconnect} aria-label="Disconnect Seerr for Plex" className={quietButtonClass}>
@@ -895,7 +936,13 @@ function MediaServerSection({ product }: { product: JfProduct }) {
               <>
                 <Connected to={serverName} line={details} />
                 <RowActions>
-                  <button ref={change.changeRef} type="button" onClick={change.start} aria-label={`Change ${name} server`} className={buttonClass}>
+                  <button
+                    ref={change.changeRef}
+                    type="button"
+                    onClick={change.start}
+                    aria-label={`Change ${name} server`}
+                    className={buttonClass}
+                  >
                     Change
                   </button>
                   <button type="button" onClick={disconnect} aria-label={`Disconnect ${name}`} className={quietButtonClass}>
@@ -947,7 +994,11 @@ function JellyfinSeerrPart({ serverLinked, name }: { serverLinked: boolean; name
     try {
       const r = await connectJellyfinSeerr(cleanUrl(url), key.trim())
       // Only worth saying when requests won't go in as you.
-      if (!r.matched) setNote({ ok: true, text: `No Seerr user is linked to your ${name} account, so requests go in as ${r.seerrUser ?? 'the key’s owner'}.` })
+      if (!r.matched)
+        setNote({
+          ok: true,
+          text: `No Seerr user is linked to your ${name} account, so requests go in as ${r.seerrUser ?? 'the key’s owner'}.`,
+        })
       setUrl('')
       setKey('')
       change.done()
@@ -984,7 +1035,13 @@ function JellyfinSeerrPart({ serverLinked, name }: { serverLinked: boolean; name
         <>
           <Connected to={host || 'Seerr'} line={info.data?.seerrUser ? `requests as ${info.data.seerrUser}` : undefined} />
           <RowActions>
-            <button ref={change.changeRef} type="button" onClick={change.start} aria-label={`Change Seerr for ${name}`} className={buttonClass}>
+            <button
+              ref={change.changeRef}
+              type="button"
+              onClick={change.start}
+              aria-label={`Change Seerr for ${name}`}
+              className={buttonClass}
+            >
               Change
             </button>
             <button type="button" onClick={disconnect} aria-label={`Disconnect Seerr for ${name}`} className={quietButtonClass}>

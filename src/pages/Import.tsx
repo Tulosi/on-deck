@@ -18,13 +18,7 @@ const btn = 'flex h-8 items-center gap-1.5 rounded-md border border-line px-3 te
 function Tile({ c, on, skipped, onToggle }: { c: Candidate; on: boolean; skipped: boolean; onToggle: () => void }) {
   const Icon = c.mediaType === 'game' ? Gamepad2 : Tv
   return (
-    <button
-      type="button"
-      onClick={onToggle}
-      aria-pressed={on}
-      title={c.title}
-      className="group relative block text-left"
-    >
+    <button type="button" onClick={onToggle} aria-pressed={on} title={c.title} className="group relative block text-left">
       <div
         className={clsx(
           'relative aspect-[2/3] overflow-hidden rounded-lg border-2 bg-raised transition',
@@ -71,9 +65,7 @@ function Row({ c, on, skipped, onToggle }: { c: Candidate; on: boolean; skipped:
           </span>
           <span className="block truncate text-xs text-muted">{c.detail}</span>
         </span>
-        {(c.suggested || skipped) && (
-          <span className="shrink-0 text-xs text-faint">{skipped ? 'Skipped before' : 'Suggested'}</span>
-        )}
+        {(c.suggested || skipped) && <span className="shrink-0 text-xs text-faint">{skipped ? 'Skipped before' : 'Suggested'}</span>}
       </label>
     </li>
   )
@@ -93,7 +85,12 @@ export function ImportPage() {
   const [selected, setSelected] = useState<Set<string> | null>(null)
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
   const [result, setResult] = useState<ImportResult | null>(null)
-  const cands = useQuery({ queryKey: ['import-candidates', source, user?.id], enabled: !!user, queryFn: () => fetchCandidates(source), staleTime: 5 * 60_000 })
+  const cands = useQuery({
+    queryKey: ['import-candidates', source, user?.id],
+    enabled: !!user,
+    queryFn: () => fetchCandidates(source),
+    staleTime: 5 * 60_000,
+  })
   const skips = useQuery({ queryKey: ['import-skips', user?.id], enabled: !!user, queryFn: fetchSkips })
 
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
@@ -196,14 +193,15 @@ export function ImportPage() {
       <div className="mb-5 flex items-start gap-3 rounded-lg border border-accent/50 bg-accent/5 px-4 py-3">
         <Sparkles className="mt-0.5 size-4 shrink-0 text-accent-ink" />
         <p className="text-sm text-fg">
-          Only pick what you think you’ll actually get to. On Deck is for cutting out the noise, not cataloguing everything
-          you’ve ever touched. We’ve ticked some suggestions to start; change anything you like.
+          Only pick what you think you’ll actually get to. On Deck is for cutting out the noise, not cataloguing everything you’ve ever
+          touched. We’ve ticked some suggestions to start; change anything you like.
         </p>
       </div>
 
       {cands.isLoading ? (
         <p className="flex items-center gap-2 py-12 text-sm text-muted">
-          <Loader2 className="size-4 animate-spin" /> Reading your {sourceName(source)} {source === 'steam' ? 'library and wishlist' : source === 'gog' ? 'games' : 'watch history'}…
+          <Loader2 className="size-4 animate-spin" /> Reading your {sourceName(source)}{' '}
+          {source === 'steam' ? 'library and wishlist' : source === 'gog' ? 'games' : 'watch history'}…
           {source !== 'steam' && source !== 'gog' && ' (this can take ~20 seconds)'}
         </p>
       ) : cands.error ? (
@@ -227,7 +225,10 @@ export function ImportPage() {
       ) : (
         <>
           {/* Controls */}
-          <div ref={controlsRef} className="sticky top-14 z-20 -mx-4 mb-4 flex flex-wrap items-center gap-2 border-b border-line bg-bg/90 px-4 py-2 backdrop-blur md:-mx-6 md:px-6">
+          <div
+            ref={controlsRef}
+            className="sticky top-14 z-20 -mx-4 mb-4 flex flex-wrap items-center gap-2 border-b border-line bg-bg/90 px-4 py-2 backdrop-blur md:-mx-6 md:px-6"
+          >
             <button type="button" className={btn} onClick={() => setSelected(new Set(pickable.map((c) => c.key)))}>
               All
             </button>
@@ -274,7 +275,10 @@ export function ImportPage() {
             return (
               <section key={group} className="mb-6">
                 {/* Sticks under the controls while you scroll its section; tap to collapse and jump to the next. */}
-                <h2 className="sticky z-10 -mx-4 border-b border-line bg-bg/90 px-4 backdrop-blur md:-mx-6 md:px-6" style={{ top: stickyTop }}>
+                <h2
+                  className="sticky z-10 -mx-4 border-b border-line bg-bg/90 px-4 backdrop-blur md:-mx-6 md:px-6"
+                  style={{ top: stickyTop }}
+                >
                   <button
                     type="button"
                     aria-expanded={!isCollapsed}
@@ -313,7 +317,9 @@ export function ImportPage() {
             )
           })}
           {pickable.length === 0 && (
-            <p className="py-8 text-sm text-muted">{list.length ? 'Everything here is already in your library.' : 'Nothing to import yet.'}</p>
+            <p className="py-8 text-sm text-muted">
+              {list.length ? 'Everything here is already in your library.' : 'Nothing to import yet.'}
+            </p>
           )}
           {alreadyIn > 0 && pickable.length > 0 && (
             <p className="mb-1 text-xs text-faint">
@@ -321,7 +327,10 @@ export function ImportPage() {
             </p>
           )}
           {!!cands.data?.unmatched && (
-            <p className="text-xs text-faint">{cands.data.unmatched} {source === 'gog' ? 'GOG games' : 'Steam apps'} aren’t in IGDB (On Deck’s game source) and can’t be added.</p>
+            <p className="text-xs text-faint">
+              {cands.data.unmatched} {source === 'gog' ? 'GOG games' : 'Steam apps'} aren’t in IGDB (On Deck’s game source) and can’t be
+              added.
+            </p>
           )}
         </>
       )}
@@ -337,7 +346,10 @@ export function ImportPage() {
                   Adding… {progress.done} / {progress.total}
                 </span>
                 <div className="h-1.5 min-w-[8rem] flex-1 overflow-hidden rounded-full bg-faint/40">
-                  <div className="bar-fill h-full bg-accent-ink" style={{ width: `${progress.total ? (progress.done / progress.total) * 100 : 100}%` }} />
+                  <div
+                    className="bar-fill h-full bg-accent-ink"
+                    style={{ width: `${progress.total ? (progress.done / progress.total) * 100 : 100}%` }}
+                  />
                 </div>
               </>
             ) : result ? (
@@ -345,7 +357,8 @@ export function ImportPage() {
                 Added <b>{result.added}</b> to your library
                 {result.failed.length ? (
                   <span className="text-bad" title={result.failed.map((f) => f.title).join(', ')}>
-                    {' '}{result.failed.length} couldn’t be added. They’re still ticked, so add again to retry.
+                    {' '}
+                    {result.failed.length} couldn’t be added. They’re still ticked, so add again to retry.
                   </span>
                 ) : (
                   ''

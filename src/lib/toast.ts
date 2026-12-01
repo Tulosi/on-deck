@@ -58,7 +58,10 @@ export function dismiss(id: number) {
   clocks.delete(id)
   toasts = toasts.map((x) => (x.id === id ? { ...x, leaving: true } : x))
   emit()
-  timers.set(id, setTimeout(() => remove(id), LEAVE_MS))
+  timers.set(
+    id,
+    setTimeout(() => remove(id), LEAVE_MS),
+  )
 }
 
 export function toast(t: Omit<Toast, 'id' | 'duration'> & { duration?: number }): number {
@@ -70,7 +73,10 @@ export function toast(t: Omit<Toast, 'id' | 'duration'> & { duration?: number })
   for (const old of shown.slice(0, Math.max(0, shown.length - (MAX_SHOWN - 1)))) remove(old.id)
   toasts = [...toasts, full]
   clocks.set(id, { left: full.duration, started: Date.now(), paused: false })
-  timers.set(id, setTimeout(() => dismiss(id), full.duration))
+  timers.set(
+    id,
+    setTimeout(() => dismiss(id), full.duration),
+  )
   emit()
   return id
 }
@@ -90,7 +96,10 @@ export function resumeToast(id: number) {
   if (!c || !c.paused) return
   c.paused = false
   c.started = Date.now()
-  timers.set(id, setTimeout(() => dismiss(id), c.left))
+  timers.set(
+    id,
+    setTimeout(() => dismiss(id), c.left),
+  )
   toasts.find((t) => t.id === id)?.onResume?.()
 }
 

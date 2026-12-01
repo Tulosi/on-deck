@@ -123,7 +123,7 @@ function Reorderable({
             const moved = e.dataTransfer.getData(mime)
             if (!moved || !drop) return
             e.preventDefault()
-            const next = moveTo(keys, moved, drop.before === moved ? keys[keys.indexOf(moved) + 1] ?? null : drop.before)
+            const next = moveTo(keys, moved, drop.before === moved ? (keys[keys.indexOf(moved) + 1] ?? null) : drop.before)
             if (next.join() !== keys.join()) onReorder(next)
             setDrop(null)
           }}
@@ -171,7 +171,10 @@ export function Sidebar() {
   ])
   const main = ordered(DEFAULT_MAIN, layout.main)
   const types = ordered(DEFAULT_TYPES, layout.types)
-  const colOrder = ordered(collections.map((c) => c.id), layout.collections)
+  const colOrder = ordered(
+    collections.map((c) => c.id),
+    layout.collections,
+  )
   const colById = new Map(collections.map((c) => [c.id, c]))
 
   return (
@@ -236,14 +239,14 @@ export function Sidebar() {
                 const c = colById.get(id)!
                 return (
                   <Line grip={cGrip}>
-                  <SideLink
-                    to={`/collections/${id}`}
-                    label={c.name}
-                    icon={collectionIcon(c)}
-                    active={pathname === `/collections/${id}`}
-                    indent
-                    onKeyDown={cNav}
-                  />
+                    <SideLink
+                      to={`/collections/${id}`}
+                      label={c.name}
+                      icon={collectionIcon(c)}
+                      active={pathname === `/collections/${id}`}
+                      indent
+                      onKeyDown={cNav}
+                    />
                   </Line>
                 )
               }}

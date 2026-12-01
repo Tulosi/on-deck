@@ -36,7 +36,13 @@ export function Logo({ className = 'h-[18px] w-auto' }: { className?: string }) 
             <circle cx="28" cy="50" r={g.ring} fill="none" stroke="var(--od-fg)" strokeWidth={g.ringWidth} />
             <path d={D_PATH} fill="var(--od-logo-d)" mask={`url(#${mask})`} />
             {theme === 'light' && (
-              <polygon points={g.play} fill="var(--od-logo-play)" stroke="var(--od-logo-play)" strokeWidth={g.round} strokeLinejoin="round" />
+              <polygon
+                points={g.play}
+                fill="var(--od-logo-play)"
+                stroke="var(--od-logo-play)"
+                strokeWidth={g.round}
+                strokeLinejoin="round"
+              />
             )}
           </g>
         )

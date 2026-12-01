@@ -158,8 +158,7 @@ export function Toggle({
   )
 }
 
-export const selectClass =
-  'h-11 rounded-lg border border-line bg-bg px-2.5 text-sm text-fg outline-none focus:border-accent sm:h-9'
+export const selectClass = 'h-11 rounded-lg border border-line bg-bg px-2.5 text-sm text-fg outline-none focus:border-accent sm:h-9'
 
 export const pillButton =
   'hit flex h-8 items-center gap-1.5 rounded-md border border-line px-2.5 text-xs text-muted hover:border-accent hover:text-fg disabled:opacity-60'
@@ -249,7 +248,11 @@ export function Notes({ initial, onSave }: { initial: string; onSave: (text: str
           Notes
         </label>
         <span className="text-xs text-faint" aria-live="polite">
-          {state === 'saving' ? 'Saving…' : state === 'saved' ? 'Saved' : state === 'error' ? (
+          {state === 'saving' ? (
+            'Saving…'
+          ) : state === 'saved' ? (
+            'Saved'
+          ) : state === 'error' ? (
             <span className="text-bad">Couldn’t save. Try again.</span>
           ) : null}
         </span>

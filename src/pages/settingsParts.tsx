@@ -10,8 +10,7 @@ export const buttonClass =
 export const primaryButtonClass =
   'flex h-11 items-center gap-2 rounded-md bg-accent px-3 text-sm font-medium text-accent-fg hover:brightness-95 disabled:opacity-60 sm:h-9'
 /** Disconnect and the like: quieter than Change, so the two don't look like equals. */
-export const quietButtonClass =
-  'flex h-11 items-center gap-2 rounded-md px-2 text-sm text-muted hover:text-bad disabled:opacity-60 sm:h-9'
+export const quietButtonClass = 'flex h-11 items-center gap-2 rounded-md px-2 text-sm text-muted hover:text-bad disabled:opacity-60 sm:h-9'
 /** Typing hints for address fields (no capitals, autocorrect or spellcheck on host names). */
 export const urlInputProps = {
   type: 'text',

@@ -30,8 +30,7 @@ export function WatchedHeading({ item, seasons, checking }: { item: UserItem; se
   const watchedPct = aired > 0 ? (watched / aired) * 100 : 0
   const ignoredPct = aired > 0 ? (ignored / aired) * 100 : 0
   const done = aired > 0 && watched + ignored >= aired
-  const tip =
-    `${Math.round(watchedPct)}% watched` + (ignored > 0 ? `, ${Math.round(ignoredPct)}% ignored` : '')
+  const tip = `${Math.round(watchedPct)}% watched` + (ignored > 0 ? `, ${Math.round(ignoredPct)}% ignored` : '')
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
       <p className={clsx(labelClass, 'flex items-center gap-1.5')}>
@@ -55,10 +54,7 @@ export function WatchedHeading({ item, seasons, checking }: { item: UserItem; se
             aria-valuenow={watched + ignored}
             className="flex h-1.5 w-28 overflow-hidden rounded-full bg-faint/55"
           >
-            <div
-              className={clsx('bar-fill h-full', done ? 'bg-good' : 'bg-accent-ink')}
-              style={{ width: `${watchedPct}%` }}
-            />
+            <div className={clsx('bar-fill h-full', done ? 'bg-good' : 'bg-accent-ink')} style={{ width: `${watchedPct}%` }} />
             <div className="bar-fill h-full bg-warn/80" style={{ width: `${ignoredPct}%` }} />
           </div>
           {/* Ignored episodes are tallied in the count (they're "accounted for"), and also shown on their own. */}
@@ -86,8 +82,7 @@ export function EpisodePicker({
   onChange: (next: { season: number; episode: number }) => void
 }) {
   const [pickedSeason, setPickedSeason] = useState<number | null>(null)
-  const season =
-    seasons.find((s) => s.season_number === (value?.season ?? pickedSeason)) ?? seasons[0]
+  const season = seasons.find((s) => s.season_number === (value?.season ?? pickedSeason)) ?? seasons[0]
   const episodes = season?.episode_count ?? 1
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -120,7 +115,9 @@ export function EpisodePicker({
           </option>
         ))}
       </select>
-      <span className="text-xs text-faint">of <span className="font-mono">{episodes}</span></span>
+      <span className="text-xs text-faint">
+        of <span className="font-mono">{episodes}</span>
+      </span>
     </div>
   )
 }
@@ -184,8 +181,7 @@ export function TvProgressSection({
         Manual override
         {plexLast && (
           <>
-            .{' '}
-            {sourceName} says <span className="font-mono text-fg">{episodeCode(plexLast)}</span>
+            . {sourceName} says <span className="font-mono text-fg">{episodeCode(plexLast)}</span>
           </>
         )}
         <button type="button" onClick={() => save({ plexSync: true })} className={pillButton}>
@@ -196,7 +192,9 @@ export function TvProgressSection({
   } else if (error) {
     note = (
       <>
-        <span className="text-bad">{sourceName} sync failed: {friendlyError(error)}</span>
+        <span className="text-bad">
+          {sourceName} sync failed: {friendlyError(error)}
+        </span>
         {syncButton}
       </>
     )
@@ -226,7 +224,11 @@ export function TvProgressSection({
               </button>
             </div>
           </div>
-          {error ? <p className="text-xs text-bad">{sourceName} sync failed: {friendlyError(error)}</p> : null}
+          {error ? (
+            <p className="text-xs text-bad">
+              {sourceName} sync failed: {friendlyError(error)}
+            </p>
+          ) : null}
         </>
       ) : (
         <>
@@ -257,7 +259,16 @@ export function TvProgressSection({
       )}
       {/* Same place in both layouts, so switching between them doesn't rebuild it. */}
       {showList && (
-        <SeasonList item={item} seasons={seasons} save={save} watch={watch} sourceName={sourceName} synced={syncOn} open={open} onToggle={toggle} />
+        <SeasonList
+          item={item}
+          seasons={seasons}
+          save={save}
+          watch={watch}
+          sourceName={sourceName}
+          synced={syncOn}
+          open={open}
+          onToggle={toggle}
+        />
       )}
     </div>
   )

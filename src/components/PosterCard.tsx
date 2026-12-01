@@ -4,7 +4,16 @@ import { statusLabel } from '../lib/statusLabels'
 import { Link } from 'react-router-dom'
 import clsx from 'clsx'
 import { BookOpen, CalendarClock, Film, Radio, Gamepad2, Star, ThumbsDown, ThumbsUp, Tv, type LucideIcon } from 'lucide-react'
-import { fullRelease, fullReleaseChip, releaseChip, releaseInfo, releaseLong, tvSchedule, tvScheduleChip, tvScheduleLong } from '../lib/release'
+import {
+  fullRelease,
+  fullReleaseChip,
+  releaseChip,
+  releaseInfo,
+  releaseLong,
+  tvSchedule,
+  tvScheduleChip,
+  tvScheduleLong,
+} from '../lib/release'
 import { chipVisibility, useChipMode, type ChipMode } from '../lib/chips'
 import { serverLabel, serversChecked } from '../lib/servers'
 import type { MediaType, PlexStatus, UserItem } from '../types'
@@ -153,174 +162,180 @@ export const PosterCard = memo(function PosterCard({
   return (
     <Link to={`/title/${title.id}`} state={{ morph }} className={clsx('group block', className)}>
       <ViewTransition name={morph} share="poster-morph" default="none">
-      <div className="@container/poster relative aspect-[2/3] overflow-hidden rounded-lg border border-line bg-raised transition group-hover:border-accent group-focus-visible:border-accent">
-        <Cover
-          title={title}
-          sizes={POSTER_SIZES}
-          loading="lazy"
-          decoding="async"
-          className="size-full object-cover transition-transform duration-300 ease-[var(--ease-out)] group-hover:scale-[1.02]"
-          fallback={<CoverPlaceholder item={item} />}
-        />
+        <div className="@container/poster relative aspect-[2/3] overflow-hidden rounded-lg border border-line bg-raised transition group-hover:border-accent group-focus-visible:border-accent">
+          <Cover
+            title={title}
+            sizes={POSTER_SIZES}
+            loading="lazy"
+            decoding="async"
+            className="size-full object-cover transition-transform duration-300 ease-[var(--ease-out)] group-hover:scale-[1.02]"
+            fallback={<CoverPlaceholder item={item} />}
+          />
 
-        {/* One mark at most: your opinion (favourite beats liked / didn't like). Status and "Owned" are in words
+          {/* One mark at most: your opinion (favourite beats liked / didn't like). Status and "Owned" are in words
             under the title. */}
-        {opinion && (
-          <div className="absolute top-1.5 left-1.5">
-            <Badge icon={opinion.icon} label={opinion.label} className={clsx(opinion.className, vis('rating'))} />
-          </div>
-        )}
-
-        {/* Headline review score */}
-        {title.score && (
-          <span
-            className={clsx(
-              'absolute top-1.5 right-1.5 rounded-md bg-black/75 px-1.5 py-0.5 font-mono text-[11px] font-medium text-white',
-              vis('score'),
-            )}
-          >
-            {/* The source stays on phones too; on narrow posters Hardcover's long name becomes a star. */}
-            <span className="font-sans text-white/55">
-              {title.score.label === 'Hardcover' ? (
-                <>
-                  <span className="@[8.5rem]/poster:hidden">★</span>
-                  <span className="hidden @[8.5rem]/poster:inline">Hardcover</span>
-                </>
-              ) : (
-                title.score.label
-              )}{' '}
-            </span>
-            {title.score.value}
-          </span>
-        )}
-
-        {/* Bottom chips share one row: left (price / countdown / schedule) and right (Early Access / Plex).
-            When they don't fit side by side, the right one wraps upward instead of overlapping. */}
-        {anyBottom && (
-          <>
-            {/* Soft gradient behind bottom chips, for readability (follows the labels setting). */}
-            {/* Only over real art: on a blank placeholder it just reads as a grey smudge (light theme especially). */}
-            {title.coverUrl && (
-              <div className={clsx('pointer-events-none absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t from-black/70 via-black/25 to-transparent', vis('release'))} />
-            )}
-            <div className="@container/chips absolute inset-x-1.5 bottom-1.5 flex flex-wrap-reverse items-end justify-between gap-1">
-              <div className="flex min-w-0 flex-col items-start gap-1">
-        {/* Price — games the user doesn't own yet */}
-                {showPrice && !release.preRelease && (
-                  <span
-                    title={item.price?.atLow ? 'Historical low' : undefined}
-                    className={clsx(
-                      'flex overflow-hidden rounded-md font-mono text-[11px] font-semibold',
-                      vis('price'),
-                    )}
-                  >
-                    {isFree ? (
-                      <span className="bg-black/75 px-1.5 py-0.5 font-sans text-good">Free</span>
-                    ) : (
-                      <>
-                        {/* Narrow posters get slimmer padding, so the whole tag fits more often. */}
-                        {item.price!.discountPct ? (
-                          <span className="bg-accent px-1 py-0.5 text-accent-fg @[7rem]/chips:px-1.5">-{item.price!.discountPct}%</span>
-                        ) : null}
-                        <span className="bg-black/75 px-1 py-0.5 text-white @[7rem]/chips:px-1.5">
-                          <Price>{item.price!.amount}</Price>
-                        </span>
-                        {/* Narrow posters (phone grids): "Low" becomes a dot so the tag stays inside the poster. */}
-                        {item.price!.atLow && (
-                          <span className="flex items-center bg-good px-1 py-0.5 font-sans text-accent-fg">
-                            <span aria-hidden="true" className="hidden @[7rem]/chips:inline">Low</span>
-                            <span aria-hidden="true" className="size-1.5 rounded-full bg-accent-fg @[7rem]/chips:hidden" />
-                            <span className="sr-only">Historical low</span>
-                          </span>
-                        )}
-                      </>
-                    )}
-                  </span>
-                )}
-
-                {/* Pre-release countdown (movies/TV); bottom-left is free for them — games use it for price. */}
-                {release.preRelease && (
-                  <span
-                    title={releaseLong(release)}
-                    className={clsx(
-                      'flex items-center gap-1 rounded-md border border-accent/70 bg-black/75 px-1.5 py-0.5 text-[11px] font-semibold whitespace-nowrap text-accent',
-                      vis('release'),
-                    )}
-                  >
-                    <CalendarClock className="size-3" />
-                    {releaseChip(release)}
-                  </span>
-                )}
-
-                {/* TV schedule: airing (blue) or new season coming (yellow). */}
-                {schedule && (
-                  <span
-                    title={tvScheduleLong(schedule)}
-                    className={clsx(
-                      'flex items-center gap-1 rounded-md border bg-black/75 px-1.5 py-0.5 text-[11px] font-semibold whitespace-nowrap',
-                      // Fixed blue: the chip is always dark, so the light theme's deep blue would vanish on it.
-                      schedule.kind === 'airing' ? 'border-[#7fb8e8]/70 text-[#7fb8e8]' : 'border-accent/70 text-accent',
-                      vis('release'),
-                    )}
-                  >
-                    {/* Narrow posters drop the icon so the words fit; the chip's colour still says which kind it is. */}
-                    {schedule.kind === 'airing' ? (
-                      <Radio className="hidden size-3 @[8.5rem]/poster:block" />
-                    ) : (
-                      <CalendarClock className="hidden size-3 @[8.5rem]/poster:block" />
-                    )}
-                    {/* One line always: the short form on narrow posters, the full one when there's room. */}
-                    <span className="@[8.5rem]/poster:hidden">{tvScheduleChip(schedule, true)}</span>
-                    <span className="hidden @[8.5rem]/poster:inline">{tvScheduleChip(schedule)}</span>
-                  </span>
-                )}
-
-              </div>
-              <div className="ml-auto flex max-w-full min-w-0 flex-col items-end gap-1">
-        {/* Early Access (games): bottom-right is free on game posters (Plex dots are movies/TV only). */}
-                {full ? (
-                  <span
-                    title={`Full release (1.0): ${releaseLong(full)}`}
-                    className={clsx(
-                      'flex items-center gap-1 rounded-md border border-orange-300/70 bg-black/75 px-1.5 py-0.5 text-[11px] font-semibold whitespace-nowrap text-orange-300',
-                      vis('release'),
-                    )}
-                  >
-                    <CalendarClock className="hidden size-3 @[8.5rem]/poster:block" />
-                    {fullReleaseChip(full)}
-                  </span>
-                ) : title.mediaType === 'game' && title.details?.early_access === true && (
-                  <span
-                    title="Early access: not at 1.0 yet"
-                    className={clsx(
-                      'rounded-md border border-orange-300/70 bg-black/75 px-1.5 py-0.5 text-[11px] font-semibold text-orange-300',
-                      vis('release'),
-                    )}
-                  >
-                    {/* Spelled out at every size ("EA" was a puzzle); if the row is full, the chips wrap upward. */}
-                    Early access
-                  </span>
-                )}
-
-                {/* Plex availability */}
-                {showPlex && (
-                  <span
-                    title={plexChip(item).label}
-                    className={clsx(
-                      'flex max-w-full min-w-0 items-center gap-1 rounded-md bg-black/75 px-1.5 py-0.5 text-[11px] font-medium text-white',
-                      vis('plex'),
-                    )}
-                  >
-                    {/* Words, not just the dot's colour: "On Plex", "On Netflix", "Requested", "Not on Plex". */}
-                    <span className={clsx('size-2 shrink-0 rounded-full', plexChip(item).className)} />
-                    <span className="truncate">{plexChip(item).label}</span>
-                  </span>
-                )}
-              </div>
+          {opinion && (
+            <div className="absolute top-1.5 left-1.5">
+              <Badge icon={opinion.icon} label={opinion.label} className={clsx(opinion.className, vis('rating'))} />
             </div>
-          </>
-        )}
-      </div>
+          )}
+
+          {/* Headline review score */}
+          {title.score && (
+            <span
+              className={clsx(
+                'absolute top-1.5 right-1.5 rounded-md bg-black/75 px-1.5 py-0.5 font-mono text-[11px] font-medium text-white',
+                vis('score'),
+              )}
+            >
+              {/* The source stays on phones too; on narrow posters Hardcover's long name becomes a star. */}
+              <span className="font-sans text-white/55">
+                {title.score.label === 'Hardcover' ? (
+                  <>
+                    <span className="@[8.5rem]/poster:hidden">★</span>
+                    <span className="hidden @[8.5rem]/poster:inline">Hardcover</span>
+                  </>
+                ) : (
+                  title.score.label
+                )}{' '}
+              </span>
+              {title.score.value}
+            </span>
+          )}
+
+          {/* Bottom chips share one row: left (price / countdown / schedule) and right (Early Access / Plex).
+            When they don't fit side by side, the right one wraps upward instead of overlapping. */}
+          {anyBottom && (
+            <>
+              {/* Soft gradient behind bottom chips, for readability (follows the labels setting). */}
+              {/* Only over real art: on a blank placeholder it just reads as a grey smudge (light theme especially). */}
+              {title.coverUrl && (
+                <div
+                  className={clsx(
+                    'pointer-events-none absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t from-black/70 via-black/25 to-transparent',
+                    vis('release'),
+                  )}
+                />
+              )}
+              <div className="@container/chips absolute inset-x-1.5 bottom-1.5 flex flex-wrap-reverse items-end justify-between gap-1">
+                <div className="flex min-w-0 flex-col items-start gap-1">
+                  {/* Price — games the user doesn't own yet */}
+                  {showPrice && !release.preRelease && (
+                    <span
+                      title={item.price?.atLow ? 'Historical low' : undefined}
+                      className={clsx('flex overflow-hidden rounded-md font-mono text-[11px] font-semibold', vis('price'))}
+                    >
+                      {isFree ? (
+                        <span className="bg-black/75 px-1.5 py-0.5 font-sans text-good">Free</span>
+                      ) : (
+                        <>
+                          {/* Narrow posters get slimmer padding, so the whole tag fits more often. */}
+                          {item.price!.discountPct ? (
+                            <span className="bg-accent px-1 py-0.5 text-accent-fg @[7rem]/chips:px-1.5">-{item.price!.discountPct}%</span>
+                          ) : null}
+                          <span className="bg-black/75 px-1 py-0.5 text-white @[7rem]/chips:px-1.5">
+                            <Price>{item.price!.amount}</Price>
+                          </span>
+                          {/* Narrow posters (phone grids): "Low" becomes a dot so the tag stays inside the poster. */}
+                          {item.price!.atLow && (
+                            <span className="flex items-center bg-good px-1 py-0.5 font-sans text-accent-fg">
+                              <span aria-hidden="true" className="hidden @[7rem]/chips:inline">
+                                Low
+                              </span>
+                              <span aria-hidden="true" className="size-1.5 rounded-full bg-accent-fg @[7rem]/chips:hidden" />
+                              <span className="sr-only">Historical low</span>
+                            </span>
+                          )}
+                        </>
+                      )}
+                    </span>
+                  )}
+
+                  {/* Pre-release countdown (movies/TV); bottom-left is free for them — games use it for price. */}
+                  {release.preRelease && (
+                    <span
+                      title={releaseLong(release)}
+                      className={clsx(
+                        'flex items-center gap-1 rounded-md border border-accent/70 bg-black/75 px-1.5 py-0.5 text-[11px] font-semibold whitespace-nowrap text-accent',
+                        vis('release'),
+                      )}
+                    >
+                      <CalendarClock className="size-3" />
+                      {releaseChip(release)}
+                    </span>
+                  )}
+
+                  {/* TV schedule: airing (blue) or new season coming (yellow). */}
+                  {schedule && (
+                    <span
+                      title={tvScheduleLong(schedule)}
+                      className={clsx(
+                        'flex items-center gap-1 rounded-md border bg-black/75 px-1.5 py-0.5 text-[11px] font-semibold whitespace-nowrap',
+                        // Fixed blue: the chip is always dark, so the light theme's deep blue would vanish on it.
+                        schedule.kind === 'airing' ? 'border-[#7fb8e8]/70 text-[#7fb8e8]' : 'border-accent/70 text-accent',
+                        vis('release'),
+                      )}
+                    >
+                      {/* Narrow posters drop the icon so the words fit; the chip's colour still says which kind it is. */}
+                      {schedule.kind === 'airing' ? (
+                        <Radio className="hidden size-3 @[8.5rem]/poster:block" />
+                      ) : (
+                        <CalendarClock className="hidden size-3 @[8.5rem]/poster:block" />
+                      )}
+                      {/* One line always: the short form on narrow posters, the full one when there's room. */}
+                      <span className="@[8.5rem]/poster:hidden">{tvScheduleChip(schedule, true)}</span>
+                      <span className="hidden @[8.5rem]/poster:inline">{tvScheduleChip(schedule)}</span>
+                    </span>
+                  )}
+                </div>
+                <div className="ml-auto flex max-w-full min-w-0 flex-col items-end gap-1">
+                  {/* Early Access (games): bottom-right is free on game posters (Plex dots are movies/TV only). */}
+                  {full ? (
+                    <span
+                      title={`Full release (1.0): ${releaseLong(full)}`}
+                      className={clsx(
+                        'flex items-center gap-1 rounded-md border border-orange-300/70 bg-black/75 px-1.5 py-0.5 text-[11px] font-semibold whitespace-nowrap text-orange-300',
+                        vis('release'),
+                      )}
+                    >
+                      <CalendarClock className="hidden size-3 @[8.5rem]/poster:block" />
+                      {fullReleaseChip(full)}
+                    </span>
+                  ) : (
+                    title.mediaType === 'game' &&
+                    title.details?.early_access === true && (
+                      <span
+                        title="Early access: not at 1.0 yet"
+                        className={clsx(
+                          'rounded-md border border-orange-300/70 bg-black/75 px-1.5 py-0.5 text-[11px] font-semibold text-orange-300',
+                          vis('release'),
+                        )}
+                      >
+                        {/* Spelled out at every size ("EA" was a puzzle); if the row is full, the chips wrap upward. */}
+                        Early access
+                      </span>
+                    )
+                  )}
+
+                  {/* Plex availability */}
+                  {showPlex && (
+                    <span
+                      title={plexChip(item).label}
+                      className={clsx(
+                        'flex max-w-full min-w-0 items-center gap-1 rounded-md bg-black/75 px-1.5 py-0.5 text-[11px] font-medium text-white',
+                        vis('plex'),
+                      )}
+                    >
+                      {/* Words, not just the dot's colour: "On Plex", "On Netflix", "Requested", "Not on Plex". */}
+                      <span className={clsx('size-2 shrink-0 rounded-full', plexChip(item).className)} />
+                      <span className="truncate">{plexChip(item).label}</span>
+                    </span>
+                  )}
+                </div>
+              </div>
+            </>
+          )}
+        </div>
       </ViewTransition>
 
       <div className="mt-2 px-0.5">

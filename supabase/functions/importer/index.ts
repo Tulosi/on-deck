@@ -177,7 +177,10 @@ async function steamNew(userId: string) {
   }))
   // First check since sync was switched on: everything owned now is the baseline.
   if (!Array.isArray(p.steam_seen_appids)) {
-    await db.from('profiles').update({ steam_seen_appids: games.map((g) => g.appid) }).eq('user_id', userId)
+    await db
+      .from('profiles')
+      .update({ steam_seen_appids: games.map((g) => g.appid) })
+      .eq('user_id', userId)
     return { candidates: [] }
   }
   const seen = new Set(p.steam_seen_appids as string[])
@@ -229,7 +232,10 @@ async function gogCandidates(username: string) {
     throw new HttpError(502, `gog_${lib.reason}`)
   }
   const games = [...lib.games.values()]
-  const igdbOf = await igdbForStore(GOG_SOURCE, games.map((g) => g.id))
+  const igdbOf = await igdbForStore(
+    GOG_SOURCE,
+    games.map((g) => g.id),
+  )
   const now = Date.now()
   const lastMs = (g: { lastPlayed: string | null }) => (g.lastPlayed ? Date.parse(g.lastPlayed) || 0 : 0)
   const suggested = new Set(
@@ -275,14 +281,23 @@ async function gogNew(userId: string) {
   const games = [...lib.games.values()]
   // First check since sync was switched on: everything owned now is the baseline.
   if (!Array.isArray(p.gog_seen_ids)) {
-    await db.from('profiles').update({ gog_seen_ids: games.map((g) => g.id) }).eq('user_id', userId)
+    await db
+      .from('profiles')
+      .update({ gog_seen_ids: games.map((g) => g.id) })
+      .eq('user_id', userId)
     return { candidates: [] }
   }
   const seen = new Set(p.gog_seen_ids as string[])
   const fresh = games.filter((g) => !seen.has(g.id))
   if (!fresh.length) return { candidates: [] }
 
-  const [igdbOf, lib2] = await Promise.all([igdbForStore(GOG_SOURCE, fresh.map((g) => g.id)), libraryKeys(userId)])
+  const [igdbOf, lib2] = await Promise.all([
+    igdbForStore(
+      GOG_SOURCE,
+      fresh.map((g) => g.id),
+    ),
+    libraryKeys(userId),
+  ])
   const autoSeen: string[] = [] // nothing to ask: not on IGDB, or already in the library
   const candidates: Candidate[] = []
   for (const g of fresh) {
@@ -338,7 +353,10 @@ async function tmdbBasics(mediaType: 'movie' | 'tv', id: number): Promise<{ post
     d = null
   }
   return d
-    ? { poster: d.poster_path ? `https://image.tmdb.org/t/p/w342${d.poster_path}` : null, score: typeof d.vote_average === 'number' ? d.vote_average : null }
+    ? {
+        poster: d.poster_path ? `https://image.tmdb.org/t/p/w342${d.poster_path}` : null,
+        score: typeof d.vote_average === 'number' ? d.vote_average : null,
+      }
     : { poster: null, score: null }
 }
 
@@ -549,7 +567,12 @@ serve(async (req) => {
   }
   if (body?.action === 'gog_new') return json(await gogNew(user.id))
   if (body?.action === 'gog_seen') {
-    const ids = Array.isArray(body.ids) ? body.ids.map(String).filter((a: string) => /^\d+$/.test(a)).slice(0, 500) : []
+    const ids = Array.isArray(body.ids)
+      ? body.ids
+          .map(String)
+          .filter((a: string) => /^\d+$/.test(a))
+          .slice(0, 500)
+      : []
     if (ids.length) await markGogSeen(user.id, ids)
     return json({ ok: true })
   }
@@ -558,7 +581,12 @@ serve(async (req) => {
   if (body?.action === 'plex_recent') return json(await plexRecent(user.id))
   if (body?.action === 'steam_new') return json(await steamNew(user.id))
   if (body?.action === 'steam_seen') {
-    const appids = Array.isArray(body.appids) ? body.appids.map(String).filter((a: string) => /^\d+$/.test(a)).slice(0, 500) : []
+    const appids = Array.isArray(body.appids)
+      ? body.appids
+          .map(String)
+          .filter((a: string) => /^\d+$/.test(a))
+          .slice(0, 500)
+      : []
     if (appids.length) await markSteamSeen(user.id, appids)
     return json({ ok: true })
   }

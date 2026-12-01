@@ -40,8 +40,7 @@ async function getJson(url: string, timeoutMs = 10000): Promise<Json | null> {
   }
 }
 
-const isSteamKey = (deal: Json) =>
-  deal.shop?.name === 'Steam' || ((deal.drm ?? []) as Json[]).some((d) => d.name === 'Steam')
+const isSteamKey = (deal: Json) => deal.shop?.name === 'Steam' || ((deal.drm ?? []) as Json[]).some((d) => d.name === 'Steam')
 
 interface Game {
   titleId: string
@@ -83,7 +82,12 @@ serve(async (req) => {
     const { data: rows } = await db.from('titles').select('id, media_type, external_ids, metadata').in('id', extra)
     for (const t of (rows ?? []) as Json[]) {
       if (t.media_type !== 'game' || !t.external_ids?.steam_appid) continue
-      all.push({ titleId: t.id, steamAppId: String(t.external_ids.steam_appid), itadId: t.external_ids.itad_id ?? null, isFree: !!t.metadata?.is_free })
+      all.push({
+        titleId: t.id,
+        steamAppId: String(t.external_ids.steam_appid),
+        itadId: t.external_ids.itad_id ?? null,
+        isFree: !!t.metadata?.is_free,
+      })
     }
   }
 
@@ -91,7 +95,10 @@ serve(async (req) => {
     .from('game_prices')
     .select('title_id, fetched_at')
     .eq('country_code', country)
-    .in('title_id', all.map((g) => g.titleId))
+    .in(
+      'title_id',
+      all.map((g) => g.titleId),
+    )
   const fetched = new Map((cached ?? []).map((r) => [r.title_id as string, Date.parse(r.fetched_at as string)]))
   const wanted = Array.isArray(body.titleIds) ? new Set(body.titleIds.map(String)) : null
   const before = typeof body.before === 'string' && Number.isFinite(Date.parse(body.before)) ? Date.parse(body.before) : null

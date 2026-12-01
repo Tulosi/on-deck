@@ -21,7 +21,12 @@ const KIND_ICON = { any: Shuffle, game: Gamepad2, movie: Film, tv: Tv, book: Boo
 const TYPE_ONE: Record<MediaType, string> = { movie: 'Movie', tv: 'TV show', game: 'Game', book: 'Book' }
 /** Where to add titles once a type has run out of picks. */
 const MORE_IN: Record<PickKind, string> = { any: 'your library', movie: 'Movies', tv: 'TV Shows', game: 'Games', book: 'Books' }
-const START_WORD: Record<MediaType, string> = { movie: 'Start watching', tv: 'Start watching', game: 'Start playing', book: 'Start reading' }
+const START_WORD: Record<MediaType, string> = {
+  movie: 'Start watching',
+  tv: 'Start watching',
+  game: 'Start playing',
+  book: 'Start reading',
+}
 
 /**
  * The carousel is one flat row, like Embla's and Swiper's centred sliders: no tilt, no depth, no shadows. The middle
@@ -107,7 +112,10 @@ function PickDialog({ onClose }: { onClose: () => void }) {
   const update = useUpdateItem()
   const order = useTypeOrder()
   const kinds: PickKind[] = ['any', ...order]
-  const pools = useMemo(() => Object.fromEntries(kinds.map((k) => [k, candidates(items, k)])) as Record<PickKind, UserItem[]>, [items, order.join()])
+  const pools = useMemo(
+    () => Object.fromEntries(kinds.map((k) => [k, candidates(items, k)])) as Record<PickKind, UserItem[]>,
+    [items, order.join()],
+  )
 
   const [kind, setKind] = useState<PickKind | null>(null)
   // Everything picked so far in this sitting: Spin again never lands on one of these.
@@ -303,7 +311,10 @@ function PickDialog({ onClose }: { onClose: () => void }) {
   }, [reel?.key])
 
   const start = (item: UserItem) => {
-    const before = { progress: item.progress, dates: { startedAt: item.startedAt ?? null, completedAt: item.completedAt ?? null, stalledAt: item.stalledAt ?? null } }
+    const before = {
+      progress: item.progress,
+      dates: { startedAt: item.startedAt ?? null, completedAt: item.completedAt ?? null, stalledAt: item.stalledAt ?? null },
+    }
     void update(item, { progress: 'in_progress' })
       .then(() =>
         toast({
@@ -320,7 +331,12 @@ function PickDialog({ onClose }: { onClose: () => void }) {
   const reasons = pick ? weigh(pick).reasons : []
   const owned = reasons.find((r) => r === 'You own it' || r === 'Ready to watch' || (r.startsWith('On ') && !r.startsWith('On your list')))
   const store = pick?.title.mediaType === 'game' ? gameSourceOf(pick) : null
-  const where = owned === 'You own it' && store ? `On ${gameSourceName(store)}` : owned === 'You own it' && pick?.title.mediaType === 'game' && pick.title.steamAppId ? 'On Steam' : owned
+  const where =
+    owned === 'You own it' && store
+      ? `On ${gameSourceName(store)}`
+      : owned === 'You own it' && pick?.title.mediaType === 'game' && pick.title.steamAppId
+        ? 'On Steam'
+        : owned
   const left = kind ? pools[kind].filter((i) => !seen.current.has(i.id)).length : 0
 
   return createPortal(
@@ -328,207 +344,239 @@ function PickDialog({ onClose }: { onClose: () => void }) {
     <div className="fixed inset-0 z-50 overflow-y-auto overscroll-contain" role="dialog" aria-modal="true" aria-labelledby="pick-title">
       <div className="fixed inset-0 bg-black/60" onClick={onClose} aria-hidden="true" />
       <div className="pointer-events-none relative grid min-h-full grid-cols-1 place-items-center p-4">
-      <div ref={panel} tabIndex={-1} className="pop-in pointer-events-auto relative w-full max-w-md min-w-0 rounded-xl border border-line bg-surface p-5 shadow-2xl outline-none">
-        <div className="mb-4 flex items-center justify-between">
-          <h2 id="pick-title" className="flex items-center gap-2 text-base font-semibold text-fg">
-            <Dices className="size-4 text-accent-ink" aria-hidden="true" /> Pick for me
-          </h2>
-          <button type="button" aria-label="Close" onClick={onClose} className="hit text-muted hover:text-fg">
-            <X className="size-4" />
-          </button>
-        </div>
-
-        {/* What to pick from. Choosing one spins straight away. */}
-        <div role="group" aria-label="Pick from" className="grid grid-cols-5 gap-1.5">
-          {kinds.map((k) => {
-            const Icon = KIND_ICON[k]
-            const empty = pools[k].length === 0
-            // Greyed out when there's nothing of that type to start, but still focusable and tappable, so the
-            // reason can be heard, hovered or (on a phone) tapped for, rather than a disabled button that says nothing.
-            const why = `Nothing ready to start in ${k === 'any' ? 'your list' : KIND_LABEL[k].toLowerCase().replace(/^an? /, '') + 's'}`
-            return (
-              <button
-                key={k}
-                type="button"
-                aria-disabled={empty || undefined}
-                aria-pressed={kind === k}
-                onClick={() => (empty ? toast({ message: why }) : spin(k))}
-                title={empty ? why : undefined}
-                className={clsx(
-                  'flex flex-col items-center gap-1 rounded-lg border px-0.5 py-2.5 text-xs whitespace-nowrap transition-[color,border-color,background-color,transform] duration-150 disabled:opacity-40 max-[24rem]:text-[11px]',
-                  empty ? 'border-line text-muted opacity-40' : 'enabled:active:scale-[0.97]',
-                  !empty && (kind === k ? 'border-accent bg-accent/10 text-fg' : 'border-line text-muted enabled:hover:border-faint enabled:hover:text-fg'),
-                )}
-              >
-                <Icon className="size-4" aria-hidden="true" />
-                {KIND_LABEL[k]}
-              </button>
-            )
-          })}
-        </div>
-
-        {/* The carousel: one flat row of posters, the pick stopping in the middle. */}
         <div
-          ref={stageEl}
-          className="relative mx-auto mt-5 overflow-hidden"
-          style={{ height: Math.round(CARD_W * 1.5) + 8 }}
-          aria-hidden="true"
+          ref={panel}
+          tabIndex={-1}
+          className="pop-in pointer-events-auto relative w-full max-w-md min-w-0 rounded-xl border border-line bg-surface p-5 shadow-2xl outline-none"
         >
-          {reel ? (
-            <div key={reel.key} className="absolute inset-0">
-              {reel.strip.map((i, n) => (
-                <Card key={n} item={i} front={n === reel.at && !spinning && !reel.resting} />
-              ))}
-            </div>
-          ) : (
-            <div className="grid h-full place-items-center px-6 text-center text-sm text-muted">
-              {items.length ? 'You spin me right round, baby, right round.' : 'Add a few titles first, then let it rip.'}
-            </div>
-          )}
-        </div>
+          <div className="mb-4 flex items-center justify-between">
+            <h2 id="pick-title" className="flex items-center gap-2 text-base font-semibold text-fg">
+              <Dices className="size-4 text-accent-ink" aria-hidden="true" /> Pick for me
+            </h2>
+            <button type="button" aria-label="Close" onClick={onClose} className="hit text-muted hover:text-fg">
+              <X className="size-4" />
+            </button>
+          </div>
 
-        {/* The result. It keeps one height throughout: soft placeholders shaped like the details hold its place before
+          {/* What to pick from. Choosing one spins straight away. */}
+          <div role="group" aria-label="Pick from" className="grid grid-cols-5 gap-1.5">
+            {kinds.map((k) => {
+              const Icon = KIND_ICON[k]
+              const empty = pools[k].length === 0
+              // Greyed out when there's nothing of that type to start, but still focusable and tappable, so the
+              // reason can be heard, hovered or (on a phone) tapped for, rather than a disabled button that says nothing.
+              const why = `Nothing ready to start in ${k === 'any' ? 'your list' : KIND_LABEL[k].toLowerCase().replace(/^an? /, '') + 's'}`
+              return (
+                <button
+                  key={k}
+                  type="button"
+                  aria-disabled={empty || undefined}
+                  aria-pressed={kind === k}
+                  onClick={() => (empty ? toast({ message: why }) : spin(k))}
+                  title={empty ? why : undefined}
+                  className={clsx(
+                    'flex flex-col items-center gap-1 rounded-lg border px-0.5 py-2.5 text-xs whitespace-nowrap transition-[color,border-color,background-color,transform] duration-150 disabled:opacity-40 max-[24rem]:text-[11px]',
+                    empty ? 'border-line text-muted opacity-40' : 'enabled:active:scale-[0.97]',
+                    !empty &&
+                      (kind === k
+                        ? 'border-accent bg-accent/10 text-fg'
+                        : 'border-line text-muted enabled:hover:border-faint enabled:hover:text-fg'),
+                  )}
+                >
+                  <Icon className="size-4" aria-hidden="true" />
+                  {KIND_LABEL[k]}
+                </button>
+              )
+            })}
+          </div>
+
+          {/* The carousel: one flat row of posters, the pick stopping in the middle. */}
+          <div
+            ref={stageEl}
+            className="relative mx-auto mt-5 overflow-hidden"
+            style={{ height: Math.round(CARD_W * 1.5) + 8 }}
+            aria-hidden="true"
+          >
+            {reel ? (
+              <div key={reel.key} className="absolute inset-0">
+                {reel.strip.map((i, n) => (
+                  <Card key={n} item={i} front={n === reel.at && !spinning && !reel.resting} />
+                ))}
+              </div>
+            ) : (
+              <div className="grid h-full place-items-center px-6 text-center text-sm text-muted">
+                {items.length ? 'You spin me right round, baby, right round.' : 'Add a few titles first, then let it rip.'}
+              </div>
+            )}
+          </div>
+
+          {/* The result. It keeps one height throughout: soft placeholders shaped like the details hold its place before
             the first spin and while it spins, and the details fade in over them as it lands. Title and byline keep to
             one line and each row to two, so a long reason can't make it grow. */}
-        <div className="mt-4 grid" aria-live="polite">
-          <div
-            aria-hidden="true"
-            className={clsx(
-              // Never catches taps: once faded out, it still sits over the text in the same grid cell.
-              'pointer-events-none [grid-area:1/1] transition-opacity duration-200 ease-[cubic-bezier(0.23,1,0.32,1)]',
-              (pick && !spinning) || exhausted || !reel ? 'opacity-0' : reel.resting ? 'opacity-35' : spinning && 'motion-safe:animate-pulse',
-            )}
-          >
-            <div className="flex h-6 items-center justify-center">
-              <span className={clsx('h-3.5 w-40 rounded bg-raised', reel?.resting && 'invisible')} />
-            </div>
-            <div className="mt-0.5 flex h-4 items-center justify-center">
-              <span className={clsx('h-2.5 w-28 rounded bg-raised', reel?.resting && 'invisible')} />
-            </div>
-            <div className="mt-3 grid grid-cols-2 border-y border-line">
-              {['Status', 'Where'].map((label, n) => (
-                <div key={label} className={clsx('min-w-0 py-2 pr-2', n > 0 && 'border-l border-line pl-2.5')}>
-                  <p className="text-[11px] leading-4 text-faint">{label}</p>
-                  <div className="mt-0.5 flex h-[2lh] items-start pt-1 text-[13px] leading-snug">
-                    <span className="h-3 w-4/5 rounded bg-raised" />
-                  </div>
-                </div>
-              ))}
-            </div>
-            <div className="mt-3 flex justify-center gap-2">
-              <span className="h-9 w-16 rounded-lg bg-raised" />
-              <span className="h-9 w-28 rounded-lg bg-raised" />
-            </div>
-          </div>
-          <div className="[grid-area:1/1] min-w-0">
-            {exhausted ? (
-              <div className="grid h-full place-content-center text-center">
-                <p className="text-sm text-balance text-fg">Wanna spin more? Add more titles to {MORE_IN[kind ?? 'any']} first.</p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    seen.current.clear()
-                    if (kind) spin(kind)
-                  }}
-                  className="hit mt-2 text-sm font-medium text-accent-ink hover:underline"
-                >
-                  Start over
-                </button>
+          <div className="mt-4 grid" aria-live="polite">
+            <div
+              aria-hidden="true"
+              className={clsx(
+                // Never catches taps: once faded out, it still sits over the text in the same grid cell.
+                'pointer-events-none [grid-area:1/1] transition-opacity duration-200 ease-[cubic-bezier(0.23,1,0.32,1)]',
+                (pick && !spinning) || exhausted || !reel
+                  ? 'opacity-0'
+                  : reel.resting
+                    ? 'opacity-35'
+                    : spinning && 'motion-safe:animate-pulse',
+              )}
+            >
+              <div className="flex h-6 items-center justify-center">
+                <span className={clsx('h-3.5 w-40 rounded bg-raised', reel?.resting && 'invisible')} />
               </div>
-            ) : pick && !spinning ? (
-              // Details come in just after it lands, top to bottom, laid out like the Up next card's rows.
-              <div key={reel?.key}>
-                <p className="reveal truncate text-center text-base leading-6 font-semibold text-fg">{pick.title.title}</p>
-                <p className="reveal mt-0.5 flex h-4 justify-center gap-3 overflow-hidden text-xs leading-4 whitespace-nowrap text-muted" style={{ animationDelay: '40ms' }}>
-                  {[TYPE_ONE[pick.title.mediaType], pick.title.year, pick.title.byline].filter(Boolean).map((part, n) => (
-                    <span key={String(part)} className={clsx(n === 2 && 'min-w-0 truncate')}>
-                      {part}
-                    </span>
-                  ))}
-                </p>
-                <dl className="reveal mt-3 grid grid-cols-2 border-y border-line text-left" style={{ animationDelay: '80ms' }}>
-                  {[
-                    ['Status', statusLabel(pick.progress, pick.title.mediaType)],
-                    ['Where', where ?? '—'],
-                  ].map(([label, value], n) => (
-                    <div key={label} className={clsx('min-w-0 py-2 pr-2', n > 0 && 'border-l border-line pl-2.5')}>
-                      <dt className="text-[11px] leading-4 text-faint">{label}</dt>
-                      <dd className="mt-0.5 line-clamp-2 h-[2lh] text-[13px] leading-snug text-fg" title={value}>
-                        {value}
-                      </dd>
+              <div className="mt-0.5 flex h-4 items-center justify-center">
+                <span className={clsx('h-2.5 w-28 rounded bg-raised', reel?.resting && 'invisible')} />
+              </div>
+              <div className="mt-3 grid grid-cols-2 border-y border-line">
+                {['Status', 'Where'].map((label, n) => (
+                  <div key={label} className={clsx('min-w-0 py-2 pr-2', n > 0 && 'border-l border-line pl-2.5')}>
+                    <p className="text-[11px] leading-4 text-faint">{label}</p>
+                    <div className="mt-0.5 flex h-[2lh] items-start pt-1 text-[13px] leading-snug">
+                      <span className="h-3 w-4/5 rounded bg-raised" />
                     </div>
-                  ))}
-                </dl>
-                {/* One row of buttons (tighter on narrow phones, so all three fit). An owned Steam or GOG game gets Launch (or GOG Galaxy) first,
+                  </div>
+                ))}
+              </div>
+              <div className="mt-3 flex justify-center gap-2">
+                <span className="h-9 w-16 rounded-lg bg-raised" />
+                <span className="h-9 w-28 rounded-lg bg-raised" />
+              </div>
+            </div>
+            <div className="[grid-area:1/1] min-w-0">
+              {exhausted ? (
+                <div className="grid h-full place-content-center text-center">
+                  <p className="text-sm text-balance text-fg">Wanna spin more? Add more titles to {MORE_IN[kind ?? 'any']} first.</p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      seen.current.clear()
+                      if (kind) spin(kind)
+                    }}
+                    className="hit mt-2 text-sm font-medium text-accent-ink hover:underline"
+                  >
+                    Start over
+                  </button>
+                </div>
+              ) : pick && !spinning ? (
+                // Details come in just after it lands, top to bottom, laid out like the Up next card's rows.
+                <div key={reel?.key}>
+                  <p className="reveal truncate text-center text-base leading-6 font-semibold text-fg">{pick.title.title}</p>
+                  <p
+                    className="reveal mt-0.5 flex h-4 justify-center gap-3 overflow-hidden text-xs leading-4 whitespace-nowrap text-muted"
+                    style={{ animationDelay: '40ms' }}
+                  >
+                    {[TYPE_ONE[pick.title.mediaType], pick.title.year, pick.title.byline].filter(Boolean).map((part, n) => (
+                      <span key={String(part)} className={clsx(n === 2 && 'min-w-0 truncate')}>
+                        {part}
+                      </span>
+                    ))}
+                  </p>
+                  <dl className="reveal mt-3 grid grid-cols-2 border-y border-line text-left" style={{ animationDelay: '80ms' }}>
+                    {[
+                      ['Status', statusLabel(pick.progress, pick.title.mediaType)],
+                      ['Where', where ?? '—'],
+                    ].map(([label, value], n) => (
+                      <div key={label} className={clsx('min-w-0 py-2 pr-2', n > 0 && 'border-l border-line pl-2.5')}>
+                        <dt className="text-[11px] leading-4 text-faint">{label}</dt>
+                        <dd className="mt-0.5 line-clamp-2 h-[2lh] text-[13px] leading-snug text-fg" title={value}>
+                          {value}
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                  {/* One row of buttons (tighter on narrow phones, so all three fit). An owned Steam or GOG game gets Launch (or GOG Galaxy) first,
                     on a computer, where Steam runs (as on its title page); a show or movie on your media server gets a button for it (the server that tracks it)
                     with the play icon. Not started yet, that button also does what Start playing/watching would (sets it
                     going, with Undo), so it's one button rather than two. Once everything
                     has come up, Spin again becomes Start over, which brings them all back. */}
-                {(() => {
-                  const steam = pick.title.mediaType === 'game' && pick.owned ? gameLaunch(pick) : undefined
-                  const wanted = pick.progress === 'wanted'
-                  // Steam (a computer) or the media server: the link starts it there, and the click also marks it started if it
-                  // wasn't (start closes the picker too). Closing waits a tick so the link still opens.
-                  const launch = steam
-                    ? { href: steam.href, external: false, icon: <LaunchIcon href={steam.href} className="size-3.5" />, label: steam.short ?? steam.label, title: wanted ? `${launchHint(steam.href)}, and set it to Playing` : launchHint(steam.href) }
-                    : server
-                      ? { href: server.href, external: true, icon: <Play className="size-3.5" aria-hidden="true" />, label: wanted ? START_WORD[pick.title.mediaType] : `Watch in ${server.name}`, title: wanted ? `Open it in ${server.name}, and set it to Watching` : `Open it in ${server.name}` }
-                      : undefined
-                  const lead = launch ? 'launch' : wanted ? 'start' : 'open'
-                  const btn =
-                    'hit flex h-9 items-center gap-1.5 rounded-lg px-3.5 text-sm transition-[transform,border-color,filter] duration-150 active:scale-[0.97] max-[26rem]:px-2.5'
-                  const tone = (key: string) => (lead === key ? 'bg-accent font-medium text-accent-fg hover:brightness-110' : 'border border-line text-fg hover:border-faint')
-                  return (
-                    <div className="reveal mt-3 flex flex-wrap items-center justify-center gap-2 max-[24rem]:gap-1.5" style={{ animationDelay: '120ms' }}>
-                      {launch && (
-                        <a
-                          href={launch.href}
-                          target={launch.external ? '_blank' : undefined}
-                          rel={launch.external ? 'noreferrer' : undefined}
-                          onClick={() => setTimeout(() => (wanted ? start(pick) : onClose()))}
-                          title={launch.title}
-                          className={clsx(btn, tone('launch'))}
-                        >
-                          {launch.icon} {launch.label}
-                        </a>
-                      )}
-                      {wanted && !launch && (
-                        <button type="button" onClick={() => start(pick)} className={clsx(btn, 'font-medium', tone('start'))}>
-                          {START_WORD[pick.title.mediaType]}
-                        </button>
-                      )}
-                      <Link to={`/title/${pick.title.id}`} onClick={onClose} className={clsx(btn, 'font-medium', tone('open'))}>
-                        Open
-                      </Link>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (!left) seen.current.clear()
-                          if (kind) spin(kind)
-                        }}
-                        title={left ? undefined : 'That was the last one that fits. Start over brings them all back.'}
-                        className={clsx(btn, 'border border-line text-fg hover:border-faint')}
+                  {(() => {
+                    const steam = pick.title.mediaType === 'game' && pick.owned ? gameLaunch(pick) : undefined
+                    const wanted = pick.progress === 'wanted'
+                    // Steam (a computer) or the media server: the link starts it there, and the click also marks it started if it
+                    // wasn't (start closes the picker too). Closing waits a tick so the link still opens.
+                    const launch = steam
+                      ? {
+                          href: steam.href,
+                          external: false,
+                          icon: <LaunchIcon href={steam.href} className="size-3.5" />,
+                          label: steam.short ?? steam.label,
+                          title: wanted ? `${launchHint(steam.href)}, and set it to Playing` : launchHint(steam.href),
+                        }
+                      : server
+                        ? {
+                            href: server.href,
+                            external: true,
+                            icon: <Play className="size-3.5" aria-hidden="true" />,
+                            label: wanted ? START_WORD[pick.title.mediaType] : `Watch in ${server.name}`,
+                            title: wanted ? `Open it in ${server.name}, and set it to Watching` : `Open it in ${server.name}`,
+                          }
+                        : undefined
+                    const lead = launch ? 'launch' : wanted ? 'start' : 'open'
+                    const btn =
+                      'hit flex h-9 items-center gap-1.5 rounded-lg px-3.5 text-sm transition-[transform,border-color,filter] duration-150 active:scale-[0.97] max-[26rem]:px-2.5'
+                    const tone = (key: string) =>
+                      lead === key
+                        ? 'bg-accent font-medium text-accent-fg hover:brightness-110'
+                        : 'border border-line text-fg hover:border-faint'
+                    return (
+                      <div
+                        className="reveal mt-3 flex flex-wrap items-center justify-center gap-2 max-[24rem]:gap-1.5"
+                        style={{ animationDelay: '120ms' }}
                       >
-                        <RotateCcw className="size-3.5" aria-hidden="true" /> {left ? 'Spin again' : 'Start over'}
-                      </button>
-                    </div>
-                  )
-                })()}
-              </div>
-            ) : spinning ? (
-              <p className="sr-only">Spinning…</p>
-            ) : reel?.resting || !reel ? (
-              // Before the first spin: the hint where the title and byline will be, over the placeholders shown
-              // faintly and still (behind), so the space reads as "your pick goes here" rather than empty.
-              reel ? (
-                <div className="flex h-[2.625rem] items-center justify-center text-center text-sm leading-5 text-muted text-balance">
-                  <SpinHint text={'You spin me right round, baby, right round.'} onSpin={() => spin('any')} />
+                        {launch && (
+                          <a
+                            href={launch.href}
+                            target={launch.external ? '_blank' : undefined}
+                            rel={launch.external ? 'noreferrer' : undefined}
+                            onClick={() => setTimeout(() => (wanted ? start(pick) : onClose()))}
+                            title={launch.title}
+                            className={clsx(btn, tone('launch'))}
+                          >
+                            {launch.icon} {launch.label}
+                          </a>
+                        )}
+                        {wanted && !launch && (
+                          <button type="button" onClick={() => start(pick)} className={clsx(btn, 'font-medium', tone('start'))}>
+                            {START_WORD[pick.title.mediaType]}
+                          </button>
+                        )}
+                        <Link to={`/title/${pick.title.id}`} onClick={onClose} className={clsx(btn, 'font-medium', tone('open'))}>
+                          Open
+                        </Link>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (!left) seen.current.clear()
+                            if (kind) spin(kind)
+                          }}
+                          title={left ? undefined : 'That was the last one that fits. Start over brings them all back.'}
+                          className={clsx(btn, 'border border-line text-fg hover:border-faint')}
+                        >
+                          <RotateCcw className="size-3.5" aria-hidden="true" /> {left ? 'Spin again' : 'Start over'}
+                        </button>
+                      </div>
+                    )
+                  })()}
                 </div>
-              ) : null
-            ) : null}
+              ) : spinning ? (
+                <p className="sr-only">Spinning…</p>
+              ) : reel?.resting || !reel ? (
+                // Before the first spin: the hint where the title and byline will be, over the placeholders shown
+                // faintly and still (behind), so the space reads as "your pick goes here" rather than empty.
+                reel ? (
+                  <div className="flex h-[2.625rem] items-center justify-center text-center text-sm leading-5 text-muted text-balance">
+                    <SpinHint text={'You spin me right round, baby, right round.'} onSpin={() => spin('any')} />
+                  </div>
+                ) : null
+              ) : null}
+            </div>
           </div>
         </div>
-      </div>
       </div>
     </div>,
     document.body,
@@ -562,7 +610,11 @@ function SpinHint({ text, onSpin }: { text: string; onSpin: () => void }) {
 function Card({ item, front }: { item: UserItem; front: boolean }) {
   const t = item.title
   return (
-    <div data-card className="absolute top-1/2 left-1/2 will-change-transform" style={{ width: CARD_W, height: CARD_W * 1.5, visibility: 'hidden' }}>
+    <div
+      data-card
+      className="absolute top-1/2 left-1/2 will-change-transform"
+      style={{ width: CARD_W, height: CARD_W * 1.5, visibility: 'hidden' }}
+    >
       <div
         className={clsx(
           'relative size-full overflow-hidden rounded-md border border-line bg-raised transition-[box-shadow,border-color] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)]',
@@ -575,9 +627,9 @@ function Card({ item, front }: { item: UserItem; front: boolean }) {
           draggable={false}
           fallback={
             <div className="grid size-full place-items-center p-3 text-center text-xs text-muted">
-            <Clapperboard className="mb-1 size-5" aria-hidden="true" />
-            {t.title}
-          </div>
+              <Clapperboard className="mb-1 size-5" aria-hidden="true" />
+              {t.title}
+            </div>
           }
         />
         <div data-shade className="pointer-events-none absolute inset-0 bg-bg opacity-0" />

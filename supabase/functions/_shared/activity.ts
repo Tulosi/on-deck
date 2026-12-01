@@ -6,7 +6,13 @@ import { admin } from './http.ts'
 export async function saveActivity(userId: string, tmdbId: number, mediaType: 'movie' | 'tv', iso: string) {
   try {
     const db = admin()
-    const { data: t } = await db.from('titles').select('id').eq('source', 'tmdb').eq('media_type', mediaType).eq('source_id', String(tmdbId)).maybeSingle()
+    const { data: t } = await db
+      .from('titles')
+      .select('id')
+      .eq('source', 'tmdb')
+      .eq('media_type', mediaType)
+      .eq('source_id', String(tmdbId))
+      .maybeSingle()
     if (!t) return
     await db
       .from('user_items')

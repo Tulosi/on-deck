@@ -35,8 +35,7 @@ const typeIcon: Record<MediaType, LucideIcon> = { movie: Film, tv: Tv, game: Gam
 const TYPE_NAME: Record<MediaType, string> = { movie: 'Movies', tv: 'TV shows', game: 'Games', book: 'Books' }
 // Section order. Headings use the app's status words: the type's own when one type is showing.
 const SECTIONS: Progress[] = ['in_progress', 'caught_up', 'stalled', 'wanted', 'completed']
-const grid =
-  'grid grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] gap-x-4 gap-y-6 sm:grid-cols-[repeat(auto-fill,minmax(9rem,1fr))]'
+const grid = 'grid grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] gap-x-4 gap-y-6 sm:grid-cols-[repeat(auto-fill,minmax(9rem,1fr))]'
 
 function score(r: SharedRow): string | null {
   const x = r.ratings ?? {}
@@ -165,9 +164,7 @@ export function SharedList() {
                     aria-pressed={type === t}
                     className={clsx(
                       'h-8 rounded-full px-3 text-xs',
-                      type === t
-                        ? 'bg-raised font-medium text-fg shadow-[inset_0_0_0_1px_var(--color-line)]'
-                        : 'text-muted hover:text-fg',
+                      type === t ? 'bg-raised font-medium text-fg shadow-[inset_0_0_0_1px_var(--color-line)]' : 'text-muted hover:text-fg',
                     )}
                   >
                     {t ? TYPE_NAME[t] : 'All'}
@@ -207,8 +204,8 @@ export function SharedList() {
             )}
 
             <p className="mt-12 flex items-center gap-1.5 text-xs text-faint">
-              <Heart className="size-3.5" /> Made with On Deck, a shortlist for the movies, shows, games and books you
-              actually intend to get to.
+              <Heart className="size-3.5" /> Made with On Deck, a shortlist for the movies, shows, games and books you actually intend to
+              get to.
             </p>
           </>
         )}

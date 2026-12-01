@@ -23,8 +23,7 @@ import { TopBar } from './TopBar'
 // (Not Collections: its list doesn't filter by type, so the pills there did nothing.)
 const TOOLBAR_PATHS = ['/', '/library']
 
-const bannerClass =
-  'border-b border-line bg-surface px-4 py-1.5 text-center text-xs text-muted md:px-6'
+const bannerClass = 'border-b border-line bg-surface px-4 py-1.5 text-center text-xs text-muted md:px-6'
 
 export function AppShell() {
   useScoreBackfill()
@@ -63,15 +62,20 @@ export function AppShell() {
         <TopBar />
         {TOOLBAR_PATHS.includes(pathname) && <Toolbar />}
         {/* Signed out, the top bar says it's sample data; this note is only for a build without Supabase. */}
-        {!isSupabaseConfigured && (
-          <div className={bannerClass}>Preview with sample data. Connect Supabase to sign in and save.</div>
-        )}
+        {!isSupabaseConfigured && <div className={bannerClass}>Preview with sample data. Connect Supabase to sign in and save.</div>}
         <main id="main" className="flex-1 px-4 py-6 pb-24 md:px-6 md:pb-10">
           {/* Keyed by path so a slow page never leaves the previous one's placeholder up. */}
           {/* A quick fade as each page arrives (and when a page's code finishes loading); the skeleton just goes.
               A CSS animation, not a view transition: a view transition freezes the page into a picture until it
               ends, so a click right after a poster opened a title (a season, say) didn't land. */}
-          <Suspense key={pathname} fallback={<ViewTransition default="none"><PageSkeleton /></ViewTransition>}>
+          <Suspense
+            key={pathname}
+            fallback={
+              <ViewTransition default="none">
+                <PageSkeleton />
+              </ViewTransition>
+            }
+          >
             <div className="page-in">
               <Outlet />
             </div>

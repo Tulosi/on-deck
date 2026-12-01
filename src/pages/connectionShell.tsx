@@ -66,7 +66,10 @@ export function ConnectionsFold({ children }: { children: ReactNode }) {
         const opening = !open.has(id)
         change(id, opening)
         if (opening && focusSetup)
-          setTimeout(() => items.current.get(id)?.querySelector<HTMLElement>('[data-setup-focus], form input, form button[type=submit]')?.focus(), 60)
+          setTimeout(
+            () => items.current.get(id)?.querySelector<HTMLElement>('[data-setup-focus], form input, form button[type=submit]')?.focus(),
+            60,
+          )
       },
       close: (id, focusBack = true) => {
         change(id, false)
@@ -100,7 +103,8 @@ export function ConnectionsFold({ children }: { children: ReactNode }) {
       // The open item that has focus (in it, or on its button); Escape elsewhere (e.g. the search box) is left alone.
       const id = [...open].find((x) => items.current.get(x)?.contains(a) || toggles.current.get(x)?.has(a))
       if (!id) return
-      if (a instanceof HTMLInputElement && a.type !== 'checkbox' && a.type !== 'radio' && items.current.get(id)?.contains(a)) return a.blur()
+      if (a instanceof HTMLInputElement && a.type !== 'checkbox' && a.type !== 'radio' && items.current.get(id)?.contains(a))
+        return a.blur()
       fold.close(id)
     }
     document.addEventListener('keydown', onKey)
@@ -207,7 +211,9 @@ export function ConnectionItem({
         <Logo ids={logo} />
         <div className="min-w-0 flex-1">
           <div className="flex items-baseline justify-between gap-2">
-            <h4 className={clsx('truncate text-base font-semibold lg:text-lg lg:leading-tight', blocked ? 'text-muted' : 'text-fg')}>{name}</h4>
+            <h4 className={clsx('truncate text-base font-semibold lg:text-lg lg:leading-tight', blocked ? 'text-muted' : 'text-fg')}>
+              {name}
+            </h4>
             {/* Rows: the sync time sits beside the name. */}
             {synced && <span className="shrink-0 text-xs text-faint lg:hidden">{synced}</span>}
           </div>
@@ -248,27 +254,29 @@ export function ConnectionItem({
         {/* Rows: one trailing button. */}
         <div className="shrink-0 lg:hidden">
           {state.kind !== 'loading' && !blocked && (
-                <button
-                  type="button"
-                  {...toggle}
-                  onClick={() => f.toggle(id, !connected)}
-                  aria-label={connected ? `${name} settings` : isOpen ? `Close ${name} setup` : `Set up ${name}`}
-                  // Setup keeps one width open or closed ("Set up" / "Close"), so the button doesn't move under the pointer.
-                  className={clsx(buttonClass, 'justify-center px-2.5', connected ? 'min-w-11 border-transparent text-muted' : 'min-w-24')}
-                >
-                  {connected ? (
-                    <ChevronDown className={clsx('size-5 transition-transform duration-200 motion-reduce:transition-none', isOpen && 'rotate-180')} />
-                  ) : isOpen ? (
-                    <>
-                      <X className="size-4" /> Close
-                    </>
-                  ) : (
-                    <>
-                      <Plus className="size-4" /> Set up
-                    </>
-                  )}
-                </button>
+            <button
+              type="button"
+              {...toggle}
+              onClick={() => f.toggle(id, !connected)}
+              aria-label={connected ? `${name} settings` : isOpen ? `Close ${name} setup` : `Set up ${name}`}
+              // Setup keeps one width open or closed ("Set up" / "Close"), so the button doesn't move under the pointer.
+              className={clsx(buttonClass, 'justify-center px-2.5', connected ? 'min-w-11 border-transparent text-muted' : 'min-w-24')}
+            >
+              {connected ? (
+                <ChevronDown
+                  className={clsx('size-5 transition-transform duration-200 motion-reduce:transition-none', isOpen && 'rotate-180')}
+                />
+              ) : isOpen ? (
+                <>
+                  <X className="size-4" /> Close
+                </>
+              ) : (
+                <>
+                  <Plus className="size-4" /> Set up
+                </>
               )}
+            </button>
+          )}
         </div>
       </div>
       {/* Cards: a row of buttons under the name. */}
@@ -286,7 +294,9 @@ export function ConnectionItem({
               className={clsx(buttonClass, btn, 'text-muted hover:text-fg', isOpen && 'text-fg')}
             >
               Manage
-              <ChevronDown className={clsx('size-4 transition-transform duration-200 motion-reduce:transition-none', isOpen && 'rotate-180')} />
+              <ChevronDown
+                className={clsx('size-4 transition-transform duration-200 motion-reduce:transition-none', isOpen && 'rotate-180')}
+              />
             </button>
           </>
         ) : blocked ? (
@@ -314,23 +324,23 @@ export function ConnectionItem({
         // Opening: the panel's height grows from nothing and its content fades in (real layout, so the cards and
         // headings below move with it and nothing is drawn twice). Closing is instant: exits shouldn't make you wait.
         <div className="grid grid-cols-[minmax(0,1fr)] grid-rows-[1fr] transition-[grid-template-rows,opacity] duration-200 starting:grid-rows-[0fr] starting:opacity-0 motion-reduce:transition-none">
-        <div className="min-h-0 overflow-clip [overflow-clip-margin:6px]">
-        <div className="border-t border-line bg-bg/40 px-4 py-4 lg:mt-3 lg:bg-transparent lg:px-0 lg:pt-3 lg:pb-0">
-          {connected ? (
-            <div className="space-y-3">
-              <Link to={state.importTo} className={clsx(primaryButtonClass, 'w-fit lg:hidden')}>
-                Import from {name}
-              </Link>
-              <div className="space-y-3 border-t border-line pt-3 lg:border-t-0 lg:pt-0">{children}</div>
+          <div className="min-h-0 overflow-clip [overflow-clip-margin:6px]">
+            <div className="border-t border-line bg-bg/40 px-4 py-4 lg:mt-3 lg:bg-transparent lg:px-0 lg:pt-3 lg:pb-0">
+              {connected ? (
+                <div className="space-y-3">
+                  <Link to={state.importTo} className={clsx(primaryButtonClass, 'w-fit lg:hidden')}>
+                    Import from {name}
+                  </Link>
+                  <div className="space-y-3 border-t border-line pt-3 lg:border-t-0 lg:pt-0">{children}</div>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  <p className="text-sm text-muted">{blurb}</p>
+                  {children}
+                </div>
+              )}
             </div>
-          ) : (
-            <div className="space-y-3">
-              <p className="text-sm text-muted">{blurb}</p>
-              {children}
-            </div>
-          )}
-        </div>
-        </div>
+          </div>
         </div>
       )}
     </li>

@@ -79,7 +79,10 @@ export function loosen(text: string): string {
 function rankByYear(results: SearchResult[], year: number | null): SearchResult[] {
   if (!year) return results
   const score = (r: SearchResult) => (r.year === year ? 0 : r.year != null && Math.abs(r.year - year) === 1 ? 1 : 2)
-  return results.map((r, i) => ({ r, i })).sort((a, b) => score(a.r) - score(b.r) || a.i - b.i).map((x) => x.r)
+  return results
+    .map((r, i) => ({ r, i }))
+    .sort((a, b) => score(a.r) - score(b.r) || a.i - b.i)
+    .map((x) => x.r)
 }
 
 export interface SearchSection {
@@ -133,8 +136,22 @@ export function useSearch(rawQuery: string, type: SearchType, limit = 12) {
       isLoading: screen.isLoading,
       error: screen.error,
     })
-  if (wantGames) sections.push({ key: 'games', title: 'Games', results: rankByYear(games.data ?? [], year), isLoading: games.isLoading, error: games.error })
-  if (wantBooks) sections.push({ key: 'books', title: 'Books', results: rankByYear(books.data ?? [], year), isLoading: books.isLoading, error: books.error })
+  if (wantGames)
+    sections.push({
+      key: 'games',
+      title: 'Games',
+      results: rankByYear(games.data ?? [], year),
+      isLoading: games.isLoading,
+      error: games.error,
+    })
+  if (wantBooks)
+    sections.push({
+      key: 'books',
+      title: 'Books',
+      results: rankByYear(books.data ?? [], year),
+      isLoading: books.isLoading,
+      error: books.error,
+    })
 
   // ── Near matches: only when the real search came back thin ──
   const loaded = sections.every((s) => !s.isLoading)

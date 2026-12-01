@@ -90,7 +90,13 @@ export function PhoneTabsSettings() {
                 </span>
                 <Icon className="size-4 text-muted" strokeWidth={1.75} />
                 <span className="flex-1 text-sm text-fg">{item.label}</span>
-                <button type="button" className={iconBtn} disabled={i === 0} onClick={() => commit(nudge(tabs, k, -1) as NavKey[])} aria-label={`Move ${item.label} up`}>
+                <button
+                  type="button"
+                  className={iconBtn}
+                  disabled={i === 0}
+                  onClick={() => commit(nudge(tabs, k, -1) as NavKey[])}
+                  aria-label={`Move ${item.label} up`}
+                >
                   <ArrowUp className="size-4" />
                 </button>
                 <button
@@ -131,7 +137,11 @@ export function PhoneTabsSettings() {
                   <button
                     type="button"
                     onClick={() => commit(full ? [...tabs.slice(0, -1), k] : [...tabs, k])}
-                    aria-label={full ? `Add ${item.label} to the navigation bar in place of ${navItem(tabs[tabs.length - 1]).label}` : `Add ${item.label} to the navigation bar`}
+                    aria-label={
+                      full
+                        ? `Add ${item.label} to the navigation bar in place of ${navItem(tabs[tabs.length - 1]).label}`
+                        : `Add ${item.label} to the navigation bar`
+                    }
                     className="flex w-full items-center gap-2 rounded-lg border border-dashed border-line py-1 pr-1 pl-3 text-left hover:border-accent hover:bg-raised"
                   >
                     <Icon className="size-4 text-muted" strokeWidth={1.75} />

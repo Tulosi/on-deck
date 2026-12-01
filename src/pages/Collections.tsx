@@ -2,7 +2,20 @@ import { useState, type FormEvent } from 'react'
 import { usePageTitle } from '../lib/usePageTitle'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import clsx from 'clsx'
-import { ArrowLeft, ChevronLeft, ChevronRight, EyeOff, Layers, ListFilter, Loader2, Pencil, Plus, SlidersHorizontal, Trash2, X } from 'lucide-react'
+import {
+  ArrowLeft,
+  ChevronLeft,
+  ChevronRight,
+  EyeOff,
+  Layers,
+  ListFilter,
+  Loader2,
+  Pencil,
+  Plus,
+  SlidersHorizontal,
+  Trash2,
+  X,
+} from 'lucide-react'
 import { ListSkeleton, PageSkeleton } from '../components/LazyPage'
 import { PageHeader } from '../components/PageHeader'
 import { PosterCard } from '../components/PosterCard'
@@ -17,12 +30,9 @@ import { useItems } from '../lib/library'
 import { fullRelease } from '../lib/release'
 import type { UserItem } from '../types'
 
-const grid =
-  'grid grid-cols-[repeat(auto-fill,minmax(8rem,1fr))] gap-x-4 gap-y-6 sm:grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))]'
-const input =
-  'h-9 w-full rounded-md border border-line bg-bg px-3 text-sm text-fg outline-none placeholder:text-faint focus:border-accent'
-const button =
-  'flex h-9 items-center gap-2 rounded-md border border-line px-3 text-sm text-fg hover:border-accent disabled:opacity-60'
+const grid = 'grid grid-cols-[repeat(auto-fill,minmax(8rem,1fr))] gap-x-4 gap-y-6 sm:grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))]'
+const input = 'h-9 w-full rounded-md border border-line bg-bg px-3 text-sm text-fg outline-none placeholder:text-faint focus:border-accent'
+const button = 'flex h-9 items-center gap-2 rounded-md border border-line px-3 text-sm text-fg hover:border-accent disabled:opacity-60'
 const primary =
   'flex h-9 items-center gap-2 rounded-md bg-accent px-3 text-sm font-medium text-accent-fg hover:brightness-95 disabled:opacity-60'
 
@@ -110,7 +120,10 @@ function Collage({ items }: { items: UserItem[] }) {
           return t?.coverUrl ? (
             <img key={t.id} src={t.coverUrl} alt="" loading="lazy" className="size-full object-cover" />
           ) : (
-            <div key={t?.id ?? `empty-${i}`} className="grid size-full place-items-center bg-surface px-1 text-center text-[11px] text-faint">
+            <div
+              key={t?.id ?? `empty-${i}`}
+              className="grid size-full place-items-center bg-surface px-1 text-center text-[11px] text-faint"
+            >
               {t?.title ?? ''}
             </div>
           )
@@ -129,9 +142,7 @@ const itemsOf = (c: Collection, byId: Map<string, UserItem>, all: UserItem[], sh
     ? builtinItems(c.id, all, dealPct)
     : c.rules != null
       ? smartItems(c.rules, all)
-      : c.itemIds
-          .map((id) => byId.get(id))
-          .filter((i): i is UserItem => !!i && (showArchived || !i.archivedAt))
+      : c.itemIds.map((id) => byId.get(id)).filter((i): i is UserItem => !!i && (showArchived || !i.archivedAt))
 
 /**
  * Early Access collection: games with an announced 1.0 first, soonest first, each poster showing its 1.0 date;
@@ -186,11 +197,7 @@ function rulesSummary(rules: string): string {
 }
 
 function DefaultBadge() {
-  return (
-    <span className="inline-flex items-center rounded-md border border-line px-1.5 py-0.5 text-xs text-muted">
-      Default
-    </span>
-  )
+  return <span className="inline-flex items-center rounded-md border border-line px-1.5 py-0.5 text-xs text-muted">Default</span>
 }
 
 function SmartBadge() {
@@ -249,9 +256,8 @@ export function Collections() {
       ) : collections.length === 0 && !creating ? (
         <div className="mx-auto max-w-md py-16 text-center">
           <p className="text-sm text-muted">
-            No collections yet. Make one for anything that cuts across types, like “Cyberpunk” or “Co-op with Sam”.
-            You can also add a title to a collection from its page, or save Library filters as a{' '}
-            <b>smart collection</b> that updates itself.
+            No collections yet. Make one for anything that cuts across types, like “Cyberpunk” or “Co-op with Sam”. You can also add a title
+            to a collection from its page, or save Library filters as a <b>smart collection</b> that updates itself.
           </p>
         </div>
       ) : (
@@ -370,18 +376,18 @@ export function CollectionDetail() {
                 </button>
               )}
               {!builtin && (
-              <button type="button" onClick={() => setEditing(true)} className={button}>
-                <Pencil className="size-4" /> Rename
-              </button>
+                <button type="button" onClick={() => setEditing(true)} className={button}>
+                  <Pencil className="size-4" /> Rename
+                </button>
               )}
               {!builtin && (
-              <button
-                type="button"
-                onClick={() => removeWithUndo(c, () => navigate('/collections'))}
-                className={clsx(button, 'hover:border-bad hover:text-bad')}
-              >
-                <Trash2 className="size-4" /> Delete
-              </button>
+                <button
+                  type="button"
+                  onClick={() => removeWithUndo(c, () => navigate('/collections'))}
+                  className={clsx(button, 'hover:border-bad hover:text-bad')}
+                >
+                  <Trash2 className="size-4" /> Delete
+                </button>
               )}
             </div>
           </PageHeader>
@@ -422,9 +428,13 @@ export function CollectionDetail() {
 
       {list.length === 0 ? (
         <p className="py-16 text-center text-sm text-muted">
-          {smart
-            ? 'Nothing in your library matches these rules right now. It’ll fill up as your library changes.'
-            : <>Nothing here yet. Open any title in your library and use <b>Collections</b> on its page to add it.</>}
+          {smart ? (
+            'Nothing in your library matches these rules right now. It’ll fill up as your library changes.'
+          ) : (
+            <>
+              Nothing here yet. Open any title in your library and use <b>Collections</b> on its page to add it.
+            </>
+          )}
         </p>
       ) : earlyAccessView ? (
         <EarlyAccessGroups items={list} />

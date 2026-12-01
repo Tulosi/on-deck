@@ -59,8 +59,7 @@ function seasonList(d: Details): SeasonInfo[] {
       const code = statusBySeason.get(s.seasonNumber)
       const status = mapStatus(code)
       // A fulfilled request (season now fully on Plex) no longer counts as "requested".
-      const requested =
-        code !== AVAILABLE && (requestedSeasons.has(s.seasonNumber) || status === 'pending' || status === 'processing')
+      const requested = code !== AVAILABLE && (requestedSeasons.has(s.seasonNumber) || status === 'pending' || status === 'processing')
       return {
         number: s.seasonNumber,
         name: s.name || `Season ${s.seasonNumber}`,
@@ -139,7 +138,11 @@ serve(async (req) => {
   }
   if (body?.action === 'jellyfin-info') {
     const jf = await loadJf()
-    return json({ configured: !!jf?.jellyfin_seerr_key, url: jf?.jellyfin_seerr_url ?? null, seerrUser: jf?.jellyfin_seerr_user_name ?? null })
+    return json({
+      configured: !!jf?.jellyfin_seerr_key,
+      url: jf?.jellyfin_seerr_url ?? null,
+      seerrUser: jf?.jellyfin_seerr_user_name ?? null,
+    })
   }
 
   if (body?.action === 'test') {

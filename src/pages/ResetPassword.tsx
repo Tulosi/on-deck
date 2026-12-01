@@ -96,9 +96,7 @@ export function ResetPassword() {
   } else if (!user) {
     body = (
       <div className="space-y-3 text-sm text-muted">
-        <p className="text-bad">
-          {linkProblem ?? 'This reset link is invalid or has expired.'}
-        </p>
+        <p className="text-bad">{linkProblem ?? 'This reset link is invalid or has expired.'}</p>
         <Link to="/login" className="inline-block text-accent-ink hover:underline">
           Request a new link
         </Link>

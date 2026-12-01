@@ -33,7 +33,10 @@ export function useGogOwnershipCheck() {
       .then((r) =>
         // The profile carries the new sync time shown in Settings.
         r.linked
-          ? Promise.all([queryClient.invalidateQueries({ queryKey: libraryKey(user.id) }), queryClient.invalidateQueries({ queryKey: ['profile', user.id] })])
+          ? Promise.all([
+              queryClient.invalidateQueries({ queryKey: libraryKey(user.id) }),
+              queryClient.invalidateQueries({ queryKey: ['profile', user.id] }),
+            ])
           : undefined,
       )
       .catch(() => undefined)

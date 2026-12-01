@@ -104,8 +104,8 @@ export function NotificationBell() {
           </div>
           {list.length === 0 ? (
             <p className="px-4 py-6 text-sm text-muted">
-              Nothing yet. You’ll hear here when something in your library comes out, gets a date, lands on your
-              services, or a game you want goes on a big sale.
+              Nothing yet. You’ll hear here when something in your library comes out, gets a date, lands on your services, or a game you
+              want goes on a big sale.
             </p>
           ) : (
             <ul className="max-h-[60vh] divide-y divide-line overflow-y-auto overscroll-contain">

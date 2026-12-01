@@ -9,8 +9,7 @@ import type { UserItem } from '../types'
 import { playedOf } from './gameSource'
 
 const weekday = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, { weekday: 'short' })
-const monthDay = (iso: string) =>
-  new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+const monthDay = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
 
 /**
  * TV: the episode after the furthest one you've watched, going season by season (skipping any after it you've
@@ -47,9 +46,7 @@ function airState(item: UserItem, ep: { season: number; episode: number }): { ou
   if (!first) return { out: true }
   if (ep.season < first.season || (ep.season === first.season && ep.episode < first.episode)) return { out: true }
   const next = item.title.details?.next_episode_to_air as
-    | { season_number?: number; episode_number?: number; air_date?: string }
-    | null
-    | undefined
+    { season_number?: number; episode_number?: number; air_date?: string } | null | undefined
   // A dated episode of the airing season: its own date. Otherwise the announced next episode's.
   const own = episodeAirDate(item, ep)
   if (own) return own <= todayIso() ? { out: true } : { out: false, date: own }
@@ -231,7 +228,12 @@ export function upNext(item: UserItem): UpNext {
       note: beat ? `of about ${hours(beat)} to beat` : played ? 'played' : undefined,
       bar:
         played && beat
-          ? { done: Math.min(played, beat), total: beat, text: `${Math.min(100, Math.round((played / beat) * 100))}%`, label: `${hours(played)} of about ${hours(beat)} played` }
+          ? {
+              done: Math.min(played, beat),
+              total: beat,
+              text: `${Math.min(100, Math.round((played / beat) * 100))}%`,
+              label: `${hours(played)} of about ${hours(beat)} played`,
+            }
           : undefined,
     }
   }
@@ -254,7 +256,14 @@ export function upNext(item: UserItem): UpNext {
   return {
     value: episodeCode(ep),
     note,
-    bar: s ? { done, total: s.episode_count, text: `${done}/${s.episode_count} watched`, label: `Season ${ep.season}: ${done} of ${s.episode_count} watched` } : undefined,
+    bar: s
+      ? {
+          done,
+          total: s.episode_count,
+          text: `${done}/${s.episode_count} watched`,
+          label: `Season ${ep.season}: ${done} of ${s.episode_count} watched`,
+        }
+      : undefined,
     watchable: nextWatchable(item),
   }
 }

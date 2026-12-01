@@ -63,7 +63,12 @@ export function StatusPanel() {
     queryFn: async () => {
       const out: Record<string, JobRun | null> = {}
       for (const j of JOBS) {
-        const { data } = await supabase!.from('job_runs').select('job, ran_at, ok, summary').eq('job', j.job).order('ran_at', { ascending: false }).limit(1)
+        const { data } = await supabase!
+          .from('job_runs')
+          .select('job, ran_at, ok, summary')
+          .eq('job', j.job)
+          .order('ran_at', { ascending: false })
+          .limit(1)
         out[j.job] = (data?.[0] as JobRun | undefined) ?? null
       }
       return out
@@ -81,10 +86,7 @@ export function StatusPanel() {
         const { data } = await q
         return ((data?.[0] as Record<string, string> | undefined)?.[col] as string | undefined) ?? null
       }
-      const [availability, plex] = await Promise.all([
-        latest('user_availability', 'checked_at'),
-        latest('user_items', 'plex_checked_at'),
-      ])
+      const [availability, plex] = await Promise.all([latest('user_availability', 'checked_at'), latest('user_items', 'plex_checked_at')])
       const { data: d } = await supabase!.from('profiles').select('daily_checked_at').eq('user_id', user!.id).maybeSingle()
       return { availability, plex, daily: (d?.daily_checked_at as string | null) ?? null }
     },
@@ -166,9 +168,11 @@ export function StatusPanel() {
                         <span className="sr-only">Loading…</span>
                         <BoneText size="xs" w="w-48 max-w-full" />
                       </>
-                    ) : !run
-                        ? 'No runs recorded yet'
-                        : `Last run ${ago(run.ran_at)}, ${run.ok ? 'no problems' : limited ? 'rate limited' : 'had errors'}`}
+                    ) : !run ? (
+                      'No runs recorded yet'
+                    ) : (
+                      `Last run ${ago(run.ran_at)}, ${run.ok ? 'no problems' : limited ? 'rate limited' : 'had errors'}`
+                    )}
                   </p>
                   {late && <p className="mt-0.5 text-xs text-warn">Overdue: it should have run again by now.</p>}
                   {run && (errorText || typeof run.summary.error === 'string') && (

@@ -34,7 +34,10 @@ const wasRequested = (s: string | null | undefined) => s === 'pending' || s === 
  */
 function serverArrival(prev: Json | undefined, plex: string | null, jellyfin: string | null, nowIso: string) {
   if (!prev) return {}
-  for (const [on, now, before] of [['plex', plex, prev.plex_status], ['jellyfin', jellyfin, prev.jellyfin_status]] as const) {
+  for (const [on, now, before] of [
+    ['plex', plex, prev.plex_status],
+    ['jellyfin', jellyfin, prev.jellyfin_status],
+  ] as const) {
     if (onServer(now) && !onServer(before) && before != null)
       return { server_ready_at: nowIso, server_ready_on: on, server_ready_requested: wasRequested(before) }
   }
@@ -82,11 +85,7 @@ serve(async (req) => {
   if (batch.length === 0) return json({ checked: 0, remaining: 0, rows: [] })
 
   // User context: region, chosen services, Plex/Seerr.
-  const { data: profile } = await db
-    .from('profiles')
-    .select('country_code, streaming_services')
-    .eq('user_id', user.id)
-    .maybeSingle()
+  const { data: profile } = await db.from('profiles').select('country_code, streaming_services').eq('user_id', user.id).maybeSingle()
   const country = (profile?.country_code as string | undefined) ?? 'US'
   const mine = new Set((profile?.streaming_services as string[] | undefined) ?? [])
   const integ = await loadIntegration(user.id)
@@ -105,7 +104,9 @@ serve(async (req) => {
   let jellyfin: Map<string, string> | null = null
   const { data: jf } = await db
     .from('user_integrations')
-    .select('jellyfin_url, jellyfin_token, jellyfin_user_id, jellyfin_server_id, jellyfin_product, jellyfin_seerr_url, jellyfin_seerr_key, jellyfin_seerr_user')
+    .select(
+      'jellyfin_url, jellyfin_token, jellyfin_user_id, jellyfin_server_id, jellyfin_product, jellyfin_seerr_url, jellyfin_seerr_key, jellyfin_seerr_user',
+    )
     .eq('user_id', user.id)
     .maybeSingle()
   const jellyfinLinked = !!(jf?.jellyfin_url && jf.jellyfin_token && jf.jellyfin_user_id)
@@ -179,8 +180,7 @@ serve(async (req) => {
         console.error('jellyfin seerr lookup failed', t.id, err)
       }
     }
-    const available =
-      plexStatus === 'available' || plexStatus === 'partial' || jellyfinStatus === 'available' || streaming.length > 0
+    const available = plexStatus === 'available' || plexStatus === 'partial' || jellyfinStatus === 'available' || streaming.length > 0
     const flipped = !prev || prev.available !== available
     const nowIso = new Date().toISOString()
     rows.push({

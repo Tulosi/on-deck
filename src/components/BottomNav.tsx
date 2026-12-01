@@ -71,22 +71,34 @@ function MoreSheet({ keys, onClose }: { keys: NavKey[]; onClose: () => void }) {
   const { pathname } = useLocation()
   const [layout] = useNavLayout()
   const { list: collections } = useCollectionList()
-  const colOrder = ordered(collections.map((c) => c.id), layout.collections)
+  const colOrder = ordered(
+    collections.map((c) => c.id),
+    layout.collections,
+  )
   const byId = new Map(collections.map((c) => [c.id, c]))
   const row = 'flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm'
 
   return createPortal(
     <div className="fixed inset-0 z-40 md:hidden" role="dialog" aria-modal="true" aria-label="More">
       <div className="absolute inset-0 bg-black/60" onClick={onClose} aria-hidden="true" />
-      <div ref={panel} tabIndex={-1} className="sheet-in absolute inset-x-0 bottom-0 max-h-[75dvh] outline-none overflow-y-auto overscroll-contain rounded-t-2xl border-t border-line bg-surface pb-[calc(env(safe-area-inset-bottom)+4rem)]">
+      <div
+        ref={panel}
+        tabIndex={-1}
+        className="sheet-in absolute inset-x-0 bottom-0 max-h-[75dvh] outline-none overflow-y-auto overscroll-contain rounded-t-2xl border-t border-line bg-surface pb-[calc(env(safe-area-inset-bottom)+4rem)]"
+      >
         {/* Drag the header down to close (a quick flick is enough). */}
         <div {...drag} className="sticky top-0 touch-none border-b border-line bg-surface px-4 pt-2 pb-3 select-none">
           <div aria-hidden className="mx-auto mb-2 h-1 w-9 rounded-full bg-line" />
           <div className="flex items-center justify-between">
-          <p className="text-sm font-semibold text-fg">More</p>
-          <button type="button" onClick={onClose} aria-label="Close" className="grid size-8 place-items-center rounded-full text-muted hover:bg-raised">
-            <X className="size-4" />
-          </button>
+            <p className="text-sm font-semibold text-fg">More</p>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close"
+              className="grid size-8 place-items-center rounded-full text-muted hover:bg-raised"
+            >
+              <X className="size-4" />
+            </button>
           </div>
         </div>
         <div className="space-y-0.5 p-2">
@@ -111,7 +123,12 @@ function MoreSheet({ keys, onClose }: { keys: NavKey[]; onClose: () => void }) {
             const Icon = collectionIcon(c)
             const active = pathname === `/collections/${id}`
             return (
-              <Link key={id} to={`/collections/${id}`} onClick={onClose} className={clsx(row, 'pl-8', active ? 'bg-raised text-fg' : 'text-muted')}>
+              <Link
+                key={id}
+                to={`/collections/${id}`}
+                onClick={onClose}
+                className={clsx(row, 'pl-8', active ? 'bg-raised text-fg' : 'text-muted')}
+              >
                 <Icon className="size-4 shrink-0" strokeWidth={1.75} /> <span className="truncate">{c.name}</span>
               </Link>
             )
@@ -121,7 +138,12 @@ function MoreSheet({ keys, onClose }: { keys: NavKey[]; onClose: () => void }) {
           <Link to="/library?archived=only" onClick={onClose} className={clsx(row, 'text-muted')}>
             <Archive className="size-[18px]" strokeWidth={1.75} /> Archive
           </Link>
-          <Link to="/stats" onClick={onClose} aria-current={pathname === '/stats' ? 'page' : undefined} className={clsx(row, pathname === '/stats' ? 'bg-raised text-fg' : 'text-muted')}>
+          <Link
+            to="/stats"
+            onClick={onClose}
+            aria-current={pathname === '/stats' ? 'page' : undefined}
+            className={clsx(row, pathname === '/stats' ? 'bg-raised text-fg' : 'text-muted')}
+          >
             <ChartColumn className="size-[18px]" strokeWidth={1.75} /> Stats
           </Link>
         </div>

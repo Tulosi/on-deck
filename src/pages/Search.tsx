@@ -4,7 +4,16 @@ import { useSearchParams } from 'react-router-dom'
 import clsx from 'clsx'
 import { Loader2, Search as SearchIcon, X } from 'lucide-react'
 import { PageHeader } from '../components/PageHeader'
-import { isSearchType, ResultRow, SampleSearch, SEARCH_TYPES, saveType, useSearchTypes, SearchResultsBody, useAdder } from '../components/SearchResults'
+import {
+  isSearchType,
+  ResultRow,
+  SampleSearch,
+  SEARCH_TYPES,
+  saveType,
+  useSearchTypes,
+  SearchResultsBody,
+  useAdder,
+} from '../components/SearchResults'
 import { useAuth } from '../lib/auth'
 import { resultKey, type SearchResult } from '../lib/library'
 import { useDebounced, useSearch, type SearchType } from '../lib/search'
@@ -95,10 +104,15 @@ export function SearchPage() {
           className="field-bare w-full bg-transparent text-base text-fg outline-none placeholder:text-faint [&::-webkit-search-cancel-button]:appearance-none"
         />
         {text && (
-          <button type="button" onClick={() => {
+          <button
+            type="button"
+            onClick={() => {
               setText('')
               box.current?.focus()
-            }} aria-label="Clear search" className="hit text-muted hover:text-fg">
+            }}
+            aria-label="Clear search"
+            className="hit text-muted hover:text-fg"
+          >
             <X className="size-4" />
           </button>
         )}
@@ -133,14 +147,12 @@ export function SearchPage() {
           <SampleSearch text={text} type={type} onAll={() => setType('all')} />
         ) : s.text.length < 2 ? (
           <p className="px-4 py-6 text-sm text-faint">
-            Type a title. Typos are OK, since close spellings are suggested. Add a year (“dresden files 2026”) to see
-            that year first.
+            Type a title. Typos are OK, since close spellings are suggested. Add a year (“dresden files 2026”) to see that year first.
           </p>
         ) : (
           <SearchResultsBody s={s} row={row} onSuggest={(t) => setText(t)} onAll={type !== 'all' ? () => setType('all') : undefined} />
         )}
       </div>
-
     </div>
   )
 }

@@ -15,8 +15,7 @@ const STEAM_SOURCE = 1 // IGDB external_game_source for Steam
 const GOG_SOURCE = 5 // … and for GOG
 
 /** The first 4 letters of the longest word (letters and digits only). */
-const fuzzyStem = (q: string) =>
-  (q.split(/\s+/).sort((a, b) => b.length - a.length)[0] ?? q).replace(/[^A-Za-z0-9]/g, '').slice(0, 4)
+const fuzzyStem = (q: string) => (q.split(/\s+/).sort((a, b) => b.length - a.length)[0] ?? q).replace(/[^A-Za-z0-9]/g, '').slice(0, 4)
 
 const limitOf = (v: unknown) => Math.min(40, Math.max(1, Number.isInteger(v) ? (v as number) : 12))
 
@@ -147,9 +146,7 @@ const DECK: Record<number, string> = { 1: 'unsupported', 2: 'playable', 3: 'veri
 
 /** Steam Deck compatibility: verified | playable | unsupported | unknown. */
 async function steamDeck(steamAppId: string) {
-  const d = await getJson(
-    `https://store.steampowered.com/saleaction/ajaxgetdeckappcompatibilityreport?nAppID=${steamAppId}&l=english`,
-  )
+  const d = await getJson(`https://store.steampowered.com/saleaction/ajaxgetdeckappcompatibilityreport?nAppID=${steamAppId}&l=english`)
   return DECK[d?.results?.resolved_category as number] ?? 'unknown'
 }
 
@@ -253,8 +250,7 @@ async function add(igdbId: number) {
   )
   if (!g) throw new HttpError(404, 'igdb_not_found')
 
-  const steamAppId: string | null =
-    ((g.external_games ?? []) as Json[]).find((e) => e.external_game_source === STEAM_SOURCE)?.uid ?? null
+  const steamAppId: string | null = ((g.external_games ?? []) as Json[]).find((e) => e.external_game_source === STEAM_SOURCE)?.uid ?? null
   // GOG product id (for the GOG Galaxy link and the GOG profile check).
   const gogId: string | null = ((g.external_games ?? []) as Json[]).find((e) => e.external_game_source === GOG_SOURCE)?.uid ?? null
   const [itad, steam, deck] = steamAppId
@@ -262,9 +258,7 @@ async function add(igdbId: number) {
     : [null, null, 'unknown']
 
   // Co-op / multiplayer: IGDB multiplayer modes (PC entry preferred) + Steam categories.
-  const mm = (((g.multiplayer_modes ?? []) as Json[]).find((m) => m.platform === PC) ?? (g.multiplayer_modes ?? [])[0]) as
-    | Json
-    | undefined
+  const mm = (((g.multiplayer_modes ?? []) as Json[]).find((m) => m.platform === PC) ?? (g.multiplayer_modes ?? [])[0]) as Json | undefined
   const cats = new Set(steam?.categories ?? [])
   const modes = ((g.game_modes ?? []) as Json[]).map((m) => m.name as string)
   const multiplayer = {
@@ -306,8 +300,14 @@ async function add(igdbId: number) {
     },
     metadata: {
       overview: g.summary ?? null,
-      developer: companies.filter((c) => c.developer).map((c) => c.company?.name).filter(Boolean),
-      publisher: companies.filter((c) => c.publisher).map((c) => c.company?.name).filter(Boolean),
+      developer: companies
+        .filter((c) => c.developer)
+        .map((c) => c.company?.name)
+        .filter(Boolean),
+      publisher: companies
+        .filter((c) => c.publisher)
+        .map((c) => c.company?.name)
+        .filter(Boolean),
       igdb_genres: igdbGenres,
       themes: ((g.themes ?? []) as Json[]).map((x) => x.name),
       game_modes: modes,
@@ -323,8 +323,7 @@ async function add(igdbId: number) {
       steam_url: steamAppId ? `https://store.steampowered.com/app/${steamAppId}/` : null,
       igdb_url: g.url ?? null,
       // Unreleased per IGDB → treat like a pre-release title.
-      status:
-        (releaseIso && releaseIso > nowIso.slice(0, 10)) || (!releaseIso && releasePrecision === 'tbd') ? 'Upcoming' : 'Released',
+      status: (releaseIso && releaseIso > nowIso.slice(0, 10)) || (!releaseIso && releasePrecision === 'tbd') ? 'Upcoming' : 'Released',
       // How exact the release date is (IGDB stores "2027" as Dec 31, 2027): day | month | quarter | year | tbd.
       release_precision: releasePrecision,
       release_label: releasePrecision === 'day' ? null : releaseLabel,
@@ -337,11 +336,7 @@ async function add(igdbId: number) {
     refreshed_at: nowIso,
   }
 
-  const { data, error } = await admin()
-    .from('titles')
-    .upsert(row, { onConflict: 'media_type,source,source_id' })
-    .select()
-    .single()
+  const { data, error } = await admin().from('titles').upsert(row, { onConflict: 'media_type,source,source_id' }).select().single()
   if (error) {
     console.error(error)
     throw new HttpError(500, 'title_save_failed')

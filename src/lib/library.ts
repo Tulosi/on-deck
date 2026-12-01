@@ -136,8 +136,7 @@ function toUserItem(row: ItemRow): UserItem {
     steamLastPlayed: row.steam_last_played ?? undefined,
     gogPlaytimeMinutes: row.gog_playtime_minutes ?? undefined,
     gogLastPlayed: row.gog_last_played ?? undefined,
-    tvProgress:
-      row.current_season != null ? { season: row.current_season, episode: row.current_episode ?? 1 } : undefined,
+    tvProgress: row.current_season != null ? { season: row.current_season, episode: row.current_episode ?? 1 } : undefined,
     title: {
       id: t.id,
       mediaType: t.media_type,
@@ -469,7 +468,9 @@ export async function refreshAvailability(opts: { titleIds?: string[]; before?: 
 }
 
 /** One batch: how many titles it checked, and how many are still due. */
-async function refreshAvailabilityBatch(opts: { titleIds?: string[]; before?: string } = {}): Promise<{ checked: number; remaining: number }> {
+async function refreshAvailabilityBatch(
+  opts: { titleIds?: string[]; before?: string } = {},
+): Promise<{ checked: number; remaining: number }> {
   if (!supabase) return { checked: 0, remaining: 0 }
   const { data, error } = await supabase.functions.invoke('availability', { body: { action: 'refresh', ...opts } })
   if (error) throw await functionError(error)
@@ -577,9 +578,7 @@ export function useScoreBackfill() {
 
   useEffect(() => {
     if (isSample || !supabase || !user) return
-    const todo = items
-      .filter((i) => i.title.needsScores && i.title.sourceKey && !scoreBackfillAttempted.has(i.title.id))
-      .slice(0, 10)
+    const todo = items.filter((i) => i.title.needsScores && i.title.sourceKey && !scoreBackfillAttempted.has(i.title.id)).slice(0, 10)
     if (todo.length === 0) return
     todo.forEach((i) => scoreBackfillAttempted.add(i.title.id))
 
@@ -656,7 +655,8 @@ export function useUpdateItem() {
     if (patch.pastCompletions !== undefined) row.past_completions = patch.pastCompletions
     if (patch.fromPlex) row.plex_checked_at = new Date().toISOString()
     // Status / episode changes by the user count as activity (the database stamps it too).
-    const activity = !patch.fromPlex && (patch.progress !== undefined || patch.tvProgress !== undefined || patch.episodeOverrides !== undefined)
+    const activity =
+      !patch.fromPlex && (patch.progress !== undefined || patch.tvProgress !== undefined || patch.episodeOverrides !== undefined)
     if (patch.tvProgress !== undefined) {
       row.current_season = patch.tvProgress?.season ?? null
       row.current_episode = patch.tvProgress?.episode ?? null
@@ -713,7 +713,9 @@ export function useUpdateItem() {
               ...(patch.seasonOverrides !== undefined && { seasonOverrides: patch.seasonOverrides }),
               ...(patch.episodeOverrides !== undefined && { episodeOverrides: patch.episodeOverrides }),
               ...(patch.snoozedUntil !== undefined && { snoozedUntil: patch.snoozedUntil ?? undefined }),
-              ...(patch.pastCompletions !== undefined && { pastCompletions: patch.pastCompletions.length ? patch.pastCompletions : undefined }),
+              ...(patch.pastCompletions !== undefined && {
+                pastCompletions: patch.pastCompletions.length ? patch.pastCompletions : undefined,
+              }),
               ...(activity && { lastActivityAt: new Date().toISOString() }),
             }
           : i,
@@ -739,7 +741,13 @@ export function useUpdateItem() {
       void queryClient.invalidateQueries({ queryKey: key })
       throw error
     }
-    const r = saved as { updated_at: string; last_activity_at: string | null; started_at: string | null; completed_at: string | null; stalled_at: string | null }
+    const r = saved as {
+      updated_at: string
+      last_activity_at: string | null
+      started_at: string | null
+      completed_at: string | null
+      stalled_at: string | null
+    }
     queryClient.setQueryData<UserItem[]>(key, (items) =>
       items?.map((i) =>
         i.id === item.id
@@ -883,7 +891,6 @@ export function useRemoveItemWithUndo() {
     })
 }
 
-
 /**
  * Actions on several titles at once (Library → Select). Status changes go through useUpdateItem one by one so
  * each keeps its own started / finished dates. Archive and Remove hide the titles now and save after a few
@@ -959,7 +966,10 @@ export function useBulkItems() {
       hide: () =>
         queryClient.setQueryData<UserItem[]>(key, (l) => (l ?? []).map((i) => (ids.includes(i.id) ? { ...i, archivedAt: stamp } : i))),
       commit: async () => {
-        const { error } = await supabase!.from('user_items').update({ archived_at: stamp ?? null }).in('id', ids)
+        const { error } = await supabase!
+          .from('user_items')
+          .update({ archived_at: stamp ?? null })
+          .in('id', ids)
         if (error) throw error
         await queryClient.invalidateQueries({ queryKey: key })
       },

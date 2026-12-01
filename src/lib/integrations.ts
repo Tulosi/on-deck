@@ -136,7 +136,9 @@ export function useProfile() {
     queryFn: async () => {
       const { data, error } = await supabase!
         .from('profiles')
-        .select('country_code, currency, seerr_url, streaming_services, card_chips, steam_id, steam_name, steam_sync, gog_username, gog_sync, alert_settings, nav_layout, daily_checked_at, timezone, plex_synced_at, jellyfin_synced_at, steam_synced_at, gog_synced_at')
+        .select(
+          'country_code, currency, seerr_url, streaming_services, card_chips, steam_id, steam_name, steam_sync, gog_username, gog_sync, alert_settings, nav_layout, daily_checked_at, timezone, plex_synced_at, jellyfin_synced_at, steam_synced_at, gog_synced_at',
+        )
         .eq('user_id', user!.id)
         .single()
       if (error) throw error
@@ -299,8 +301,7 @@ export const connectEmby = (url: string, username: string, password: string) =>
   callFn<{ linked: boolean; username: string; server: string }>('jellyfin', { action: 'password', url, username, password })
 
 /** Starts Quick Connect: returns the code to enter in Jellyfin (profile → Quick Connect). */
-export const startJellyfin = (url: string) =>
-  callFn<{ code: string; secret: string; server: string }>('jellyfin', { action: 'start', url })
+export const startJellyfin = (url: string) => callFn<{ code: string; secret: string; server: string }>('jellyfin', { action: 'start', url })
 
 /** Polls until the code is approved, `signal` aborts (Cancel), or 5 minutes pass. */
 export async function waitForJellyfin(url: string, secret: string, signal: AbortSignal): Promise<JellyfinStatus> {
@@ -317,8 +318,7 @@ export async function waitForJellyfin(url: string, secret: string, signal: Abort
 
 export const unlinkJellyfin = () => callFn<JellyfinStatus>('jellyfin', { action: 'unlink' })
 
-export const testSeerr = (seerrUrl: string) =>
-  callFn<{ ok: boolean; seerrUser: string | null }>('seerr', { action: 'test', seerrUrl })
+export const testSeerr = (seerrUrl: string) => callFn<{ ok: boolean; seerrUser: string | null }>('seerr', { action: 'test', seerrUrl })
 
 // ─── Where to watch ────────────────────────────────────────────────────────
 
@@ -413,7 +413,8 @@ export function useSeerrStatus(title: Title | null | undefined, server: SeerrSer
   const { user } = useAuth()
   const ref = title ? tmdbRef(title) : null
   return useQuery({
-    queryKey: server === 'plex' ? ['seerr', user?.id, ref?.mediaType, ref?.tmdbId] : ['seerr', user?.id, ref?.mediaType, ref?.tmdbId, server],
+    queryKey:
+      server === 'plex' ? ['seerr', user?.id, ref?.mediaType, ref?.tmdbId] : ['seerr', user?.id, ref?.mediaType, ref?.tmdbId, server],
     enabled: !!user && !!ref && enabled,
     staleTime: 5 * 60_000,
     retry: false,
@@ -428,7 +429,8 @@ export function useRequestOnSeerr(title: Title, server: SeerrServer = 'plex') {
   /** TV: `seasons` to request; omitted → every season not already on the server or requested. */
   return async (seasons?: number[]) => {
     const result = await callFn<SeerrResult>('seerr', { action: 'request', ...ref, server, ...(seasons ? { seasons } : {}) })
-    const key = server === 'plex' ? ['seerr', user?.id, ref?.mediaType, ref?.tmdbId] : ['seerr', user?.id, ref?.mediaType, ref?.tmdbId, server]
+    const key =
+      server === 'plex' ? ['seerr', user?.id, ref?.mediaType, ref?.tmdbId] : ['seerr', user?.id, ref?.mediaType, ref?.tmdbId, server]
     queryClient.setQueryData(key, result)
     return result
   }
@@ -510,8 +512,7 @@ export function useJellyfinWatch(title: Title | null | undefined) {
     enabled: !!user && !!ref && !!jf.data?.linked,
     staleTime: 10 * 60_000,
     retry: false,
-    queryFn: () =>
-      callFn<PlexWatch>('jellyfin', { action: 'sync', tmdbId: ref!.tmdbId, title: title!.title, mediaType: ref!.mediaType }),
+    queryFn: () => callFn<PlexWatch>('jellyfin', { action: 'sync', tmdbId: ref!.tmdbId, title: title!.title, mediaType: ref!.mediaType }),
   })
 }
 

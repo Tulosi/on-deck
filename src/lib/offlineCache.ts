@@ -18,8 +18,7 @@ function open(): Promise<IDBDatabase> {
 }
 
 let db: Promise<IDBDatabase> | null = null
-const store = (mode: IDBTransactionMode) =>
-  (db ??= open()).then((d) => d.transaction(STORE, mode).objectStore(STORE))
+const store = (mode: IDBTransactionMode) => (db ??= open()).then((d) => d.transaction(STORE, mode).objectStore(STORE))
 
 const run = <T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>) =>
   store(mode).then(
@@ -32,9 +31,18 @@ const run = <T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<
   )
 
 const idbStorage = {
-  getItem: (key: string) => run<string | undefined>('readonly', (s) => s.get(key)).then((v) => v ?? null).catch(() => null),
-  setItem: (key: string, value: string) => run('readwrite', (s) => s.put(value, key)).then(() => undefined).catch(() => undefined),
-  removeItem: (key: string) => run('readwrite', (s) => s.delete(key)).then(() => undefined).catch(() => undefined),
+  getItem: (key: string) =>
+    run<string | undefined>('readonly', (s) => s.get(key))
+      .then((v) => v ?? null)
+      .catch(() => null),
+  setItem: (key: string, value: string) =>
+    run('readwrite', (s) => s.put(value, key))
+      .then(() => undefined)
+      .catch(() => undefined),
+  removeItem: (key: string) =>
+    run('readwrite', (s) => s.delete(key))
+      .then(() => undefined)
+      .catch(() => undefined),
 }
 
 export const persister = createAsyncStoragePersister({ storage: idbStorage, key: 'query-cache', throttleTime: 2000 })
@@ -43,8 +51,7 @@ export const persister = createAsyncStoragePersister({ storage: idbStorage, key:
 export const CACHE_BUSTER = 'library-v1'
 
 /** Only the signed-in user's library (the sample is rebuilt on each visit). */
-export const shouldKeep = (q: Query) =>
-  q.state.status === 'success' && q.queryKey[0] === 'library' && typeof q.queryKey[1] === 'string'
+export const shouldKeep = (q: Query) => q.state.status === 'success' && q.queryKey[0] === 'library' && typeof q.queryKey[1] === 'string'
 
 /** Sign-out: drop the copy on this device. */
 export const clearOfflineCache = () => idbStorage.removeItem('query-cache')

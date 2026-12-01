@@ -36,7 +36,9 @@ export function UpNext({ items, onDismiss }: { items: UserItem[]; onDismiss?: (i
   const row = useRef<HTMLUListElement>(null)
   const [active, setActive] = useState(0)
   const [edges, setEdges] = useState({ start: true, end: true })
-  const drag = useRef<{ id: number; x: number; left: number; moved: boolean; from: number; samples: { t: number; x: number }[] } | null>(null)
+  const drag = useRef<{ id: number; x: number; left: number; moved: boolean; from: number; samples: { t: number; x: number }[] } | null>(
+    null,
+  )
   const swallowClick = useRef(false)
   /** Cancels a pending "snapping back on" from the last release, so it can't fire during the next drag. */
   const pendingRestore = useRef<(() => void) | null>(null)
@@ -87,7 +89,14 @@ export function UpNext({ items, onDismiss }: { items: UserItem[]; onDismiss?: (i
     const el = row.current
     swallowClick.current = false
     if (e.pointerType !== 'mouse' || e.button !== 0 || !el || el.scrollWidth <= el.clientWidth + 1) return
-    drag.current = { id: e.pointerId, x: e.clientX, left: el.scrollLeft, moved: false, from: active, samples: [{ t: e.timeStamp, x: e.clientX }] }
+    drag.current = {
+      id: e.pointerId,
+      x: e.clientX,
+      left: el.scrollLeft,
+      moved: false,
+      from: active,
+      samples: [{ t: e.timeStamp, x: e.clientX }],
+    }
   }
   const onPointerMove = (e: PointerEvent<HTMLUListElement>) => {
     const d = drag.current
@@ -145,7 +154,8 @@ export function UpNext({ items, onDismiss }: { items: UserItem[]; onDismiss?: (i
 
   const many = items.length > 1
   const scrollable = !(edges.start && edges.end)
-  const arrow = 'grid size-7 place-items-center rounded-full border border-line text-muted hover:border-accent hover:text-fg disabled:opacity-40 disabled:hover:border-line disabled:hover:text-muted'
+  const arrow =
+    'grid size-7 place-items-center rounded-full border border-line text-muted hover:border-accent hover:text-fg disabled:opacity-40 disabled:hover:border-line disabled:hover:text-muted'
 
   return (
     // Capped at three cards' width, so the arrows sit at the cards' right edge rather than the far side of a wide
@@ -220,7 +230,12 @@ export function UpNext({ items, onDismiss }: { items: UserItem[]; onDismiss?: (i
               aria-current={i === active}
               className="grid h-11 w-11 place-items-center"
             >
-              <span className={clsx('block h-1.5 rounded-full transition-[width,background-color] duration-200', i === active ? 'w-4 bg-fg' : 'w-1.5 bg-line')} />
+              <span
+                className={clsx(
+                  'block h-1.5 rounded-full transition-[width,background-color] duration-200',
+                  i === active ? 'w-4 bg-fg' : 'w-1.5 bg-line',
+                )}
+              />
             </button>
           ))}
         </div>
@@ -278,7 +293,10 @@ function UpNextCard({ item, lead, onDismiss }: { item: UserItem; lead: boolean; 
           </div>
         </Link>
         <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <Link to={`/title/${title.id}`} className={clsx('hit truncate text-base font-semibold text-fg hover:underline', onDismiss && 'mr-7')}>
+          <Link
+            to={`/title/${title.id}`}
+            className={clsx('hit truncate text-base font-semibold text-fg hover:underline', onDismiss && 'mr-7')}
+          >
             {title.title}
           </Link>
           {next.value ? (
@@ -317,7 +335,9 @@ function UpNextCard({ item, lead, onDismiss }: { item: UserItem; lead: boolean; 
       </div>
       <div className="flex-1" />
       <Facts item={item} />
-      {user && (item.title.mediaType === 'tv' || item.title.mediaType === 'movie') && (item.plex === 'available' || item.jellyfin === 'available' || item.watchSource === 'jellyfin') ? (
+      {user &&
+      (item.title.mediaType === 'tv' || item.title.mediaType === 'movie') &&
+      (item.plex === 'available' || item.jellyfin === 'available' || item.watchSource === 'jellyfin') ? (
         <ActionsWithServer item={item} lead={lead} />
       ) : item.title.mediaType === 'game' && item.title.steamAppId ? (
         <Actions item={item} lead={lead} open={steamStore(item.title.steamAppId)} launch={gameLaunch(item)} />
@@ -350,34 +370,34 @@ function Facts({ item }: { item: UserItem }) {
           { k: 'Developer', v: item.title.byline ?? undefined, extra: true },
         ]
       : type === 'tv'
-      ? [
-          { k: 'Watch on', v: where },
-          { k: 'Network', v: Array.isArray(d.networks) ? (d.networks as string[])[0] : undefined },
-          { k: 'Latest episode', v: last?.air_date ? shortDate(last.air_date) : undefined, mono: true },
-        ]
-      : [{ k: 'Watch on', v: where }] // the runtime is set large at the top of a movie card
+        ? [
+            { k: 'Watch on', v: where },
+            { k: 'Network', v: Array.isArray(d.networks) ? (d.networks as string[])[0] : undefined },
+            { k: 'Latest episode', v: last?.air_date ? shortDate(last.air_date) : undefined, mono: true },
+          ]
+        : [{ k: 'Watch on', v: where }] // the runtime is set large at the top of a movie card
   const shown = facts.filter((f) => f.v)
   if (shown.length === 0) return null
   return (
     // Columns share the width equally, however many are showing.
     <div className="@container border-t border-line">
-    <dl className="grid auto-cols-[minmax(0,1fr)] grid-flow-col">
-      {shown.map((f, i) => (
-        <div
-          key={f.k}
-          className={clsx(
-            'min-w-0 border-line px-4 py-2',
-            i < shown.length - 1 && 'border-r',
-            // A dropped last cell leaves the one before it as the last: no border on its right then.
-            f.extra && 'hidden @[22rem]:block',
-            shown[i + 1]?.extra && i + 2 === shown.length && '@max-[22rem]:border-r-0',
-          )}
-        >
-          <dt className="truncate text-xs text-muted">{f.k}</dt>
-          <dd className={f.mono ? 'mt-0.5 truncate font-mono text-xs text-fg' : 'mt-0.5 truncate text-sm text-fg'}>{f.v}</dd>
-        </div>
-      ))}
-    </dl>
+      <dl className="grid auto-cols-[minmax(0,1fr)] grid-flow-col">
+        {shown.map((f, i) => (
+          <div
+            key={f.k}
+            className={clsx(
+              'min-w-0 border-line px-4 py-2',
+              i < shown.length - 1 && 'border-r',
+              // A dropped last cell leaves the one before it as the last: no border on its right then.
+              f.extra && 'hidden @[22rem]:block',
+              shown[i + 1]?.extra && i + 2 === shown.length && '@max-[22rem]:border-r-0',
+            )}
+          >
+            <dt className="truncate text-xs text-muted">{f.k}</dt>
+            <dd className={f.mono ? 'mt-0.5 truncate font-mono text-xs text-fg' : 'mt-0.5 truncate text-sm text-fg'}>{f.v}</dd>
+          </div>
+        ))}
+      </dl>
     </div>
   )
 }
@@ -388,10 +408,13 @@ function ActionsWithServer({ item, lead }: { item: UserItem; lead: boolean }) {
   return <Actions item={item} lead={lead} open={server ? { label: `Open in ${server.name}`, href: server.href } : undefined} />
 }
 
-const lemon = 'grid h-11 min-w-0 flex-1 place-items-center whitespace-nowrap rounded-md bg-accent px-4 text-sm font-semibold text-accent-fg hover:brightness-105 active:scale-[0.98]'
-const secondary = 'grid h-11 shrink-0 place-items-center whitespace-nowrap rounded-md border border-line px-4 text-sm text-fg hover:bg-raised'
+const lemon =
+  'grid h-11 min-w-0 flex-1 place-items-center whitespace-nowrap rounded-md bg-accent px-4 text-sm font-semibold text-accent-fg hover:brightness-105 active:scale-[0.98]'
+const secondary =
+  'grid h-11 shrink-0 place-items-center whitespace-nowrap rounded-md border border-line px-4 text-sm text-fg hover:bg-raised'
 /** The main action on cards after the first: same size and place, outlined instead of lemon. */
-const quietMain = 'grid h-11 min-w-0 flex-1 place-items-center whitespace-nowrap rounded-md border border-line px-4 text-sm font-medium text-fg hover:bg-raised active:scale-[0.98]'
+const quietMain =
+  'grid h-11 min-w-0 flex-1 place-items-center whitespace-nowrap rounded-md border border-line px-4 text-sm font-medium text-fg hover:bg-raised active:scale-[0.98]'
 
 /**
  * One bold action: Mark watched when that's yours to do, else open it where you watch or buy it (Plex, the

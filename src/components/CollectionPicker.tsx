@@ -43,24 +43,26 @@ export function CollectionPicker({ item }: { item: UserItem }) {
         </Loading>
       ) : (
         <div className="flex flex-wrap gap-2">
-          {collections.filter((c) => c.rules == null).map((c) => {
-            const inIt = c.itemIds.includes(item.id)
-            return (
-              <button
-                key={c.id}
-                type="button"
-                aria-pressed={inIt}
-                onClick={() => toggleItem.mutate({ collectionId: c.id, itemId: item.id, add: !inIt })}
-                className={clsx(
-                  'flex h-8 items-center gap-1.5 rounded-md border px-3 text-xs',
-                  inIt ? 'border-accent bg-accent/10 text-fg' : 'border-line text-muted hover:border-faint hover:text-fg',
-                )}
-              >
-                {inIt ? <Check className="size-3.5 text-accent-ink" /> : <Plus className="size-3.5" />}
-                {c.name}
-              </button>
-            )
-          })}
+          {collections
+            .filter((c) => c.rules == null)
+            .map((c) => {
+              const inIt = c.itemIds.includes(item.id)
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  aria-pressed={inIt}
+                  onClick={() => toggleItem.mutate({ collectionId: c.id, itemId: item.id, add: !inIt })}
+                  className={clsx(
+                    'flex h-8 items-center gap-1.5 rounded-md border px-3 text-xs',
+                    inIt ? 'border-accent bg-accent/10 text-fg' : 'border-line text-muted hover:border-faint hover:text-fg',
+                  )}
+                >
+                  {inIt ? <Check className="size-3.5 text-accent-ink" /> : <Plus className="size-3.5" />}
+                  {c.name}
+                </button>
+              )
+            })}
           {adding ? (
             <form onSubmit={submit} className="flex items-center gap-2">
               <input

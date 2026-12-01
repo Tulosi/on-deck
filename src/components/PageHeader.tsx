@@ -15,7 +15,5 @@ export function PageHeader({ title, meta, children }: { title: string; meta?: st
 
 /** Dashed box marking a feature that isn't built yet. */
 export function ComingSoon({ children }: { children: ReactNode }) {
-  return (
-    <div className="rounded-lg border border-dashed border-line px-4 py-6 text-sm text-muted">{children}</div>
-  )
+  return <div className="rounded-lg border border-dashed border-line px-4 py-6 text-sm text-muted">{children}</div>
 }

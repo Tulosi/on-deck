@@ -98,7 +98,11 @@ const subscribePhone = (cb: () => void) => {
  */
 export function useTypeOrder(): MediaType[] {
   const [layout] = useNavLayout()
-  const phone = useSyncExternalStore(subscribePhone, () => matchMedia(PHONE).matches, () => false)
+  const phone = useSyncExternalStore(
+    subscribePhone,
+    () => matchMedia(PHONE).matches,
+    () => false,
+  )
   const sidebar = ordered(DEFAULT_TYPES, layout.types) as MediaType[]
   if (!phone || !layout.tabs?.length) return sidebar
   const inBar = tabsFrom(layout.tabs).filter((k): k is MediaType => (sidebar as string[]).includes(k))

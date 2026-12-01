@@ -34,7 +34,8 @@ import { checkPublicUrl } from '../_shared/plex.ts'
 // deno-lint-ignore no-explicit-any
 type Json = any
 
-const COLUMNS = 'jellyfin_url, jellyfin_token, jellyfin_user_id, jellyfin_username, jellyfin_server_id, jellyfin_server_name, jellyfin_product'
+const COLUMNS =
+  'jellyfin_url, jellyfin_token, jellyfin_user_id, jellyfin_username, jellyfin_server_id, jellyfin_server_name, jellyfin_product'
 const CLEARED = {
   jellyfin_url: null,
   jellyfin_token: null,

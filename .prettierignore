@@ -1,0 +1,9 @@
+dist
+node_modules
+public
+docs
+selfhost
+supabase/migrations
+supabase/.temp
+package-lock.json
+*.md

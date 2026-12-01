@@ -73,44 +73,49 @@ async function getAll(path) {
 
 /** One row in job_runs per run, for Settings → Status (counts and errors only). */
 async function logRun(ok, summary) {
-  await rest('job_runs', { method: 'POST', body: JSON.stringify({ job: 'keyshop', ok, summary }), headers: { Prefer: 'return=minimal' } }).catch(
-    () => undefined,
-  )
+  await rest('job_runs', {
+    method: 'POST',
+    body: JSON.stringify({ job: 'keyshop', ok, summary }),
+    headers: { Prefer: 'return=minimal' },
+  }).catch(() => undefined)
 }
 
 try {
-// Existing price rows (one per game per region) + each game's Steam app id.
-const rows = await getAll('game_prices?select=title_id,country_code,is_free')
-const titles = await getAll('titles?select=id,external_ids&media_type=eq.game')
-const appIdOf = new Map(titles.map((t) => [t.id, t.external_ids?.steam_appid ? String(t.external_ids.steam_appid) : null]))
+  // Existing price rows (one per game per region) + each game's Steam app id.
+  const rows = await getAll('game_prices?select=title_id,country_code,is_free')
+  const titles = await getAll('titles?select=id,external_ids&media_type=eq.game')
+  const appIdOf = new Map(titles.map((t) => [t.id, t.external_ids?.steam_appid ? String(t.external_ids.steam_appid) : null]))
 
-const byCountry = new Map()
-for (const r of rows) {
-  const appId = appIdOf.get(r.title_id)
-  if (!appId || r.is_free) continue
-  if (!byCountry.has(r.country_code)) byCountry.set(r.country_code, [])
-  byCountry.get(r.country_code).push({ titleId: r.title_id, appId })
-}
-
-let updated = 0
-for (const [country, games] of byCountry) {
-  const prices = await ggdeals([...new Set(games.map((g) => g.appId))], country)
-  for (const g of games) {
-    const p = prices.get(g.appId)
-    const patch = p
-      ? { keyshop_price: p.keyshop_price, keyshop_low: p.keyshop_low, keyshop_url: p.keyshop_url }
-      : { keyshop_price: null, keyshop_low: null, keyshop_url: null }
-    const res = await rest(
-      `game_prices?title_id=eq.${encodeURIComponent(g.titleId)}&country_code=eq.${encodeURIComponent(country)}`,
-      { method: 'PATCH', body: JSON.stringify(patch), headers: { Prefer: 'return=minimal' } },
-    )
-    if (!res.ok) throw new Error(`update failed (${res.status}): ${await res.text()}`)
-    updated++
+  const byCountry = new Map()
+  for (const r of rows) {
+    const appId = appIdOf.get(r.title_id)
+    if (!appId || r.is_free) continue
+    if (!byCountry.has(r.country_code)) byCountry.set(r.country_code, [])
+    byCountry.get(r.country_code).push({ titleId: r.title_id, appId })
   }
-  console.log(`${country}: ${games.length} game(s), ${[...prices.values()].filter((v) => v.keyshop_price != null).length} with key-shop prices`)
-}
-console.log(`Done — ${updated} price row(s) updated.`)
-await logRun(true, { updated, countries: byCountry.size })
+
+  let updated = 0
+  for (const [country, games] of byCountry) {
+    const prices = await ggdeals([...new Set(games.map((g) => g.appId))], country)
+    for (const g of games) {
+      const p = prices.get(g.appId)
+      const patch = p
+        ? { keyshop_price: p.keyshop_price, keyshop_low: p.keyshop_low, keyshop_url: p.keyshop_url }
+        : { keyshop_price: null, keyshop_low: null, keyshop_url: null }
+      const res = await rest(`game_prices?title_id=eq.${encodeURIComponent(g.titleId)}&country_code=eq.${encodeURIComponent(country)}`, {
+        method: 'PATCH',
+        body: JSON.stringify(patch),
+        headers: { Prefer: 'return=minimal' },
+      })
+      if (!res.ok) throw new Error(`update failed (${res.status}): ${await res.text()}`)
+      updated++
+    }
+    console.log(
+      `${country}: ${games.length} game(s), ${[...prices.values()].filter((v) => v.keyshop_price != null).length} with key-shop prices`,
+    )
+  }
+  console.log(`Done — ${updated} price row(s) updated.`)
+  await logRun(true, { updated, countries: byCountry.size })
 } catch (err) {
   const message = String(err?.message ?? err).slice(0, 200)
   await logRun(false, { error: message, rateLimited: /\b429\b/.test(message) })

@@ -15,7 +15,9 @@ const MAJOR = 0
 function appVersion() {
   const git = (cmd: string) => {
     try {
-      return execSync(`git ${cmd}`, { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim()
+      return execSync(`git ${cmd}`, { stdio: ['ignore', 'pipe', 'ignore'] })
+        .toString()
+        .trim()
     } catch {
       return ''
     }

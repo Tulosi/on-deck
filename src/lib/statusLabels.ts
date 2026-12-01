@@ -54,10 +54,7 @@ export function statusLabelFor(progress: Progress, types: readonly MediaType[]):
  * games also get Waiting for 1.0 (stored as caught_up, the same "seen all that's out" idea); a game already set to it
  * keeps the option after 1.0 comes out, so you can move it on.
  */
-export function statusesFor(
-  type: MediaType,
-  opts: { ongoingShow?: boolean; earlyAccess?: boolean; current?: Progress } = {},
-): Progress[] {
+export function statusesFor(type: MediaType, opts: { ongoingShow?: boolean; earlyAccess?: boolean; current?: Progress } = {}): Progress[] {
   switch (type) {
     case 'tv':
       return ['wanted', 'in_progress', opts.ongoingShow ? 'caught_up' : 'completed', 'dropped']

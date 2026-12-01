@@ -53,11 +53,7 @@ serve(async (req) => {
     }
 
     case 'status': {
-      const { data } = await admin()
-        .from('user_integrations')
-        .select('plex_token, plex_username')
-        .eq('user_id', user.id)
-        .maybeSingle()
+      const { data } = await admin().from('user_integrations').select('plex_token, plex_username').eq('user_id', user.id).maybeSingle()
       return json({ linked: !!data?.plex_token, username: data?.plex_username ?? null })
     }
 
@@ -79,10 +75,7 @@ serve(async (req) => {
 
     case 'unlink': {
       // Only the Plex columns: the same row holds the Jellyfin link.
-      const { error } = await admin()
-        .from('user_integrations')
-        .update({ plex_token: null, plex_username: null })
-        .eq('user_id', user.id)
+      const { error } = await admin().from('user_integrations').update({ plex_token: null, plex_username: null }).eq('user_id', user.id)
       if (error) throw new HttpError(500, 'save_failed')
       return json({ linked: false })
     }

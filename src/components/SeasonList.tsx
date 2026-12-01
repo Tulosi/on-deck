@@ -70,6 +70,8 @@ export function SeasonList({
   const next = nextEpisode(item)
   const seen = watch?.configured && watch.found ? watch.seen : undefined
   const [confirming, setConfirming] = useState<{ season: number; episode: number; name: string } | null>(null)
+  // One episode's synopsis open at a time, across all seasons: Next up's to begin with (the one you'll watch).
+  const [synopsis, setSynopsis] = useState<string | null>(() => (next ? `${next.season}:${next.episode}` : null))
   // Room for the year after "Season N" only when some season has one, so the bars still line up.
   const withYears = seasons.some((s) => !!s.air_date)
 
@@ -93,6 +95,8 @@ export function SeasonList({
             next={next?.season === s.season_number ? next.episode : null}
             synced={synced}
             withYears={withYears}
+            synopsis={synopsis?.startsWith(`${s.season_number}:`) ? Number(synopsis.split(':')[1]) : null}
+            onSynopsis={(e) => setSynopsis((cur) => (cur === `${s.season_number}:${e}` ? null : `${s.season_number}:${e}`))}
             save={save}
           />
         ))}
@@ -102,6 +106,7 @@ export function SeasonList({
         <ConfirmDialog
           key={`${confirming.season}:${confirming.episode}`}
           title="Mark unwatched?"
+          confirmLabel={`Mark ${episodeCode(confirming)} unwatched`}
           onConfirm={() => {
             void save(tickEpisodePatch(item, confirming.season, confirming.episode, false, true))
             setConfirming(null)
@@ -130,6 +135,8 @@ function SeasonRow({
   next,
   synced,
   withYears,
+  synopsis,
+  onSynopsis,
   save,
 }: {
   item: UserItem
@@ -149,6 +156,9 @@ function SeasonRow({
   next: number | null
   synced: boolean
   withYears: boolean
+  /** The episode whose synopsis is unfolded, if it's in this season. */
+  synopsis: number | null
+  onSynopsis: (episode: number) => void
   save: Save
 }) {
   const n = s.season_number
@@ -169,6 +179,7 @@ function SeasonRow({
   const announced = item.title.details?.next_episode_to_air as
     { season_number?: number; episode_number?: number; air_date?: string } | null | undefined
   const nameOf = (e: number) => info.data?.find((x) => x.n === e)?.name || `Episode ${e}`
+  const overviewOf = (e: number) => info.data?.find((x) => x.n === e)?.overview || null
   const dateOf = (e: number): string | null => {
     const fetched = info.data?.find((x) => x.n === e)?.air_date
     if (fetched) return fetched
@@ -201,7 +212,22 @@ function SeasonRow({
 
   const held = (e: number) => holdKey(n, e) in (item.episodeOverrides ?? {})
   const startsShow = item.progress === 'wanted' && { progress: 'in_progress' as const }
-  const tick = (e: number, on: boolean) => void save({ ...patchFor(item, e, on), ...(on && startsShow) })
+  // One episode is easy to put back by hand, but also easy to tick by mistake (the name beside it is a different
+  // button), so it says what it did, with Undo.
+  const tick = (e: number, on: boolean) => {
+    const before = {
+      episodeOverrides: item.episodeOverrides ?? {},
+      progress: item.progress,
+      dates: { startedAt: item.startedAt ?? null, completedAt: item.completedAt ?? null, stalledAt: item.stalledAt ?? null },
+    }
+    void save({ ...patchFor(item, e, on), ...(on && startsShow) }, () =>
+      toast({
+        message: `Marked ${episodeCode({ season: n, episode: e })} ${on ? 'watched' : 'unwatched'}`,
+        key: item.id,
+        action: { label: 'Undo', onClick: () => void save(before) },
+      }),
+    )
+  }
   // A whole season at once is a lot to put back by hand: it gets Undo.
   const markAll = (on: boolean) => {
     // An older per-season setting ("Watched" / "Unwatched") gives way to the ticks.
@@ -289,7 +315,7 @@ function SeasonRow({
     <li>
       {ignored ? (
         // Ignored (set before episodes could be ticked): counts as done until you track it again.
-        <div className="flex min-h-10 items-center gap-3 sm:min-h-9">
+        <div className="flex min-h-11 items-center gap-3 sm:min-h-9">
           {header}
           <button type="button" onClick={track} className="hit shrink-0 text-xs text-muted hover:text-fg">
             Track
@@ -304,7 +330,7 @@ function SeasonRow({
           aria-expanded={open}
           aria-controls={listId}
           onClick={onToggle}
-          className="group flex min-h-10 w-full items-center gap-3 rounded text-left hover:[&>span:first-child]:text-accent-ink sm:min-h-9 no-press motion-safe:[&:active>*]:scale-[0.97] [&>*]:transition-[scale] [&>*]:duration-150"
+          className="group flex min-h-11 w-full items-center gap-3 rounded text-left hover:[&>span:first-child]:text-accent-ink sm:min-h-9 no-press motion-safe:[&:active>*]:scale-[0.97] [&>*]:transition-[scale] [&>*]:duration-150"
         >
           {header}
         </button>
@@ -325,9 +351,12 @@ function SeasonRow({
               const name = nameOf(e)
               const date = dateOf(e)
               const avail = availOf(e)
-              const label = (
+              const overview = loadingNames ? null : overviewOf(e)
+              const unfolded = synopsis === e && !!overview
+              const synopsisId = `s${n}e${e}-synopsis`
+              const tickMark = (
+                // Ticks sit under the season's chevron. Watched: just the check. Unwatched: a faint ring.
                 <>
-                  {/* Ticks sit under the season's chevron. Watched: just the check. Unwatched: a faint ring. */}
                   <span
                     aria-hidden="true"
                     className={clsx(
@@ -344,65 +373,92 @@ function SeasonRow({
                     <Check className="size-3" strokeWidth={2.5} />
                   </span>
                   <span className="w-5 shrink-0 text-xs text-faint tabular-nums">{String(e).padStart(2, '0')}</span>
-                  {loadingNames ? (
-                    <span aria-hidden="true" className="h-3 w-2/5 max-w-48 animate-pulse rounded bg-raised motion-reduce:animate-none" />
-                  ) : (
-                    <span
-                      title={name}
-                      className={clsx('min-w-0 flex-1 truncate text-sm', !out ? 'text-faint' : on ? 'text-muted' : 'text-fg')}
-                    >
-                      {name}
-                    </span>
-                  )}
-                  {loadingNames && <span className="sr-only">{name}</span>}
                 </>
               )
+              const nameClass = clsx('text-sm', !out ? 'text-faint' : on ? 'text-muted' : 'text-fg')
               return (
-                <li key={e} className="flex min-h-10 items-center gap-3 sm:min-h-8">
-                  {out ? (
-                    // The tick, number and name are one target: click anywhere on them to mark just this episode.
-                    <button
-                      type="button"
-                      role="checkbox"
-                      aria-checked={on}
-                      aria-label={`${episodeCode({ season: n, episode: e })} ${name}${isNext ? ' (next up)' : ''}`}
-                      title={held(e) ? `Set by hand (${server} has it as ${seen?.has(e) ? 'watched' : 'not watched'})` : undefined}
-                      onClick={() => (on && onServer(e) && seen?.has(e) && !held(e) ? onConfirmUnwatch(e, name) : tick(e, !on))}
-                      className="group flex min-h-10 min-w-0 flex-1 items-center gap-2.5 rounded text-left sm:min-h-8 no-press motion-safe:[&:active>*]:scale-[0.97] [&>*]:transition-[scale] [&>*]:duration-150"
-                    >
-                      {label}
-                    </button>
-                  ) : (
-                    <span className="flex min-w-0 flex-1 items-center gap-2.5">{label}</span>
-                  )}
-                  {/* One slot on the right: what needs doing, or else the air date. */}
-                  {avail === 'missing' ? (
-                    seerr?.requestable ? (
+                <li key={e}>
+                  <div className="flex min-h-11 items-center gap-2.5 sm:min-h-8">
+                    {out ? (
+                      // The tick and number mark just this episode; the name (next to it) unfolds the synopsis.
                       <button
                         type="button"
-                        disabled={requesting}
-                        onClick={() => void requestSeason()}
-                        aria-label={`${episodeCode({ season: n, episode: e })} isn’t on ${server}. Request Season ${n}`}
-                        className="hit shrink-0 text-xs text-warn hover:underline disabled:opacity-60"
+                        role="checkbox"
+                        aria-checked={on}
+                        aria-label={`${episodeCode({ season: n, episode: e })} ${name}${isNext ? ' (next up)' : ''}`}
+                        title={held(e) ? `Set by hand (${server} has it as ${seen?.has(e) ? 'watched' : 'not watched'})` : undefined}
+                        onClick={() => (on && onServer(e) && seen?.has(e) && !held(e) ? onConfirmUnwatch(e, name) : tick(e, !on))}
+                        className="group ring-inset flex min-h-11 shrink-0 items-center gap-2.5 rounded sm:min-h-8"
                       >
-                        {requesting ? 'Requesting…' : 'Missing · Request'}
+                        {tickMark}
                       </button>
                     ) : (
-                      <span className="shrink-0 text-xs text-warn" title={`Not on ${server}`}>
-                        Missing
+                      <span className="flex shrink-0 items-center gap-2.5">{tickMark}</span>
+                    )}
+                    {loadingNames ? (
+                      <>
+                        <span
+                          aria-hidden="true"
+                          className="h-3 w-2/5 max-w-48 animate-pulse rounded bg-raised motion-reduce:animate-none"
+                        />
+                        <span className="sr-only">{name}</span>
+                        <span className="flex-1" />
+                      </>
+                    ) : overview ? (
+                      <button
+                        type="button"
+                        aria-expanded={unfolded}
+                        aria-controls={synopsisId}
+                        onClick={() => onSynopsis(e)}
+                        title={unfolded ? undefined : name}
+                        className={clsx(
+                          'min-h-11 min-w-0 flex-1 rounded text-left hover:text-accent-ink sm:min-h-8',
+                          nameClass,
+                          unfolded ? 'py-1.5' : 'truncate',
+                        )}
+                      >
+                        {name}
+                      </button>
+                    ) : (
+                      <span title={name} className={clsx('min-w-0 flex-1 truncate', nameClass)}>
+                        {name}
                       </span>
-                    )
-                  ) : avail === 'requested' ? (
-                    <span className="shrink-0 text-xs text-muted">Requested</span>
-                  ) : loadingNames ? (
-                    <span aria-hidden="true" className="h-3 w-10 shrink-0 animate-pulse rounded bg-raised motion-reduce:animate-none" />
-                  ) : date ? (
-                    <span title={longDate(date)} className="shrink-0 text-xs text-faint tabular-nums">
-                      {out ? shortDate(date) : `Out ${shortDate(date)}`}
-                    </span>
-                  ) : !out ? (
-                    <span className="shrink-0 text-xs text-faint">Not announced</span>
-                  ) : null}
+                    )}
+                    {/* One slot on the right: what needs doing, or else the air date. */}
+                    {avail === 'missing' ? (
+                      seerr?.requestable ? (
+                        <button
+                          type="button"
+                          disabled={requesting}
+                          onClick={() => void requestSeason()}
+                          aria-label={`${episodeCode({ season: n, episode: e })} isn’t on ${server}. Request Season ${n}`}
+                          className="hit shrink-0 text-xs text-warn hover:underline disabled:opacity-60"
+                        >
+                          {requesting ? 'Requesting…' : 'Missing · Request'}
+                        </button>
+                      ) : (
+                        <span className="shrink-0 text-xs text-warn" title={`Not on ${server}`}>
+                          Missing
+                        </span>
+                      )
+                    ) : avail === 'requested' ? (
+                      <span className="shrink-0 text-xs text-muted">Requested</span>
+                    ) : loadingNames ? (
+                      <span aria-hidden="true" className="h-3 w-10 shrink-0 animate-pulse rounded bg-raised motion-reduce:animate-none" />
+                    ) : date ? (
+                      <span title={longDate(date)} className="shrink-0 text-xs text-faint tabular-nums">
+                        {out ? shortDate(date) : `Out ${shortDate(date)}`}
+                      </span>
+                    ) : !out ? (
+                      <span className="shrink-0 text-xs text-faint">Not announced</span>
+                    ) : null}
+                  </div>
+                  {overview && (
+                    // Lined up under the name. One at a time, so the list never turns into a wall of text.
+                    <p id={synopsisId} hidden={!unfolded} className="max-w-prose pr-2 pb-2.5 pl-[56px] text-sm/relaxed text-muted">
+                      {overview}
+                    </p>
+                  )}
                 </li>
               )
             })}

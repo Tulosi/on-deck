@@ -9,7 +9,7 @@ import { statusesFor, statusLabel } from '../lib/statusLabels'
 import { plexPatch } from '../../supabase/functions/_shared/plexApply.ts'
 import { plexStateOf } from '../lib/plexSync'
 import { episodeCode } from '../lib/release'
-import { upNext } from '../lib/home'
+import { nextEpisode, upNext } from '../lib/home'
 import { useKeys, useStatusKeys } from '../lib/shortcuts'
 import { toast } from '../lib/toast'
 import {
@@ -158,6 +158,13 @@ export function StatusControls({ item }: { item: UserItem }) {
           : `Marked watched up to ${episodeCode(marks.tvProgress!)}`
     void save({ progress, ...marks }, () => toast({ message, key: item.id, action: { label: 'Undo', onClick: () => void save(before) } }))
   }
+  // The episode a one-tap "Mark watched" saves. While the server syncs the show it's still offered (quieter): a
+  // tick held by hand, as in the episode list, until the server agrees.
+  const markable = (): { season: number; episode: number } | null => {
+    const u = upNext(item)
+    if (u.watchable) return u.watchable
+    return plexSyncActive && u.note === 'Out now' ? nextEpisode(item) : null
+  }
   // Next episode watched, from the button or W. Undo puts back the episode (and status) from before.
   const markNext = (ep: { season: number; episode: number }) => {
     const before = {
@@ -166,7 +173,10 @@ export function StatusControls({ item }: { item: UserItem }) {
       progress: item.progress,
       dates: datesOf(item),
     }
-    void save({ ...watchEpisodePatch(item, ep), ...(item.progress === 'wanted' && { progress: 'in_progress' as const }) }, () =>
+    const w = plexWatch.data
+    const onServer = !!(w?.configured && w.found && w.have?.[ep.season]?.includes(ep.episode))
+    const patch = plexSyncActive ? tickEpisodePatch(item, ep.season, ep.episode, true, onServer) : watchEpisodePatch(item, ep)
+    void save({ ...patch, ...(item.progress === 'wanted' && { progress: 'in_progress' as const }) }, () =>
       toast({ message: `Marked ${episodeCode(ep)} watched`, key: item.id, action: { label: 'Undo', onClick: () => void save(before) } }),
     )
   }
@@ -178,9 +188,9 @@ export function StatusControls({ item }: { item: UserItem }) {
       return true
     }
     if (key.toLowerCase() === 'w' && type === 'tv') {
-      const next = upNext(item)
-      if (!next.watchable || item.progress === 'dropped' || next.note === 'Last watched') return
-      markNext(next.watchable)
+      const ep = markable()
+      if (!ep || item.progress === 'dropped') return
+      markNext(ep)
       return true
     }
   })
@@ -261,7 +271,9 @@ export function StatusControls({ item }: { item: UserItem }) {
         />
       )}
 
-      {type === 'tv' && <NextUp item={item} mark={markNext} watch={plexWatch.data} sourceName={plexWatch.name} />}
+      {type === 'tv' && (
+        <NextUp item={item} ep={markable()} synced={plexSyncActive} mark={markNext} watch={plexWatch.data} sourceName={plexWatch.name} />
+      )}
       {asking && (
         <ConfirmDialog
           title={`Mark ${asking.left === 1 ? '1 episode' : `${asking.left} episodes`} watched?`}

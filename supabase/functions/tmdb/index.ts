@@ -6,7 +6,7 @@
 //                                                 a title that's already cached.
 //   POST { action: 'providers', tmdbId, mediaType, country } → where to stream (subscription / free) there
 //   POST { action: 'provider-list', country }                 → all streaming services in that country
-//   POST { action: 'season', tmdbId, season }                 → that season's episodes: [{ n, name, air_date }]
+//   POST { action: 'season', tmdbId, season }                 → that season's episodes: [{ n, name, air_date, overview }]
 //                                                               (nothing is stored)
 // The caller then creates their own user_items row (RLS-protected) pointing at that title.
 // Requires secret: TMDB_READ_TOKEN. Caller must be signed in.
@@ -239,6 +239,7 @@ serve(async (req) => {
       n: Number(e.episode_number),
       name: typeof e.name === 'string' ? e.name : null,
       air_date: typeof e.air_date === 'string' && e.air_date ? e.air_date : null,
+      overview: typeof e.overview === 'string' && e.overview.trim() ? e.overview.trim() : null,
     }))
     return json({ episodes })
   }

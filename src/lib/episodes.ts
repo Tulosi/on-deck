@@ -1,4 +1,4 @@
-// TV: one season's episode names and air dates from TMDB, for the episode list in the Tracking card.
+// TV: one season's episode names, air dates and synopses from TMDB, for the episode list in the Tracking card.
 import { useQuery } from '@tanstack/react-query'
 import { useAuth } from './auth'
 import { callFn, tmdbRef } from './integrations'
@@ -9,6 +9,8 @@ export interface EpisodeInfo {
   n: number
   name: string | null
   air_date: string | null
+  /** TMDB's short synopsis; null when there isn't one (or the function predates it). */
+  overview?: string | null
 }
 
 /**

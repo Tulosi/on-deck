@@ -280,11 +280,17 @@ export function TvProgressSection({
  */
 export function NextUp({
   item,
+  ep,
+  synced = false,
   mark,
   watch,
   sourceName = 'Plex',
 }: {
   item: UserItem
+  /** The episode "Mark watched" saves, when it's offered. */
+  ep: { season: number; episode: number } | null
+  /** The server is syncing the show: the button is still there, but quieter (sync usually does it for you). */
+  synced?: boolean
   mark: (ep: { season: number; episode: number }) => void
   /** The tracking server's answer, to say when the episode isn't on it. */
   watch?: PlexWatch
@@ -295,7 +301,6 @@ export function NextUp({
   // Its name, from the same per-season list the episode breakdown uses (cached, so unfolding it costs nothing).
   const info = useSeasonEpisodes(item.title, at?.season ?? 0, !!at && !!next.value)
   if (!next.value || item.progress === 'dropped' || next.note === 'Last watched') return null
-  const ep = next.watchable
   const name = at ? info.data?.find((e) => e.n === at.episode)?.name : null
   const have = watch?.configured && watch.found ? watch.have : undefined
   // Out, but not on your server: worth saying instead of "Out now".
@@ -324,7 +329,10 @@ export function NextUp({
           onClick={() => mark(ep)}
           aria-keyshortcuts="w"
           title="Mark watched (W)"
-          className="mt-3 h-11 w-full rounded-md bg-accent px-4 text-sm font-semibold text-accent-fg hover:brightness-105 active:scale-[0.98] sm:w-auto"
+          className={clsx(
+            'mt-3 h-11 w-full rounded-md px-4 text-sm active:scale-[0.98] sm:w-auto',
+            synced ? 'border border-line text-fg hover:bg-raised' : 'bg-accent font-semibold text-accent-fg hover:brightness-105',
+          )}
         >
           Mark {episodeCode(ep)} watched
         </button>

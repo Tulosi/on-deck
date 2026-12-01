@@ -27,6 +27,8 @@ export function ConfirmDialog({
   })
   useEffect(() => {
     const d = ref.current
+    // Where focus was (the tick, the status button): it goes back there when the dialog closes, not to the page.
+    const from = document.activeElement instanceof HTMLElement ? document.activeElement : null
     if (d && !d.open) d.showModal()
     // The answer you came for is the main button: start there (showModal would pick Close, the first one).
     d?.querySelector<HTMLButtonElement>('[data-confirm]')?.focus()
@@ -36,7 +38,12 @@ export function ConfirmDialog({
       close.current()
     }
     d?.addEventListener('cancel', cancel)
-    return () => d?.removeEventListener('cancel', cancel)
+    return () => {
+      d?.removeEventListener('cancel', cancel)
+      // Closed first: while it's open as a modal, everything outside it is inert and can't take focus.
+      if (d?.open) d.close()
+      if (from?.isConnected) from.focus({ preventScroll: true })
+    }
   }, [])
   return (
     <dialog

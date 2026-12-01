@@ -53,9 +53,16 @@ function Row({ n, onOpen }: { n: Notification; onOpen: () => void }) {
   )
 }
 
+/**
+ * The inbox shows the newest this many; older ones drop off (and out of the unread count) as new ones come in.
+ * They stay stored: the daily job reads them to alert about each thing once, so deleting them could repeat alerts.
+ */
+const SHOWN = 10
+
 /** Top-bar bell: unread count + inbox of release, availability and price alerts. */
 export function NotificationBell() {
-  const { data: list = [] } = useNotifications()
+  const { data = [] } = useNotifications()
+  const list = data.slice(0, SHOWN)
   const markRead = useMarkRead()
   const [open, setOpen] = useState(false)
   const wrapper = useRef<HTMLDivElement>(null)

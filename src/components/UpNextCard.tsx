@@ -10,7 +10,7 @@ import type { UserItem } from '../types'
 import { episodeCode, upNext } from '../lib/home'
 import { useUpdateItem } from '../lib/library'
 import { useAuth } from '../lib/auth'
-import { useServerLink } from '../lib/integrations'
+import { usePlexWatch, useServerLink } from '../lib/integrations'
 import { markWatched } from '../lib/markWatched'
 import { serverLabel } from '../lib/servers'
 import { gameSourceName, playedOf } from '../lib/gameSource'
@@ -269,8 +269,14 @@ function movieFacts(item: UserItem) {
 }
 
 /** One card: cover, the next step set large, plain facts and the actions. */
-function UpNextCard({ item, lead, onDismiss }: { item: UserItem; lead: boolean; onDismiss?: (item: UserItem) => void }) {
+function UpNextCard({ item: stored, lead, onDismiss }: { item: UserItem; lead: boolean; onDismiss?: (item: UserItem) => void }) {
   const { user } = useAuth()
+  // Ask Plex itself, as the title page does. The stored status comes from Seerr, which says "processing" while a
+  // requested season is still arriving, so a show you watch on Plex could get Mark watched instead of Open in Plex
+  // (and its ticks would then be overwritten by Plex sync anyway). Cached, and only asked once Plex is linked.
+  const plexWatch = usePlexWatch(stored.title)
+  const onPlexNow = stored.plex !== 'available' && !!(plexWatch.data?.configured && plexWatch.data.found)
+  const item: UserItem = onPlexNow ? { ...stored, plex: 'available' } : stored
   const { title } = item
   const next = upNext(item)
   const book = title.mediaType === 'book' && !next.value ? bookFacts(item) : null
@@ -281,7 +287,7 @@ function UpNextCard({ item, lead, onDismiss }: { item: UserItem; lead: boolean; 
       {onDismiss && (
         <DismissButton
           label={`Dismiss ${title.title} from Up next`}
-          onClick={() => onDismiss(item)}
+          onClick={() => onDismiss(stored)}
           className="absolute top-2 right-2 z-10"
         />
       )}

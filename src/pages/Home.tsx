@@ -8,7 +8,7 @@ import { ContinueList, WeekList } from '../components/HomeLists'
 import { SyncLine } from '../components/SyncLine'
 import { RateFinished } from '../components/RateFinished'
 import { ImportPrompts } from '../components/ImportPrompts'
-import { DEFAULT_DEAL_PCT, continueItems, upNextItems, recentlyStalled, deals, readyToStart, thisWeek } from '../lib/home'
+import { DEFAULT_DEAL_PCT, continueItems, upNextItems, readyNow, recentlyStalled, deals, readyToStart, thisWeek } from '../lib/home'
 import { useItems } from '../lib/library'
 import { useProfile } from '../lib/integrations'
 import { useNewForYou } from '../lib/newForYou'
@@ -71,10 +71,11 @@ export function Home() {
   // Leaving them out before picking means the next title moves up into Up next.
   const active = items.filter((i) => i.progress !== 'in_progress' || !gone.hidden('progress', i, progressSig(i)))
   const cont = continueItems(active)
-  // Up next takes the best few; Continue lists the rest of what's in progress.
+  // Up next takes the best few; Continue lists the rest of what's in progress that you can pick up now. A show
+  // waiting on its next episode (caught up, even with earlier gaps) has nothing to continue until that one is out.
   const up = upNextItems(active)
   const upIds = new Set(up.map((i) => i.id))
-  const rest = cont.filter((i) => !upIds.has(i.id))
+  const rest = cont.filter((i) => !upIds.has(i.id) && readyNow(i))
   const week = thisWeek(items)
   // Ready to start: back if it turns up somewhere new (a service, your server, owned) or its priority is set again.
   const readySig = (i: UserItem) =>

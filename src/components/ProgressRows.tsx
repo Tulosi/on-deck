@@ -5,6 +5,7 @@ import { upNext } from '../lib/home'
 import { hoursToBeat } from '../lib/filters'
 import { markWatched } from '../lib/markWatched'
 import { useUpdateItem } from '../lib/library'
+import { usePlexWatch } from '../lib/integrations'
 import { episodeCode, releaseInfo, releaseLong } from '../lib/release'
 import { seasonsOf } from '../lib/seasons'
 import { onServer, requestedLabel, serverLabel, serversChecked } from '../lib/servers'
@@ -127,79 +128,76 @@ function MarkButton({
  * the step) on the right, the bar underneath. The whole row opens the title.
  */
 export function ProgressRows({ items }: { items: UserItem[] }) {
-  const update = useUpdateItem()
   return (
     <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface">
-      {items.map((item) => {
-        const { title } = item
-        const line = lineFor(item)
-        const Icon = typeIcon[title.mediaType]
-        const opinion = item.favourite ? Star : item.verdict === 'liked' ? ThumbsUp : item.verdict === 'disliked' ? ThumbsDown : null
-        const OpinionIcon = opinion
-        return (
-          <li
-            key={item.id}
-            className="group relative grid grid-cols-[1rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 px-3 py-2.5 hover:bg-raised/50 sm:px-4 md:grid-cols-[1rem_minmax(0,1fr)_6.5rem_minmax(0,11rem)_7rem_5.5rem]"
-          >
-            <Icon className="size-4 text-faint" strokeWidth={1.75} />
-
-            <div className="min-w-0">
-              {/* The whole row opens the title (the link's ::after covers it); the Mark button sits above. */}
-              <Link
-                to={`/title/${title.id}`}
-                className="flex min-w-0 items-center gap-1.5 text-sm font-medium text-fg group-hover:underline after:absolute after:inset-0"
-              >
-                <span className="truncate">{title.title}</span>
-                {OpinionIcon && (
-                  <OpinionIcon
-                    aria-label={item.favourite ? 'Favourite' : item.verdict === 'liked' ? 'Liked' : 'Didn’t like'}
-                    className={clsx(
-                      'size-3.5 shrink-0',
-                      item.favourite ? 'fill-accent text-accent' : item.verdict === 'liked' ? 'text-good' : 'text-bad',
-                    )}
-                  />
-                )}
-              </Link>
-              {/* Phone: what's next sits under the title. */}
-              <p className={clsx('truncate text-xs md:hidden', line.ready ? 'text-good' : 'text-muted')}>
-                {line.next ?? title.byline ?? ' '}
-              </p>
-              <p className="hidden truncate text-xs text-muted md:block">{title.byline ?? title.year ?? ' '}</p>
-            </div>
-
-            <div className="flex items-center justify-end gap-3 md:justify-start">
-              <p className={clsx('text-sm text-fg', line.words ? 'whitespace-nowrap' : 'font-mono tabular-nums')}>{line.where ?? ''}</p>
-              {/* Phone: the one-tap step sits beside where you are. */}
-              {line.mark && (
-                <MarkButton
-                  className="md:hidden"
-                  onClick={() => markWatched(update, item, line.mark!)}
-                  ep={line.mark}
-                  title={title.title}
-                />
-              )}
-            </div>
-
-            <p className={clsx('hidden truncate text-xs md:block', line.ready ? 'text-good' : 'text-muted')}>{line.next ?? ''}</p>
-
-            {/* Thin bar: under the row on phones, its own column on wider screens. */}
-            <div className={clsx('col-span-2 col-start-2 md:col-span-1 md:col-start-auto', !line.bar && 'max-md:hidden')}>
-              {line.bar && (
-                <div role="img" aria-label={line.bar.label} className="h-1 overflow-hidden rounded-full bg-line">
-                  <div
-                    className="h-full rounded-full bg-fg/70"
-                    style={{ width: `${Math.round((line.bar.done / line.bar.total) * 100)}%` }}
-                  />
-                </div>
-              )}
-            </div>
-
-            <div className="hidden justify-end md:flex">
-              {line.mark && <MarkButton onClick={() => markWatched(update, item, line.mark!)} ep={line.mark} title={title.title} />}
-            </div>
-          </li>
-        )
-      })}
+      {items.map((item) => (
+        <ProgressRow key={item.id} item={item} />
+      ))}
     </ul>
+  )
+}
+
+function ProgressRow({ item: stored }: { item: UserItem }) {
+  const update = useUpdateItem()
+  // A row that would offer Mark watched asks Plex itself whether it has the show (as the title page does). Seerr
+  // says "processing" while a requested season is still arriving, so a show you watch on Plex could otherwise get
+  // Mark watched, and its ticks would then be overwritten by Plex sync anyway. Only those few rows ask.
+  const plexWatch = usePlexWatch(stored.title, !!lineFor(stored).mark && stored.plexSync !== false)
+  const onPlexNow = stored.plex !== 'available' && !!(plexWatch.data?.configured && plexWatch.data.found)
+  const item: UserItem = onPlexNow ? { ...stored, plex: 'available' } : stored
+  const { title } = item
+  const line = lineFor(item)
+  const Icon = typeIcon[title.mediaType]
+  const opinion = item.favourite ? Star : item.verdict === 'liked' ? ThumbsUp : item.verdict === 'disliked' ? ThumbsDown : null
+  const OpinionIcon = opinion
+  return (
+    <li className="group relative grid grid-cols-[1rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 px-3 py-2.5 hover:bg-raised/50 sm:px-4 md:grid-cols-[1rem_minmax(0,1fr)_6.5rem_minmax(0,11rem)_7rem_5.5rem]">
+      <Icon className="size-4 text-faint" strokeWidth={1.75} />
+
+      <div className="min-w-0">
+        {/* The whole row opens the title (the link's ::after covers it); the Mark button sits above. */}
+        <Link
+          to={`/title/${title.id}`}
+          className="flex min-w-0 items-center gap-1.5 text-sm font-medium text-fg group-hover:underline after:absolute after:inset-0"
+        >
+          <span className="truncate">{title.title}</span>
+          {OpinionIcon && (
+            <OpinionIcon
+              aria-label={item.favourite ? 'Favourite' : item.verdict === 'liked' ? 'Liked' : 'Didn’t like'}
+              className={clsx(
+                'size-3.5 shrink-0',
+                item.favourite ? 'fill-accent text-accent' : item.verdict === 'liked' ? 'text-good' : 'text-bad',
+              )}
+            />
+          )}
+        </Link>
+        {/* Phone: what's next sits under the title. */}
+        <p className={clsx('truncate text-xs md:hidden', line.ready ? 'text-good' : 'text-muted')}>{line.next ?? title.byline ?? ' '}</p>
+        <p className="hidden truncate text-xs text-muted md:block">{title.byline ?? title.year ?? ' '}</p>
+      </div>
+
+      <div className="flex items-center justify-end gap-3 md:justify-start">
+        <p className={clsx('text-sm text-fg', line.words ? 'whitespace-nowrap' : 'font-mono tabular-nums')}>{line.where ?? ''}</p>
+        {/* Phone: the one-tap step sits beside where you are. */}
+        {line.mark && (
+          <MarkButton className="md:hidden" onClick={() => markWatched(update, item, line.mark!)} ep={line.mark} title={title.title} />
+        )}
+      </div>
+
+      <p className={clsx('hidden truncate text-xs md:block', line.ready ? 'text-good' : 'text-muted')}>{line.next ?? ''}</p>
+
+      {/* Thin bar: under the row on phones, its own column on wider screens. */}
+      <div className={clsx('col-span-2 col-start-2 md:col-span-1 md:col-start-auto', !line.bar && 'max-md:hidden')}>
+        {line.bar && (
+          <div role="img" aria-label={line.bar.label} className="h-1 overflow-hidden rounded-full bg-line">
+            <div className="h-full rounded-full bg-fg/70" style={{ width: `${Math.round((line.bar.done / line.bar.total) * 100)}%` }} />
+          </div>
+        )}
+      </div>
+
+      <div className="hidden justify-end md:flex">
+        {line.mark && <MarkButton onClick={() => markWatched(update, item, line.mark!)} ep={line.mark} title={title.title} />}
+      </div>
+    </li>
   )
 }

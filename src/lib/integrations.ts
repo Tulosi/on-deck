@@ -482,14 +482,17 @@ export type PlexWatch =
       movie?: { state: 'watched' | 'in_progress' | 'unwatched'; percent: number }
     }
 
-/** The user's Plex watch state for a show (last watched episode) or movie. Only runs once Plex is linked. */
-export function usePlexWatch(title: Title) {
+/**
+ * The user's Plex watch state for a show (last watched episode) or movie. Only runs once Plex is linked, and only
+ * when `ask` (lists ask just for the rows that need it).
+ */
+export function usePlexWatch(title: Title, ask = true) {
   const { user } = useAuth()
   const plex = usePlexStatus()
   const ref = tmdbRef(title)
   return useQuery({
     queryKey: ['plex-watch', user?.id, ref?.mediaType, ref?.tmdbId],
-    enabled: !!user && !!ref && !!plex.data?.linked,
+    enabled: ask && !!user && !!ref && !!plex.data?.linked,
     staleTime: 10 * 60_000,
     retry: false,
     queryFn: () =>

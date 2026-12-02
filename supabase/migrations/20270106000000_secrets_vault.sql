@@ -4,7 +4,7 @@
 -- functions below, which only the service role (the edge functions) may call.
 --
 -- Step 1 of 2: copy the values into Vault and keep the old columns, so the functions deployed before this change
--- keep working until the new ones are out. 20270106000001 copies anything written in between and drops them.
+-- keep working until the new ones are out. 20270107000000 copies anything written in between and drops them.
 
 create or replace function public.user_secrets_get(p_user uuid) returns jsonb
 language sql

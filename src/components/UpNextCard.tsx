@@ -10,7 +10,7 @@ import type { UserItem } from '../types'
 import { episodeCode, upNext } from '../lib/home'
 import { useUpdateItem } from '../lib/library'
 import { useAuth } from '../lib/auth'
-import { usePlexWatch, useServerLink } from '../lib/integrations'
+import { usePlexWatch, useServerLinkState } from '../lib/integrations'
 import { markWatched } from '../lib/markWatched'
 import { serverLabel } from '../lib/servers'
 import { gameSourceName, playedOf } from '../lib/gameSource'
@@ -277,6 +277,8 @@ function UpNextCard({ item: stored, lead, onDismiss }: { item: UserItem; lead: b
   const plexWatch = usePlexWatch(stored)
   const onPlexNow = stored.plex !== 'available' && !!(plexWatch.data?.configured && plexWatch.data.found)
   const item: UserItem = onPlexNow ? { ...stored, plex: 'available' } : stored
+  // Until Plex answers, the button could be the wrong one (Mark watched for a show Plex tracks): hold it back.
+  const plexPending = stored.plex !== 'available' && plexWatch.isLoading
   const { title } = item
   const next = upNext(item)
   const book = title.mediaType === 'book' && !next.value ? bookFacts(item) : null
@@ -344,14 +346,14 @@ function UpNextCard({ item: stored, lead, onDismiss }: { item: UserItem; lead: b
       {user &&
       (item.title.mediaType === 'tv' || item.title.mediaType === 'movie') &&
       (item.plex === 'available' || item.jellyfin === 'available' || item.watchSource === 'jellyfin') ? (
-        <ActionsWithServer item={item} lead={lead} />
+        <ActionsWithServer item={item} lead={lead} pending={plexPending} />
       ) : item.title.mediaType === 'game' && item.title.steamAppId ? (
         <Actions item={item} lead={lead} open={steamStore(item.title.steamAppId)} launch={gameLaunch(item)} />
       ) : item.title.mediaType === 'game' && gameLaunch(item) ? (
         // On GOG only (no Steam store page): opening it in GOG Galaxy is the main action.
         <Actions item={item} lead={lead} open={gameLaunch(item)} />
       ) : (
-        <Actions item={item} lead={lead} />
+        <Actions item={item} lead={lead} pending={plexPending} />
       )}
     </div>
   )
@@ -409,9 +411,16 @@ function Facts({ item }: { item: UserItem }) {
 }
 
 /** On your media server: open it on the server that tracks it (Plex, Jellyfin or Emby). */
-function ActionsWithServer({ item, lead }: { item: UserItem; lead: boolean }) {
-  const server = useServerLink(item)
-  return <Actions item={item} lead={lead} open={server ? { label: `Open in ${server.name}`, href: server.href } : undefined} />
+function ActionsWithServer({ item, lead, pending }: { item: UserItem; lead: boolean; pending?: boolean }) {
+  const { link: server, pending: linkPending } = useServerLinkState(item)
+  return (
+    <Actions
+      item={item}
+      lead={lead}
+      pending={pending || linkPending}
+      open={server ? { label: `Open in ${server.name}`, href: server.href } : undefined}
+    />
+  )
 }
 
 const lemon =
@@ -432,14 +441,23 @@ function Actions({
   lead,
   open,
   launch,
+  pending,
 }: {
   item: UserItem
   lead: boolean
   open?: { label: string; short?: string; href: string }
   launch?: { label: string; short?: string; href: string }
+  /** Still finding out which button is right: keep its place, show none, so it never swaps in front of you. */
+  pending?: boolean
 }) {
-  const primary = lead ? lemon : quietMain
   const update = useUpdateItem()
+  if (pending)
+    return (
+      <div className="flex border-t border-line px-4 py-3" aria-hidden="true">
+        <div className="h-11" />
+      </div>
+    )
+  const primary = lead ? lemon : quietMain
   const { title } = item
   // Signed out, this marks the sample (the sandbox), so it works there too.
   const ep = upNext(item).watchable

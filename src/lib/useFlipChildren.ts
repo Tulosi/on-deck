@@ -7,6 +7,8 @@ const EASE = 'cubic-bezier(0.23, 1, 0.32, 1)'
  * where they were to where they are now, and one that's added fades in. Positions are read relative to the container
  * (give it `relative`), so scrolling between changes doesn't throw them off. Nothing moves with reduced motion.
  * Takes the element itself (from a callback ref), so it starts watching whenever the container mounts.
+ * Only changes you cause move (a click or key press in the last couple of seconds: Clear all, Dismiss, Undo). Rows
+ * arriving as data loads just take their places, so a page opens with everything already where it belongs.
  */
 export function useFlipChildren(box: HTMLElement | null) {
   useLayoutEffect(() => {
@@ -20,9 +22,15 @@ export function useFlipChildren(box: HTMLElement | null) {
     }
     measure()
 
+    let input = -Infinity
+    const onInput = () => (input = performance.now())
+    document.addEventListener('pointerdown', onInput, true)
+    document.addEventListener('keydown', onInput, true)
+
     const mo = new MutationObserver((records) => {
       const added = new Set(records.flatMap((r) => [...r.addedNodes]))
-      if (!reduce.matches) {
+      const byYou = performance.now() - input < 2000
+      if (byYou && !reduce.matches) {
         const moves: Animation[] = []
         for (const el of box.children) {
           const was = last.get(el)
@@ -55,6 +63,8 @@ export function useFlipChildren(box: HTMLElement | null) {
     const ro = new ResizeObserver(measure)
     ro.observe(box)
     return () => {
+      document.removeEventListener('pointerdown', onInput, true)
+      document.removeEventListener('keydown', onInput, true)
       mo.disconnect()
       ro.disconnect()
     }

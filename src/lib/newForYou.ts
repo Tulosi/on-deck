@@ -56,6 +56,7 @@ export function useNewSince(): {
   dismissed: Dismissed
   clear: () => void
   dismiss: (item: UserItem) => void
+  loaded: boolean
 } {
   const { user } = useAuth()
   const queryClient = useQueryClient()
@@ -125,6 +126,8 @@ export function useNewSince(): {
   const loaded = q.data !== undefined || q.isError
   return {
     since: loaded ? sinceFrom(q.data?.cleared ?? null) : null,
+    // Nothing to wait for signed out.
+    loaded: loaded || !user || !supabase,
     cleared: q.data?.cleared ?? null,
     dismissed: q.data?.dismissed ?? {},
     clear,
@@ -240,8 +243,9 @@ export function newForYou(items: UserItem[], notifications: Notification[], sinc
 
 /** Hook for Home: entries for the given (type-filtered) items. */
 export function useNewForYou(items: UserItem[], sample = false) {
-  const { since, cleared, dismissed, clear, dismiss } = useNewSince()
-  const { data: notifications = [] } = useNotifications()
+  const { since, cleared, dismissed, clear, dismiss, loaded: sinceKnown } = useNewSince()
+  const notes = useNotifications()
+  const notifications = notes.data ?? []
   // The sample library has no notifications, so it shows a fixed pair until Clear all.
   const entries = sample
     ? cleared
@@ -250,7 +254,9 @@ export function useNewForYou(items: UserItem[], sample = false) {
     : since
       ? newForYou(items, notifications, since, dismissed)
       : []
-  return { entries, clear, dismiss, since }
+  // Everything the row needs is in (or failed): Home waits for it, so the row doesn't arrive late and push others.
+  const loaded = sample || (sinceKnown && !notes.isLoading)
+  return { entries, clear, dismiss, since, loaded }
 }
 
 /** Two believable "new for you" reasons from the sample titles, so the sandbox shows the row. */

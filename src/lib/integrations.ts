@@ -575,12 +575,21 @@ export function useTrackedWatch(item: { title: Title; watchSource?: WatchSource;
  * "Track from" choice), else Plex, else Jellyfin/Emby, whichever has a link. Same order as pickSource.
  * Uses the links the availability check saved; only asks the servers live when one isn't saved yet.
  */
-export function useServerLink(
-  item:
-    | { title: Title; plex?: string | null; jellyfin?: string | null; plexLink?: string; jellyfinLink?: string; watchSource?: WatchSource }
-    | null
-    | undefined,
-): { href: string; name: string } | undefined {
+export function useServerLink(item: ServerLinkItem | null | undefined): { href: string; name: string } | undefined {
+  return useServerLinkState(item).link
+}
+
+type ServerLinkItem = {
+  title: Title
+  plex?: string | null
+  jellyfin?: string | null
+  plexLink?: string
+  jellyfinLink?: string
+  watchSource?: WatchSource
+}
+
+/** useServerLink, plus `pending` while a live lookup for the link is still out (so a button can wait for it). */
+export function useServerLinkState(item: ServerLinkItem | null | undefined): { link?: { href: string; name: string }; pending: boolean } {
   const onScreen = !!item && (item.title.mediaType === 'tv' || item.title.mediaType === 'movie')
   const wantsJf = item?.watchSource === 'jellyfin'
   const onPlex = onScreen && item!.plex === 'available'
@@ -595,7 +604,10 @@ export function useServerLink(
   const jfUrl = item?.jellyfinLink ?? (jf.data?.configured && jf.data.found ? jf.data.itemUrl : undefined)
   const plexLink = onPlex && plexUrl ? { href: plexUrl, name: 'Plex' } : undefined
   const jfLink = onJf && jfUrl ? { href: jfUrl, name: jfName() } : undefined
-  return wantsJf ? (jfLink ?? plexLink) : (plexLink ?? jfLink)
+  return {
+    link: wantsJf ? (jfLink ?? plexLink) : (plexLink ?? jfLink),
+    pending: (needPlex && seerr.isLoading) || (needJf && jf.isLoading),
+  }
 }
 
 export type Availability =

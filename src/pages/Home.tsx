@@ -54,8 +54,9 @@ export function Home() {
   // Up next, Continue, Next 7 days, Ready to start and Deals: dismissed titles stay off until something new happens.
   const gone = useHomeDismissed()
 
-  // Also wait for what you've dismissed, so dismissed titles don't flash up and then leave.
-  if (isLoading || !gone.loaded) return <HomeSkeleton />
+  // Also wait for what you've dismissed (so dismissed titles don't flash up and then leave) and for New for you (so it
+  // doesn't arrive late and push Pick it back up? over).
+  if (isLoading || !gone.loaded || !fresh.loaded) return <HomeSkeleton />
   if (error)
     return <p className="py-16 text-center text-sm text-bad">{plainError(error, 'Couldn’t load your list. Try reloading the page.')}</p>
 

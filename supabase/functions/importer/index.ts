@@ -20,6 +20,7 @@
 import { admin, HttpError, json, requireUser, secret, serve } from '../_shared/http.ts'
 import { GOG_SOURCE, igdbForStore, STEAM_SOURCE } from '../_shared/igdb.ts'
 import { gogLibrary } from '../_shared/gog.ts'
+import { readIntegration } from '../_shared/integrations.ts'
 import { JellyfinError, productName, watchedHistory } from '../_shared/jellyfinApi.ts'
 import { loadIntegration } from '../_shared/plex.ts'
 import { plexGet, servers } from '../_shared/plexServers.ts'
@@ -479,11 +480,7 @@ async function plexCandidates(userId: string) {
 }
 
 async function jellyfinCandidates(userId: string) {
-  const { data } = await admin()
-    .from('user_integrations')
-    .select('jellyfin_url, jellyfin_token, jellyfin_user_id, jellyfin_product')
-    .eq('user_id', userId)
-    .maybeSingle()
+  const data = await readIntegration(userId, 'jellyfin_url, jellyfin_token, jellyfin_user_id, jellyfin_product')
   if (!data?.jellyfin_url || !data.jellyfin_token || !data.jellyfin_user_id) return { candidates: [], note: 'not_linked' as const }
   let history
   try {

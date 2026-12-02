@@ -15,7 +15,8 @@
 // requested: an open request exists (pending approval or approved/downloading). Independent of status,
 //            so "partly on Plex + the rest requested" keeps its Open in Plex link.
 // Caller must be signed in. Neither the Plex token nor Seerr's session cookie is ever returned.
-import { admin, HttpError, json, requireUser, serve } from '../_shared/http.ts'
+import { HttpError, json, requireUser, serve } from '../_shared/http.ts'
+import { readIntegration, writeIntegration } from '../_shared/integrations.ts'
 import { checkSeerrUrl, loadIntegration } from '../_shared/plex.ts'
 import { authHeaders, details, keyAuth, keyUser, login, mapStatus, seerrFetch, type SeerrAuth } from '../_shared/seerr.ts'
 
@@ -102,15 +103,8 @@ serve(async (req) => {
   const user = await requireUser(req)
   const body = (await req.json().catch(() => null)) as Record<string, unknown> | null
   const integ = await loadIntegration(user.id)
-  const db = admin()
-  const loadJf = async () =>
-    (
-      await db
-        .from('user_integrations')
-        .select('jellyfin_user_id, jellyfin_seerr_url, jellyfin_seerr_key, jellyfin_seerr_user, jellyfin_seerr_user_name')
-        .eq('user_id', user.id)
-        .maybeSingle()
-    ).data
+  const loadJf = () =>
+    readIntegration(user.id, 'jellyfin_user_id, jellyfin_seerr_url, jellyfin_seerr_key, jellyfin_seerr_user, jellyfin_seerr_user_name')
 
   if (body?.action === 'jellyfin-connect') {
     const base = checkSeerrUrl(String(body.seerrUrl ?? ''))
@@ -118,22 +112,20 @@ serve(async (req) => {
     if (!key) throw new HttpError(400, 'seerr_key_missing')
     const jf = await loadJf()
     const who = await keyUser(base, key, jf?.jellyfin_user_id ?? null)
-    const { error } = await db.from('user_integrations').upsert({
-      user_id: user.id,
-      jellyfin_seerr_url: base,
-      jellyfin_seerr_key: key,
-      jellyfin_seerr_user: who.id,
-      jellyfin_seerr_user_name: who.name,
-    })
-    if (error) throw new HttpError(500, 'save_failed')
+    await writeIntegration(
+      user.id,
+      { jellyfin_seerr_url: base, jellyfin_seerr_key: key, jellyfin_seerr_user: who.id, jellyfin_seerr_user_name: who.name },
+      'upsert',
+    )
     return json({ ok: true, seerrUser: who.name, matched: who.id != null })
   }
   if (body?.action === 'jellyfin-disconnect') {
-    const { error } = await db
-      .from('user_integrations')
-      .update({ jellyfin_seerr_url: null, jellyfin_seerr_key: null, jellyfin_seerr_user: null, jellyfin_seerr_user_name: null })
-      .eq('user_id', user.id)
-    if (error) throw new HttpError(500, 'save_failed')
+    await writeIntegration(user.id, {
+      jellyfin_seerr_url: null,
+      jellyfin_seerr_key: null,
+      jellyfin_seerr_user: null,
+      jellyfin_seerr_user_name: null,
+    })
     return json({ ok: true })
   }
   if (body?.action === 'jellyfin-info') {

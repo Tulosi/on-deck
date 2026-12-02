@@ -468,6 +468,9 @@ export type PlexWatch =
       configured: true
       found: true
       server: string
+      /** Plex: the server's machine id, and every one of your Plex servers that has it (your own first). */
+      serverId?: string
+      servers?: { id: string; name: string }[]
       /** Jellyfin: the item's page in Jellyfin's web app. */
       itemUrl?: string
       /** TV */
@@ -483,27 +486,41 @@ export type PlexWatch =
     }
 
 /**
- * The user's Plex watch state for a show (last watched episode) or movie. Only runs once Plex is linked, and only
- * when `ask` (lists ask just for the rows that need it).
+ * The user's Plex watch state for a show (last watched episode) or movie, from the Plex server picked for it
+ * (`plexServer`) or else the first that has it. Only runs once Plex is linked, and only when `ask` (lists ask just
+ * for the rows that need it).
  */
-export function usePlexWatch(title: Title, ask = true) {
+export function usePlexWatch(item: { title: Title; plexServer?: string }, ask = true) {
   const { user } = useAuth()
   const plex = usePlexStatus()
+  const { title, plexServer } = item
   const ref = tmdbRef(title)
   return useQuery({
-    queryKey: ['plex-watch', user?.id, ref?.mediaType, ref?.tmdbId],
+    queryKey: plexWatchKey(user?.id, ref, plexServer),
     enabled: ask && !!user && !!ref && !!plex.data?.linked,
     staleTime: 10 * 60_000,
     retry: false,
+    // Picking another server for the same title keeps the last answer on screen while the new one loads.
+    placeholderData: (previous, query) => (query?.queryKey[3] === ref?.tmdbId ? previous : undefined),
     queryFn: () =>
       callFn<PlexWatch>('plex-watch', {
         action: 'sync',
         tmdbId: ref!.tmdbId,
         title: title.title,
         mediaType: ref!.mediaType,
+        server: plexServer,
       }),
   })
 }
+
+/** The cache key for one title's Plex watch read (shared with the background sync, so neither asks twice). */
+export const plexWatchKey = (userId: string | undefined, ref: { mediaType: string; tmdbId: number } | null, server?: string) => [
+  'plex-watch',
+  userId,
+  ref?.mediaType,
+  ref?.tmdbId,
+  server ?? null,
+]
 
 /** The same read from the user's Jellyfin (same result shape). Only runs once Jellyfin is linked. */
 export function useJellyfinWatch(title: Title | null | undefined) {
@@ -523,8 +540,8 @@ export function useJellyfinWatch(title: Title | null | undefined) {
  * The watch history that tracks this title: from the server the user picked for it, else Plex, else Jellyfin
  * (whichever has it). `both`: it's on Plex and Jellyfin, so the title page offers the choice.
  */
-export function useTrackedWatch(item: { title: Title; watchSource?: WatchSource }) {
-  const plex = usePlexWatch(item.title)
+export function useTrackedWatch(item: { title: Title; watchSource?: WatchSource; plexServer?: string }) {
+  const plex = usePlexWatch(item)
   const jellyfin = useJellyfinWatch(item.title)
   const source = pickSource(item.watchSource, plex.data, jellyfin.data)
   const q = source === 'jellyfin' ? jellyfin : plex

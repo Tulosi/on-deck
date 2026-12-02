@@ -51,6 +51,7 @@ interface ItemRow {
   current_episode: number | null
   plex_sync: boolean
   watch_source: 'plex' | 'jellyfin' | 'steam' | 'gog' | null
+  plex_server: string | null
   notify: boolean | null
   rating_skipped: string[] | null
   stalled_at: string | null
@@ -119,6 +120,7 @@ function toUserItem(row: ItemRow): UserItem {
     // One column holds both choices: Plex / Jellyfin for movies and TV, Steam / GOG for games.
     watchSource: row.watch_source === 'plex' || row.watch_source === 'jellyfin' ? row.watch_source : undefined,
     gameSource: row.watch_source === 'steam' || row.watch_source === 'gog' ? row.watch_source : undefined,
+    plexServer: row.plex_server ?? undefined,
     notify: row.notify ?? true,
     ratingSkipped: row.rating_skipped ?? [],
     stalledAt: row.stalled_at ?? undefined,
@@ -201,6 +203,7 @@ export function previewItem(t: TitleRow): UserItem {
     current_episode: null,
     plex_sync: true,
     watch_source: null,
+    plex_server: null,
     notify: true,
     rating_skipped: null,
     stalled_at: null,
@@ -298,7 +301,7 @@ export function useItems() {
       const itemsReq = supabase!
         .from('user_items')
         .select(
-          'id, owned, progress, verdict, favourite, priority, notes, current_season, current_episode, plex_sync, watch_source, notify, rating_skipped, stalled_at, archived_at, completed_at, started_at, created_at, updated_at, last_activity_at, snoozed_until, past_completions, season_overrides, episode_overrides, steam_playtime_minutes, steam_last_played, gog_playtime_minutes, gog_last_played, title:titles(*)',
+          'id, owned, progress, verdict, favourite, priority, notes, current_season, current_episode, plex_sync, watch_source, plex_server, notify, rating_skipped, stalled_at, archived_at, completed_at, started_at, created_at, updated_at, last_activity_at, snoozed_until, past_completions, season_overrides, episode_overrides, steam_playtime_minutes, steam_last_played, gog_playtime_minutes, gog_last_played, title:titles(*)',
         )
         .order('created_at', { ascending: false })
       const availReq = supabase!
@@ -604,6 +607,8 @@ export interface ItemPatch {
   watchSource?: 'plex' | 'jellyfin' | null
   /** Games on both Steam and GOG: which one tracks it (null = automatic). Same column as watchSource. */
   gameSource?: 'steam' | 'gog' | null
+  /** More than one of your Plex servers has it: which one tracks it (its machine id; null = automatic). */
+  plexServer?: string | null
   /** TV: per-season completion overrides; omitted seasons are auto. */
   seasonOverrides?: Record<string, SeasonOverride>
   /** TV: single episodes marked by hand; omitted episodes follow the season and "watched up to". */
@@ -646,6 +651,7 @@ export function useUpdateItem() {
     if (patch.plexSync !== undefined) row.plex_sync = patch.plexSync
     if (patch.watchSource !== undefined) row.watch_source = patch.watchSource
     if (patch.gameSource !== undefined) row.watch_source = patch.gameSource
+    if (patch.plexServer !== undefined) row.plex_server = patch.plexServer
     if (patch.notify !== undefined) row.notify = patch.notify
     if (patch.ratingSkipped !== undefined) row.rating_skipped = patch.ratingSkipped
     if (patch.archived !== undefined) row.archived_at = patch.archived ? new Date().toISOString() : null
@@ -704,6 +710,7 @@ export function useUpdateItem() {
               ...(patch.plexSync !== undefined && { plexSync: patch.plexSync }),
               ...(patch.watchSource !== undefined && { watchSource: patch.watchSource ?? undefined }),
               ...(patch.gameSource !== undefined && { gameSource: patch.gameSource ?? undefined }),
+              ...(patch.plexServer !== undefined && { plexServer: patch.plexServer ?? undefined }),
               ...(patch.notify !== undefined && { notify: patch.notify }),
               ...(patch.ratingSkipped !== undefined && { ratingSkipped: patch.ratingSkipped }),
               ...(patch.archived !== undefined && { archivedAt: patch.archived ? new Date().toISOString() : undefined }),

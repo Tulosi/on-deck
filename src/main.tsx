@@ -1,4 +1,4 @@
-import { StrictMode, lazy } from 'react'
+import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { QueryClient } from '@tanstack/react-query'
@@ -22,9 +22,6 @@ const Login = lazyPage(() => import('./pages/Login'), 'Login')
 const ResetPassword = lazyPage(() => import('./pages/ResetPassword'), 'ResetPassword')
 const SharedList = lazyPage(() => import('./pages/SharedList'), 'SharedList')
 const Settings = lazyPage(() => import('./pages/Settings'), 'Settings')
-// Dev-only design mockup; left out of production builds.
-const ConnectionsMock = import.meta.env.DEV ? lazy(() => import('./pages/ConnectionsMock')) : null
-const EpisodesMock = import.meta.env.DEV ? lazy(() => import('./pages/EpisodesMock')) : null
 const Waitlist = lazyPage(() => import('./pages/Waitlist'), 'Waitlist')
 const SearchPage = lazyPage(() => import('./pages/Search'), 'SearchPage')
 const ImportPage = lazyPage(() => import('./pages/Import'), 'ImportPage')
@@ -90,8 +87,6 @@ createRoot(document.getElementById('root')!).render(
               <Route path="collections/:id" element={<CollectionDetail />} />
               <Route path="stats" element={<Stats />} />
               <Route path="settings" element={<Settings />} />
-              {ConnectionsMock && <Route path="mock-connections" element={<ConnectionsMock />} />}
-              {EpisodesMock && <Route path="mock-episodes" element={<EpisodesMock />} />}
               <Route path="login" element={<Login />} />
               <Route path="reset-password" element={<ResetPassword />} />
               <Route path="*" element={<NotFound />} />

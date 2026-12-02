@@ -6,6 +6,7 @@
 // again while `remaining` > 0. Due = not checked in the last 12 h, or — when `before` is given (e.g. after
 // the user changed region / services / Seerr) — checked before that moment. Caller must be signed in.
 import { admin, HttpError, json, requireUser, serve } from '../_shared/http.ts'
+import { readIntegration } from '../_shared/integrations.ts'
 import { itemUrl, libraryIndex, type JfServer } from '../_shared/jellyfinApi.ts'
 import { checkSeerrUrl, loadIntegration } from '../_shared/plex.ts'
 import { watchProviders } from '../_shared/providers.ts'
@@ -102,13 +103,10 @@ serve(async (req) => {
 
   // Jellyfin: one read of the whole library (TMDB ids) covers the batch. Null = not linked or unreachable.
   let jellyfin: Map<string, string> | null = null
-  const { data: jf } = await db
-    .from('user_integrations')
-    .select(
-      'jellyfin_url, jellyfin_token, jellyfin_user_id, jellyfin_server_id, jellyfin_product, jellyfin_seerr_url, jellyfin_seerr_key, jellyfin_seerr_user',
-    )
-    .eq('user_id', user.id)
-    .maybeSingle()
+  const jf = await readIntegration(
+    user.id,
+    'jellyfin_url, jellyfin_token, jellyfin_user_id, jellyfin_server_id, jellyfin_product, jellyfin_seerr_url, jellyfin_seerr_key, jellyfin_seerr_user',
+  )
   const jellyfinLinked = !!(jf?.jellyfin_url && jf.jellyfin_token && jf.jellyfin_user_id)
   const jfServer: JfServer | null = jellyfinLinked
     ? { url: jf!.jellyfin_url, token: jf!.jellyfin_token, deviceId: `on-deck-${user.id}`, product: jf!.jellyfin_product }

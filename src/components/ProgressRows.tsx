@@ -142,7 +142,7 @@ function ProgressRow({ item: stored }: { item: UserItem }) {
   // A row that would offer Mark watched asks Plex itself whether it has the show (as the title page does). Seerr
   // says "processing" while a requested season is still arriving, so a show you watch on Plex could otherwise get
   // Mark watched, and its ticks would then be overwritten by Plex sync anyway. Only those few rows ask.
-  const plexWatch = usePlexWatch(stored.title, !!lineFor(stored).mark && stored.plexSync !== false)
+  const plexWatch = usePlexWatch(stored, !!lineFor(stored).mark && stored.plexSync !== false)
   const onPlexNow = stored.plex !== 'available' && !!(plexWatch.data?.configured && plexWatch.data.found)
   const item: UserItem = onPlexNow ? { ...stored, plex: 'available' } : stored
   const { title } = item

@@ -62,6 +62,8 @@ export interface UserItem {
   watchSource?: 'plex' | 'jellyfin'
   /** Games on both Steam and GOG: which platform's play time and launch link it uses. Unset = Steam first, then GOG. */
   gameSource?: 'steam' | 'gog'
+  /** More than one of your Plex servers has it: which one tracks it (Plex machine id). Unset = your own servers first. */
+  plexServer?: string
   /** "Notify me": release, availability and price alerts for this title (default on). */
   notify?: boolean
   /** Home rating prompts dismissed with "Dismiss" ("title", "s2" …). */

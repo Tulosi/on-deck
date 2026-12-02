@@ -423,7 +423,9 @@ export function Settings() {
   }, [hash, loading, fetching])
 
   return (
-    <div className="max-w-2xl space-y-6">
+    // Settings reads as one 42rem column. Connections alone widens from 1024px (up to 64rem), where its items are a
+    // row of three cards that would be cramped at a third of 42rem.
+    <div className="max-w-5xl space-y-6 [&>*]:max-w-2xl lg:[&>#accounts]:max-w-none">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-fg">Settings</h1>

@@ -274,7 +274,7 @@ function UpNextCard({ item: stored, lead, onDismiss }: { item: UserItem; lead: b
   // Ask Plex itself, as the title page does. The stored status comes from Seerr, which says "processing" while a
   // requested season is still arriving, so a show you watch on Plex could get Mark watched instead of Open in Plex
   // (and its ticks would then be overwritten by Plex sync anyway). Cached, and only asked once Plex is linked.
-  const plexWatch = usePlexWatch(stored.title)
+  const plexWatch = usePlexWatch(stored)
   const onPlexNow = stored.plex !== 'available' && !!(plexWatch.data?.configured && plexWatch.data.found)
   const item: UserItem = onPlexNow ? { ...stored, plex: 'available' } : stored
   const { title } = item

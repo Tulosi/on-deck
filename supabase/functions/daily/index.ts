@@ -189,7 +189,7 @@ async function syncPlex(db: ReturnType<typeof admin>, userId: string, hasTime: (
   const { data } = await db
     .from('user_items')
     .select(
-      'id, progress, current_season, current_episode, season_overrides, episode_overrides, plex_sync, watch_source, title:titles(title, media_type, source, source_id, metadata)',
+      'id, progress, current_season, current_episode, season_overrides, episode_overrides, plex_sync, watch_source, plex_server, title:titles(title, media_type, source, source_id, metadata)',
     )
     .eq('user_id', userId)
     .neq('plex_sync', false)
@@ -205,7 +205,10 @@ async function syncPlex(db: ReturnType<typeof admin>, userId: string, hasTime: (
     if (!hasTime()) break
     const t = r.title
     const args = { action: 'sync', tmdbId: Number(t.source_id), title: t.title, mediaType: t.media_type }
-    const [plexW, jellyW] = await Promise.all([callFn('plex-watch', args, userId), callFn('jellyfin', args, userId)])
+    const [plexW, jellyW] = await Promise.all([
+      callFn('plex-watch', { ...args, server: r.plex_server ?? undefined }, userId),
+      callFn('jellyfin', args, userId),
+    ])
     n++
     const nowIso = new Date().toISOString()
     const row: Json = { plex_checked_at: nowIso }

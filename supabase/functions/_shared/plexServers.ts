@@ -6,12 +6,19 @@ import { plexHeaders } from './plex.ts'
 type Json = any
 
 export interface Server {
+  /** Plex's machine id for the server (stable; the name can change). */
+  id: string
   name: string
+  /** Yours, not shared with you. */
+  owned: boolean
   token: string
   uris: string[]
 }
 
-/** Servers this user can reach, with remote https connections first (Supabase can't reach LAN addresses). */
+/**
+ * Servers this user can reach, their own before ones shared with them, each with its remote https connections
+ * (Supabase can't reach LAN addresses).
+ */
 export async function servers(clientId: string, plexToken: string): Promise<Server[]> {
   const res = await fetch('https://plex.tv/api/v2/resources?includeHttps=1&includeRelay=1', {
     headers: plexHeaders(clientId, plexToken),
@@ -23,7 +30,9 @@ export async function servers(clientId: string, plexToken: string): Promise<Serv
   return list
     .filter((r) => String(r.provides ?? '').includes('server') && r.accessToken)
     .map((r) => ({
+      id: String(r.clientIdentifier ?? r.name),
       name: r.name,
+      owned: r.owned === true,
       token: r.accessToken,
       uris: ((r.connections ?? []) as Json[])
         .filter((c) => !c.local && c.protocol === 'https')
@@ -31,6 +40,7 @@ export async function servers(clientId: string, plexToken: string): Promise<Serv
         .map((c) => c.uri as string),
     }))
     .filter((s) => s.uris.length > 0)
+    .sort((a, b) => Number(b.owned) - Number(a.owned))
 }
 
 export async function plexGet(uri: string, path: string, token: string, timeoutMs = 6000): Promise<Json | null> {

@@ -4,8 +4,9 @@
 //   POST { action: 'status' }       → { linked, username }
 //   POST { action: 'servers' }      → { servers: [{ name, owned }] } — the Plex servers this account can use (for Settings)
 //   POST { action: 'unlink' }       → { linked: false }
-// Caller must be signed in. The Plex token is stored server-side only (user_integrations).
-import { admin, HttpError, json, requireUser, serve } from '../_shared/http.ts'
+// Caller must be signed in. The Plex token is stored server-side only (Supabase Vault, via integrations.ts).
+import { HttpError, json, requireUser, serve } from '../_shared/http.ts'
+import { readIntegration, writeIntegration } from '../_shared/integrations.ts'
 import { plexHeaders, PLEX_PRODUCT } from '../_shared/plex.ts'
 
 serve(async (req) => {
@@ -42,23 +43,17 @@ serve(async (req) => {
 
       const me = await fetch('https://plex.tv/api/v2/user', { headers: plexHeaders(clientId, pin.authToken) })
       const username = me.ok ? ((await me.json()).username ?? null) : null
-      const { error } = await admin().from('user_integrations').upsert({
-        user_id: user.id,
-        plex_token: pin.authToken,
-        plex_username: username,
-        linked_at: new Date().toISOString(),
-      })
-      if (error) throw new HttpError(500, 'save_failed')
+      await writeIntegration(user.id, { plex_token: pin.authToken, plex_username: username, linked_at: new Date().toISOString() }, 'upsert')
       return json({ linked: true, username })
     }
 
     case 'status': {
-      const { data } = await admin().from('user_integrations').select('plex_token, plex_username').eq('user_id', user.id).maybeSingle()
+      const data = await readIntegration(user.id, 'plex_token, plex_username')
       return json({ linked: !!data?.plex_token, username: data?.plex_username ?? null })
     }
 
     case 'servers': {
-      const { data } = await admin().from('user_integrations').select('plex_token').eq('user_id', user.id).maybeSingle()
+      const data = await readIntegration(user.id, 'plex_token')
       if (!data?.plex_token) return json({ servers: [] })
       const res = await fetch('https://plex.tv/api/v2/resources', {
         headers: plexHeaders(clientId, data.plex_token),
@@ -75,8 +70,7 @@ serve(async (req) => {
 
     case 'unlink': {
       // Only the Plex columns: the same row holds the Jellyfin link.
-      const { error } = await admin().from('user_integrations').update({ plex_token: null, plex_username: null }).eq('user_id', user.id)
-      if (error) throw new HttpError(500, 'save_failed')
+      await writeIntegration(user.id, { plex_token: null, plex_username: null })
       return json({ linked: false })
     }
   }

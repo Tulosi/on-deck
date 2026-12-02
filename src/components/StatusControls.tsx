@@ -66,6 +66,19 @@ export function StatusControls({ item }: { item: UserItem }) {
   const plexWatch = useTrackedWatch(item)
   // Games: play time from Steam or GOG (the one picked below when it's on both).
   const played = playedOf(item)
+  // "Track from": every server that has this title. Each of your Plex servers is its own choice ("plex:<machine id>",
+  // named when there's more than one), plus Jellyfin / Emby.
+  const plexData = plexWatch.plex.data
+  const plexOn = plexData?.configured && plexData.found ? (plexData.servers ?? [{ id: plexData.serverId ?? '', name: 'Plex' }]) : []
+  const jfData = plexWatch.jellyfin.data
+  const trackOptions = [
+    ...plexOn.map((s) => ({ value: `plex:${s.id}`, label: plexOn.length > 1 ? s.name : 'Plex' })),
+    ...(jfData?.configured && jfData.found ? [{ value: 'jellyfin', label: jfName() }] : []),
+  ]
+  const trackValue =
+    plexWatch.source === 'jellyfin'
+      ? 'jellyfin'
+      : `plex:${(plexData?.configured && plexData.found && plexData.serverId) || plexOn[0]?.id || ''}`
   const plexSyncActive = !!(plexWatch.data?.configured && plexWatch.data.found && item.plexSync !== false)
   const lastApplied = useRef<string | null>(null)
   useEffect(() => {
@@ -246,16 +259,13 @@ export function StatusControls({ item }: { item: UserItem }) {
         />
       )}
 
-      {plexWatch.both && (
+      {trackOptions.length > 1 && (
         <Segmented
           label="Track from"
           fit
-          value={plexWatch.source ?? 'plex'}
-          options={[
-            { value: 'plex', label: 'Plex' },
-            { value: 'jellyfin', label: jfName() },
-          ]}
-          onChange={(v) => void save({ watchSource: v })}
+          value={trackValue}
+          options={trackOptions}
+          onChange={(v) => void save(v === 'jellyfin' ? { watchSource: 'jellyfin' } : { watchSource: 'plex', plexServer: v.slice(5) })}
         />
       )}
 

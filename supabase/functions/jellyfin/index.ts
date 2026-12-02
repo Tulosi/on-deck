@@ -13,7 +13,8 @@
 // server-side only (user_integrations, no client grants). Caller must be signed in (or the daily job).
 // Side effect of sync: Jellyfin's later "last played" time moves the item's last_activity_at forward.
 import { saveActivity, stampSynced } from '../_shared/activity.ts'
-import { admin, HttpError, json, requireUser, serve } from '../_shared/http.ts'
+import { readIntegration, writeIntegration } from '../_shared/integrations.ts'
+import { HttpError, json, requireUser, serve } from '../_shared/http.ts'
 import {
   findByTmdb,
   itemUrl,
@@ -47,7 +48,7 @@ const CLEARED = {
 }
 
 async function load(userId: string) {
-  const { data } = await admin().from('user_integrations').select(COLUMNS).eq('user_id', userId).maybeSingle()
+  const data = await readIntegration(userId, COLUMNS)
   return data?.jellyfin_token && data.jellyfin_url && data.jellyfin_user_id ? data : null
 }
 
@@ -76,10 +77,9 @@ serve(async (req) => {
         if (!(await quickConnectApproved(s, secret))) return json({ linked: false })
         const auth = await quickConnectSignIn(s, secret)
         const info = await publicInfo(s)
-        const { error } = await admin()
-          .from('user_integrations')
-          .upsert({
-            user_id: user.id,
+        await writeIntegration(
+          user.id,
+          {
             jellyfin_url: url,
             jellyfin_token: auth.token,
             jellyfin_user_id: auth.userId,
@@ -87,8 +87,9 @@ serve(async (req) => {
             jellyfin_server_id: auth.serverId || info.serverId,
             jellyfin_server_name: info.serverName,
             jellyfin_product: 'jellyfin',
-          })
-        if (error) throw new HttpError(500, 'save_failed')
+          },
+          'upsert',
+        )
         return json({ linked: true, username: auth.username, server: info.serverName })
       }
 
@@ -101,10 +102,9 @@ serve(async (req) => {
         const info = await publicInfo(s)
         if (info.product !== 'emby') throw new HttpError(400, 'emby_is_jellyfin')
         const auth = await passwordSignIn(s, username, password)
-        const { error } = await admin()
-          .from('user_integrations')
-          .upsert({
-            user_id: user.id,
+        await writeIntegration(
+          user.id,
+          {
             jellyfin_url: url,
             jellyfin_token: auth.token,
             jellyfin_user_id: auth.userId,
@@ -112,8 +112,9 @@ serve(async (req) => {
             jellyfin_server_id: auth.serverId || info.serverId,
             jellyfin_server_name: info.serverName,
             jellyfin_product: 'emby',
-          })
-        if (error) throw new HttpError(500, 'save_failed')
+          },
+          'upsert',
+        )
         return json({ linked: true, username: auth.username, server: info.serverName })
       }
 
@@ -131,8 +132,7 @@ serve(async (req) => {
       case 'unlink': {
         const j = await load(user.id)
         if (j) await signOut({ url: j.jellyfin_url, deviceId, token: j.jellyfin_token, product: j.jellyfin_product })
-        const { error } = await admin().from('user_integrations').update(CLEARED).eq('user_id', user.id)
-        if (error) throw new HttpError(500, 'save_failed')
+        await writeIntegration(user.id, CLEARED)
         return json({ linked: false })
       }
 

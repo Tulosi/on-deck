@@ -5,7 +5,7 @@ import { useEffect, useRef } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { finalSeasonOf, pickSource, plexPatch, type PlexItemState } from '../../supabase/functions/_shared/plexApply.ts'
 import { useAuth } from './auth'
-import { callFn, tmdbRef, useJellyfinStatus, usePlexStatus, type PlexWatch } from './integrations'
+import { callFn, plexWatchKey, tmdbRef, useJellyfinStatus, usePlexStatus, type PlexWatch } from './integrations'
 import { useItems, useUpdateItem } from './library'
 import type { UserItem } from '../types'
 
@@ -70,18 +70,18 @@ export function usePlexBackgroundSync() {
         for (const item of batch) {
           const ref = tmdbRef(item.title)!
           // Same cache entries the title page uses, so opening it right after doesn't ask the servers again.
-          const read = (fn: 'plex-watch' | 'jellyfin', key: string) =>
-            queryClient
-              .fetchQuery({
-                queryKey: [key, user.id, ref.mediaType, ref.tmdbId],
-                staleTime: 10 * 60_000,
-                queryFn: () =>
-                  callFn<PlexWatch>(fn, { action: 'sync', tmdbId: ref.tmdbId, title: item.title.title, mediaType: ref.mediaType }),
-              })
-              .catch(() => null)
+          const body = { action: 'sync', tmdbId: ref.tmdbId, title: item.title.title, mediaType: ref.mediaType }
+          const read = (queryKey: unknown[], queryFn: () => Promise<PlexWatch>) =>
+            queryClient.fetchQuery({ queryKey, staleTime: 10 * 60_000, queryFn }).catch(() => null)
           const [p, j] = await Promise.all([
-            linked.plex ? read('plex-watch', 'plex-watch') : null,
-            linked.jellyfin ? read('jellyfin', 'jellyfin-watch') : null,
+            linked.plex
+              ? read(plexWatchKey(user.id, ref, item.plexServer), () =>
+                  callFn<PlexWatch>('plex-watch', { ...body, server: item.plexServer }),
+                )
+              : null,
+            linked.jellyfin
+              ? read(['jellyfin-watch', user.id, ref.mediaType, ref.tmdbId], () => callFn<PlexWatch>('jellyfin', body))
+              : null,
           ])
           const source = pickSource(item.watchSource, p, j)
           const w = source === 'jellyfin' ? j : source === 'plex' ? p : null

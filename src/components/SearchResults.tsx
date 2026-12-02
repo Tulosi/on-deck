@@ -160,7 +160,9 @@ export function useAdder() {
     const id = libraryIdOf.get(resultKey(r))
     return id ? `/title/${id}` : resultPreviewPath(r)
   }
-  return { addStates, add, onDeck, hrefOf }
+  /** Titles in your library, for search to list first. One you add from these results stays where it was. */
+  const mine = new Set([...onDeck].filter((k): k is string => !!k && !addStates[k]))
+  return { addStates, add, onDeck, hrefOf, mine }
 }
 
 /** One labelled block of results (its own loading / error / empty state). */
@@ -174,6 +176,18 @@ function ResultSection({ section, empty, render }: { section: SearchSection; emp
         <p className="px-4 pb-3 text-sm text-muted">Searching…</p>
       ) : section.results.length === 0 ? (
         <p className="px-4 pb-3 text-sm text-muted">{empty}</p>
+      ) : section.inLibrary > 0 ? (
+        // Titles you already have, under their own heading; the rest follow under theirs.
+        <>
+          <p className="px-4 pt-1 pb-1 text-[11px] text-faint">In your library</p>
+          <ul className="divide-y divide-line border-y border-line">{section.results.slice(0, section.inLibrary).map(render)}</ul>
+          {section.results.length > section.inLibrary && (
+            <>
+              <p className="px-4 pt-3 pb-1 text-[11px] text-faint">More results</p>
+              <ul className="divide-y divide-line border-t border-line pb-1">{section.results.slice(section.inLibrary).map(render)}</ul>
+            </>
+          )}
+        </>
       ) : (
         <ul className="divide-y divide-line pb-1">{section.results.map(render)}</ul>
       )}

@@ -28,8 +28,8 @@ export function SearchPage() {
   const [text, setText] = useState(params.get('q') ?? '')
   usePageTitle(params.get('q') ? `Search: ${params.get('q')}` : 'Search')
   const query = useDebounced(text.trim(), 350)
-  const { addStates, add, onDeck, hrefOf } = useAdder()
-  const s = useSearch(query, type, 40)
+  const { addStates, add, onDeck, hrefOf, mine } = useAdder()
+  const s = useSearch(query, type, 40, mine)
   // "/" or ⌘K / Ctrl+K: this page's box (the top bar doesn't show its own here).
   const box = useRef<HTMLInputElement>(null)
   useEffect(() => {

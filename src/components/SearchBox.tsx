@@ -34,7 +34,7 @@ export function SearchBox() {
   const wrapper = useRef<HTMLDivElement>(null)
   const query = useDebounced(text.trim(), 300)
   const input = useRef<HTMLInputElement>(null)
-  const { addStates, add, onDeck, hrefOf } = useAdder()
+  const { addStates, add, onDeck, hrefOf, mine } = useAdder()
 
   // Type: the page's type filter when it has one (Home, Library and Calendar use ?type=; no ?type there means All
   // types, so search covers everything too), otherwise your last pick.
@@ -56,7 +56,7 @@ export function SearchBox() {
     input.current?.focus()
   }
 
-  const s = useSearch(query, type, 12)
+  const s = useSearch(query, type, 12, mine)
   const current = SEARCH_TYPES.find((t) => t.value === type)!
   const searchTypes = useSearchTypes()
 

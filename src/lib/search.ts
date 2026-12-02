@@ -75,20 +75,29 @@ export function loosen(text: string): string {
     .join(' ')
 }
 
-/** That year first, then a year either side, then the rest (each group keeps the source's order). */
-function rankByYear(results: SearchResult[], year: number | null): SearchResult[] {
-  if (!year) return results
-  const score = (r: SearchResult) => (r.year === year ? 0 : r.year != null && Math.abs(r.year - year) === 1 ? 1 : 2)
+/**
+ * Titles already in your library first (they're listed under their own heading), then a typed year, then a year
+ * either side, otherwise the source's order.
+ */
+function rank(results: SearchResult[], year: number | null, mine?: ReadonlySet<string>): SearchResult[] {
+  if (!year && !mine?.size) return results
+  const yearScore = (r: SearchResult) => (!year ? 0 : r.year === year ? 0 : r.year != null && Math.abs(r.year - year) === 1 ? 1 : 2)
+  const mineScore = (r: SearchResult) => (mine?.has(resultKey(r)) ? 0 : 1)
   return results
     .map((r, i) => ({ r, i }))
-    .sort((a, b) => score(a.r) - score(b.r) || a.i - b.i)
+    .sort((a, b) => mineScore(a.r) - mineScore(b.r) || yearScore(a.r) - yearScore(b.r) || a.i - b.i)
     .map((x) => x.r)
 }
+
+const countMine = (results: SearchResult[] | undefined, mine?: ReadonlySet<string>) =>
+  mine ? (results ?? []).filter((r) => mine.has(resultKey(r))).length : 0
 
 export interface SearchSection {
   key: 'screen' | 'games' | 'books'
   title: string
   results: SearchResult[]
+  /** How many of `results`, from the start, are already in your library. */
+  inLibrary: number
   isLoading: boolean
   error: unknown
 }
@@ -99,7 +108,8 @@ const STALE = 10 * 60_000
  * Runs the search for one type (or all). `limit` per source: 12 in the dropdown, up to 40 on the full page.
  * Returns ranked sections, near matches (only when there are few results), and a "Did you mean" title.
  */
-export function useSearch(rawQuery: string, type: SearchType, limit = 12) {
+/** `mine`: result keys of titles in your library, listed first in each section. */
+export function useSearch(rawQuery: string, type: SearchType, limit = 12, mine?: ReadonlySet<string>) {
   const { user } = useAuth()
   const { text, year } = parseQuery(rawQuery)
   const ready = !!user && text.length >= 2
@@ -132,7 +142,8 @@ export function useSearch(rawQuery: string, type: SearchType, limit = 12) {
     sections.push({
       key: 'screen',
       title: type === 'movie' ? 'Movies' : type === 'tv' ? 'TV shows' : 'Movies & TV',
-      results: rankByYear(screen.data ?? [], year),
+      results: rank(screen.data ?? [], year, mine),
+      inLibrary: countMine(screen.data, mine),
       isLoading: screen.isLoading,
       error: screen.error,
     })
@@ -140,7 +151,8 @@ export function useSearch(rawQuery: string, type: SearchType, limit = 12) {
     sections.push({
       key: 'games',
       title: 'Games',
-      results: rankByYear(games.data ?? [], year),
+      results: rank(games.data ?? [], year, mine),
+      inLibrary: countMine(games.data, mine),
       isLoading: games.isLoading,
       error: games.error,
     })
@@ -148,7 +160,8 @@ export function useSearch(rawQuery: string, type: SearchType, limit = 12) {
     sections.push({
       key: 'books',
       title: 'Books',
-      results: rankByYear(books.data ?? [], year),
+      results: rank(books.data ?? [], year, mine),
+      inLibrary: countMine(books.data, mine),
       isLoading: books.isLoading,
       error: books.error,
     })

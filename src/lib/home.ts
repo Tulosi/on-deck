@@ -56,7 +56,7 @@ function airState(item: UserItem, ep: { season: number; episode: number }): { ou
 }
 
 /**
- * The episode a one-tap "Watched" on Continue would mark: the next one, if it's out. Not offered while Plex
+ * The episode a one-tap "Mark watched" on an Up next card would mark: the next one, if it's out. Not offered while Plex
  * sync drives this show's progress (it would just be overwritten), i.e. only when sync is off for it or the
  * show isn't on Plex.
  */

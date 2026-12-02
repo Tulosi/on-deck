@@ -8,8 +8,7 @@ type Update = ReturnType<typeof useUpdateItem>
 
 /**
  * Mark an episode watched, with Undo: saves straight away (the rolling code shows it), then a toast offers to put
- * the previous episode back. Used by the Up next card's button and the Continue row's button and swipe, where a
- * stray swipe while scrolling is easy to make.
+ * the previous episode back. Used by the Up next card's button and ProgressRows.
  */
 export function markWatched(update: Update, item: UserItem, ep: { season: number; episode: number }) {
   const before = { tvProgress: item.tvProgress ?? null, episodeOverrides: item.episodeOverrides ?? {} }

@@ -15,7 +15,7 @@ export function ago(iso: string): string {
 
 /**
  * One quiet line at the top of Home: which of your services are linked, and when the background refresh
- * last ran. Links to Settings → Status for detail. Hidden until something is linked.
+ * last ran. The services link to Settings → Status for detail. Hidden until something is linked.
  */
 export function SyncLine() {
   const { user } = useAuth()
@@ -33,18 +33,21 @@ export function SyncLine() {
   if (services.length === 0) return null
   const last = profile.data.daily_checked_at
   return (
-    <Link
-      to="/settings#status"
-      className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted hover:text-fg"
-      aria-label={`Linked: ${services.join(', ')}.${last ? ` Updated ${ago(last)}.` : ''} Open status`}
-    >
-      {services.map((s) => (
-        <span key={s} className="inline-flex items-center gap-1.5">
-          <span className="size-1.5 rounded-full bg-good" aria-hidden="true" />
-          {s}
-        </span>
-      ))}
+    // Only the services are the link (to Settings → Status); the space beside them and "Updated …" aren't.
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
+      <Link
+        to="/settings#status"
+        className="hit inline-flex flex-wrap items-center gap-x-4 gap-y-1 rounded-sm hover:text-fg"
+        aria-label={`Linked: ${services.join(', ')}. Open status`}
+      >
+        {services.map((s) => (
+          <span key={s} className="inline-flex items-center gap-1.5">
+            <span className="size-1.5 rounded-full bg-good" aria-hidden="true" />
+            {s}
+          </span>
+        ))}
+      </Link>
       {last && <span className="ml-auto">Updated {ago(last)}</span>}
-    </Link>
+    </div>
   )
 }

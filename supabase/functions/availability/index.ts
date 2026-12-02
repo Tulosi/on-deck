@@ -92,10 +92,11 @@ serve(async (req) => {
   const integ = await loadIntegration(user.id)
 
   let seerr: { base: string; cookie: string } | null = null
-  if (integ.plexToken && integ.seerrUrl) {
+  const plexSetUp = !!(integ.plexToken && integ.seerrUrl)
+  if (plexSetUp) {
     try {
-      const base = checkSeerrUrl(integ.seerrUrl)
-      seerr = { base, cookie: await login(base, integ.plexToken) }
+      const base = checkSeerrUrl(integ.seerrUrl!)
+      seerr = { base, cookie: await login(base, integ.plexToken!) }
     } catch (err) {
       console.error('seerr login failed — Plex status skipped this run', err)
     }
@@ -165,7 +166,9 @@ serve(async (req) => {
     }
 
     // If a lookup failed, don't overwrite the stored value with "unknown".
-    if ((seerr && !plexChecked) || !streamingChecked || (jellyfinLinked && !jellyfin)) continue
+    // Plex counts as set up when there's a Plex link and a Seerr address, even if signing in to Seerr failed this
+    // run: then every title would read "not on Plex", so they're all left as they were until it can sign in again.
+    if ((plexSetUp && !plexChecked) || !streamingChecked || (jellyfinLinked && !jellyfin)) continue
 
     const jfItemId = jellyfin?.get(`${t.media_type}:${tmdbId}`)
     let jellyfinStatus: string | null = jellyfin ? (jfItemId ? 'available' : 'missing') : null

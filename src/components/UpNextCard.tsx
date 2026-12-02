@@ -277,8 +277,15 @@ function UpNextCard({ item: stored, lead, onDismiss }: { item: UserItem; lead: b
   const plexWatch = usePlexWatch(stored)
   const onPlexNow = stored.plex !== 'available' && !!(plexWatch.data?.configured && plexWatch.data.found)
   const item: UserItem = onPlexNow ? { ...stored, plex: 'available' } : stored
-  // Until Plex answers, the button could be the wrong one (Mark watched for a show Plex tracks): hold it back.
-  const plexPending = stored.plex !== 'available' && plexWatch.isLoading
+  const onServer =
+    !!user &&
+    (item.title.mediaType === 'tv' || item.title.mediaType === 'movie') &&
+    (item.plex === 'available' || item.jellyfin === 'available' || item.watchSource === 'jellyfin')
+  // The link for Open in Plex / Jellyfin (asked live when none is saved). Only used when it's on a server.
+  const server = useServerLinkState(onServer ? item : null)
+  // Until Plex has said whether it tracks the show and the link is in, the facts and the button could still change
+  // (Mark watched → Open show → Open in Plex): show a skeleton of them instead, then the final ones once.
+  const settling = (stored.plex !== 'available' && plexWatch.isLoading) || server.pending
   const { title } = item
   const next = upNext(item)
   const book = title.mediaType === 'book' && !next.value ? bookFacts(item) : null
@@ -342,19 +349,52 @@ function UpNextCard({ item: stored, lead, onDismiss }: { item: UserItem; lead: b
         </div>
       </div>
       <div className="flex-1" />
-      <Facts item={item} />
-      {user &&
-      (item.title.mediaType === 'tv' || item.title.mediaType === 'movie') &&
-      (item.plex === 'available' || item.jellyfin === 'available' || item.watchSource === 'jellyfin') ? (
-        <ActionsWithServer item={item} lead={lead} pending={plexPending} />
-      ) : item.title.mediaType === 'game' && item.title.steamAppId ? (
-        <Actions item={item} lead={lead} open={steamStore(item.title.steamAppId)} launch={gameLaunch(item)} />
-      ) : item.title.mediaType === 'game' && gameLaunch(item) ? (
-        // On GOG only (no Steam store page): opening it in GOG Galaxy is the main action.
-        <Actions item={item} lead={lead} open={gameLaunch(item)} />
+      {settling ? (
+        <SettlingSkeleton />
       ) : (
-        <Actions item={item} lead={lead} pending={plexPending} />
+        <>
+          <Facts item={item} />
+          {onServer ? (
+            <Actions
+              item={item}
+              lead={lead}
+              open={server.link ? { label: `Open in ${server.link.name}`, href: server.link.href } : undefined}
+            />
+          ) : item.title.mediaType === 'game' && item.title.steamAppId ? (
+            <Actions item={item} lead={lead} open={steamStore(item.title.steamAppId)} launch={gameLaunch(item)} />
+          ) : item.title.mediaType === 'game' && gameLaunch(item) ? (
+            // On GOG only (no Steam store page): opening it in GOG Galaxy is the main action.
+            <Actions item={item} lead={lead} open={gameLaunch(item)} />
+          ) : (
+            <Actions item={item} lead={lead} />
+          )}
+        </>
       )}
+    </div>
+  )
+}
+
+/** The facts row and the button while they settle: same rows and heights, pulsing. */
+function SettlingSkeleton() {
+  return (
+    <div aria-busy="true" aria-label="Loading" className="motion-safe:animate-skeleton">
+      <div className="grid grid-cols-3 border-t border-line">
+        {[0, 1, 2].map((i) => (
+          // Same box as a fact (a text-xs label over a text-sm value), so nothing shifts when the real ones arrive.
+          <div key={i} className={clsx('px-4 py-2', i < 2 && 'border-r border-line')}>
+            <div className="flex h-4 items-center">
+              <div className="h-2.5 w-12 rounded bg-raised" />
+            </div>
+            <div className="mt-0.5 flex h-5 items-center">
+              <div className="h-3.5 w-16 rounded bg-raised" />
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="flex gap-2 border-t border-line px-4 py-3">
+        <div className="h-11 flex-1 rounded-md bg-raised" />
+        <div className="h-11 w-20 rounded-md bg-raised" />
+      </div>
     </div>
   )
 }
@@ -410,19 +450,6 @@ function Facts({ item }: { item: UserItem }) {
   )
 }
 
-/** On your media server: open it on the server that tracks it (Plex, Jellyfin or Emby). */
-function ActionsWithServer({ item, lead, pending }: { item: UserItem; lead: boolean; pending?: boolean }) {
-  const { link: server, pending: linkPending } = useServerLinkState(item)
-  return (
-    <Actions
-      item={item}
-      lead={lead}
-      pending={pending || linkPending}
-      open={server ? { label: `Open in ${server.name}`, href: server.href } : undefined}
-    />
-  )
-}
-
 const lemon =
   'grid h-11 min-w-0 flex-1 place-items-center whitespace-nowrap rounded-md bg-accent px-4 text-sm font-semibold text-accent-fg hover:brightness-105 active:scale-[0.98]'
 const secondary =
@@ -441,22 +468,13 @@ function Actions({
   lead,
   open,
   launch,
-  pending,
 }: {
   item: UserItem
   lead: boolean
   open?: { label: string; short?: string; href: string }
   launch?: { label: string; short?: string; href: string }
-  /** Still finding out which button is right: keep its place, show none, so it never swaps in front of you. */
-  pending?: boolean
 }) {
   const update = useUpdateItem()
-  if (pending)
-    return (
-      <div className="flex border-t border-line px-4 py-3" aria-hidden="true">
-        <div className="h-11" />
-      </div>
-    )
   const primary = lead ? lemon : quietMain
   const { title } = item
   // Signed out, this marks the sample (the sandbox), so it works there too.

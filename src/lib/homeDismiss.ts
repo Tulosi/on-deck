@@ -24,7 +24,7 @@ const keyOf = (row: HomeRow, item: UserItem) => `${row}:${item.id}`
 export const progressSig = (item: UserItem) => item.lastActivityAt ?? item.updatedAt ?? ''
 
 /**
- * `hidden(row, item, sig)`: dismissed from that row with the same reason. `dismiss(row, item, sig, rowName)`: off the
+ * `hidden(row, item, sig)`: dismissed from that row with the same reason. `loaded`: the saved dismissals are in. `dismiss(row, item, sig, rowName)`: off the
  * row now, with Undo; saved to the profile so it holds on every device. Signed out (sample library), it lasts until
  * the page reloads. Before the column exists (or offline), nothing is hidden and a dismissal says it couldn't save.
  */
@@ -75,5 +75,8 @@ export function useHomeDismissed() {
     })
   }
 
-  return { hidden, dismiss }
+  // Known yet? Until it is, the rows would draw dismissed titles and then drop them. Signed out there's nothing to
+  // wait for; a failed read hides nothing rather than holding Home back.
+  const loaded = !user || !supabase || q.data !== undefined || q.isError
+  return { hidden, dismiss, loaded }
 }

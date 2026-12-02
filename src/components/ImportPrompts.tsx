@@ -232,7 +232,9 @@ function PlexRecentPrompt() {
   }
   const { busy, error, add, skip } = usePromptActions(queryKey)
   const list = (q.data?.candidates ?? []).filter((c) => !skips.data?.has(c.key)).slice(0, PLEX_SHOWN)
-  if (!plex.data?.linked || list.length === 0) return null
+  // Wait for what you dismissed too, or those titles would show for a moment and then leave.
+  const skipsKnown = skips.data !== undefined || skips.isError
+  if (!plex.data?.linked || !skipsKnown || list.length === 0) return null
   return (
     <PromptRow
       title="Watched on Plex"

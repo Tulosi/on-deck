@@ -243,3 +243,19 @@ export function usePush() {
 
   return { support, enabled, endpoint, devices, busy, error, detail, enable, disable, removeDevice, test }
 }
+
+/**
+ * Answers the service worker's "are you the installed app?" when a notification is tapped (public/push-sw.js), so
+ * it brings up the app window rather than an ordinary browser tab of the site. Call once at startup.
+ */
+export function answerWindowKind() {
+  if (!('serviceWorker' in navigator)) return
+  navigator.serviceWorker.addEventListener('message', (e: MessageEvent<{ type?: string }>) => {
+    if (e.data?.type !== 'window-kind' || !e.ports[0]) return
+    const installed =
+      matchMedia('(display-mode: standalone)').matches ||
+      matchMedia('(display-mode: fullscreen)').matches ||
+      (navigator as Navigator & { standalone?: boolean }).standalone === true
+    e.ports[0].postMessage({ installed })
+  })
+}

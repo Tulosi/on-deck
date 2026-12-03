@@ -12,6 +12,7 @@ import { Home } from './pages/Home'
 import { NotFound } from './pages/Placeholders'
 import { lazyPage } from './components/LazyPage'
 import { watchForUpdates } from './lib/pwaUpdate'
+import { answerWindowKind } from './lib/push'
 
 // Home and Library are where most visits land, so they ship in the main bundle.
 // Everything else loads when first opened.
@@ -50,6 +51,7 @@ idle(() => {
 })
 
 watchForUpdates()
+answerWindowKind()
 
 // BASE_URL is "/" in dev and "/on-deck/" on GitHub Pages.
 const basename = import.meta.env.BASE_URL.replace(/\/$/, '')

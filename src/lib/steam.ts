@@ -1,8 +1,5 @@
 // Steam account link (Steam OpenID — the user signs in on steamcommunity.com) and the ownership check.
-import { useEffect } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
-import { useAuth } from './auth'
-import { functionError, reloadLibrarySoon } from './library'
+import { functionError } from './library'
 import { supabase } from './supabase'
 
 const OPENID = 'https://steamcommunity.com/openid/login'
@@ -56,27 +53,6 @@ export interface OwnedResult {
 
 /** Marks games in the user's Steam library as In your library (never ones they changed by hand). */
 export const checkSteamOwned = (titleIds?: string[]) => call<OwnedResult>({ action: 'owned', ...(titleIds ? { titleIds } : {}) })
-
-const ownershipStarted = new Set<string>()
-
-/** Once per app load: picks up games bought or started on Steam since last time. Mount once (AppShell). */
-export function useSteamOwnershipCheck() {
-  const { user } = useAuth()
-  const queryClient = useQueryClient()
-  useEffect(() => {
-    if (!user || !supabase || ownershipStarted.has(user.id)) return
-    ownershipStarted.add(user.id)
-    // Also refreshes playtime, so always reload the list afterwards.
-    checkSteamOwned()
-      .then((r) => {
-        if (!r.linked) return
-        reloadLibrarySoon(queryClient, user.id)
-        // The profile carries the new sync time shown in Settings.
-        void queryClient.invalidateQueries({ queryKey: ['profile', user.id] })
-      })
-      .catch(() => undefined)
-  }, [user, queryClient])
-}
 
 // ── Links into Steam for a game's app id (Home's Up next card, the title page). ──
 export interface SteamLink {

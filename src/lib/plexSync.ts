@@ -1,12 +1,13 @@
 // Background Plex / Jellyfin sync: brings watch progress into your library without opening each title's page.
 // Same rules as the show page (supabase/functions/_shared/plexApply.ts); the `daily` job does this too,
 // server-side, every few hours.
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { finalSeasonOf, pickSource, plexPatch, type PlexItemState } from '../../supabase/functions/_shared/plexApply.ts'
 import { useAuth } from './auth'
 import { callFn, plexWatchKey, tmdbRef, useJellyfinStatus, usePlexStatus, type PlexWatch } from './integrations'
 import { useItems, useUpdateItem } from './library'
+import { isDue, markRun } from './checkTimes'
 import type { UserItem } from '../types'
 
 /** An item's current state, in the shape the shared Plex rules take. */
@@ -36,9 +37,21 @@ const NEW_MS = 15 * 60_000
 /** Items already checked this session (the daily job covers the rest over time). */
 const checked = new Set<string>()
 
+/** Set by "Check now": keep going, a few titles a pass, until every title has been checked again. */
+let forcing = false
+const forceListeners = new Set<() => void>()
+
+/** "Check now": check every title again. */
+export function recheckPlexSync() {
+  checked.clear()
+  forcing = true
+  forceListeners.forEach((f) => f())
+}
+
 /**
  * On app load (and whenever the library changes, e.g. right after adding a title), checks Plex for a few
  * titles at a time: just-added titles first, then shows you're watching, then the rest. Mount once (AppShell).
+ * At most once an hour per device (just-added titles always), unless "Check now" asks again.
  */
 export function usePlexBackgroundSync() {
   const { user } = useAuth()
@@ -49,6 +62,13 @@ export function usePlexBackgroundSync() {
   const update = useUpdateItem()
   const queryClient = useQueryClient()
   const running = useRef(false)
+  // Bumped to start another pass: by "Check now", and after each pass while it's working through everything.
+  const [pass, setPass] = useState(0)
+  useEffect(() => {
+    const next = () => setPass((n) => n + 1)
+    forceListeners.add(next)
+    return () => void forceListeners.delete(next)
+  }, [])
 
   useEffect(() => {
     // Wait for both link states, so a show tracked from Jellyfin isn't read from Plex in the meantime.
@@ -57,12 +77,18 @@ export function usePlexBackgroundSync() {
     const now = Date.now()
     const rank = (i: UserItem) =>
       i.addedAt && now - Date.parse(i.addedAt) < NEW_MS ? 0 : i.progress === 'in_progress' || i.progress === 'caught_up' ? 1 : 2
+    // Checked in the last hour (on this device): only just-added titles, until it's due again or "Check now".
+    const due = forcing || isDue(user.id, 'plex')
     const batch = items
-      .filter((i) => syncable(i) && !checked.has(i.id) && tmdbRef(i.title))
+      .filter((i) => syncable(i) && !checked.has(i.id) && tmdbRef(i.title) && (due || rank(i) === 0))
       .sort((a, b) => rank(a) - rank(b) || Date.parse(b.updatedAt ?? '0') - Date.parse(a.updatedAt ?? '0'))
       .slice(0, PER_PASS)
-    if (batch.length === 0) return
+    if (batch.length === 0) {
+      forcing = false
+      return
+    }
     batch.forEach((i) => checked.add(i.id))
+    if (due) markRun(user.id, 'plex')
     running.current = true
 
     void (async () => {
@@ -90,8 +116,9 @@ export function usePlexBackgroundSync() {
         }
       } finally {
         running.current = false
+        if (forcing) setPass((n) => n + 1)
       }
     })()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [items, user, isSample, isLoading, linked.plex, linked.jellyfin, plex.isLoading, jellyfin.isLoading])
+  }, [items, user, isSample, isLoading, linked.plex, linked.jellyfin, plex.isLoading, jellyfin.isLoading, pass])
 }

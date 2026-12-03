@@ -1,8 +1,5 @@
 // GOG link (by public profile username; GOG has no sign-in for other apps) and the ownership check.
-import { useEffect } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
-import { useAuth } from './auth'
-import { functionError, reloadLibrarySoon } from './library'
+import { functionError } from './library'
 import { supabase } from './supabase'
 import type { OwnedResult } from './steam'
 
@@ -19,26 +16,6 @@ export const unlinkGog = () => call<{ linked: false }>({ action: 'unlink' })
 
 /** Marks games on the user's GOG profile as In your library and records play time (never ones changed by hand). */
 export const checkGogOwned = (titleIds?: string[]) => call<OwnedResult>({ action: 'owned', ...(titleIds ? { titleIds } : {}) })
-
-const ownershipStarted = new Set<string>()
-
-/** Once per app load: picks up games bought or played on GOG since last time. Mount once (AppShell). */
-export function useGogOwnershipCheck() {
-  const { user } = useAuth()
-  const queryClient = useQueryClient()
-  useEffect(() => {
-    if (!user || !supabase || ownershipStarted.has(user.id)) return
-    ownershipStarted.add(user.id)
-    checkGogOwned()
-      .then((r) => {
-        if (!r.linked) return
-        reloadLibrarySoon(queryClient, user.id)
-        // The profile carries the new sync time shown in Settings.
-        void queryClient.invalidateQueries({ queryKey: ['profile', user.id] })
-      })
-      .catch(() => undefined)
-  }, [user, queryClient])
-}
 
 /**
  * Opens the game in the GOG Galaxy desktop app (its page there, where Play is: GOG has no link that starts a game

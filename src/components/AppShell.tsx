@@ -3,9 +3,8 @@ import { useSmartCollectionSync } from '../lib/collections'
 import { useTimezoneSync } from '../lib/notifications'
 import { Suspense, ViewTransition } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
-import { useAvailabilityRefresh, usePriceRefresh, useRenewalCheck, useScoreBackfill } from '../lib/library'
-import { useSteamOwnershipCheck } from '../lib/steam'
-import { useGogOwnershipCheck } from '../lib/gog'
+import { useRenewalCheck, useScoreBackfill } from '../lib/library'
+import { useBackgroundChecks } from '../lib/backgroundChecks'
 import { isSupabaseConfigured } from '../lib/supabase'
 import { BottomNav } from './BottomNav'
 import { PageSkeleton } from './LazyPage'
@@ -28,10 +27,7 @@ const bannerClass = 'border-b border-line bg-surface px-4 py-1.5 text-center tex
 export function AppShell() {
   useScoreBackfill()
   useRenewalCheck()
-  useAvailabilityRefresh()
-  usePriceRefresh()
-  useSteamOwnershipCheck()
-  useGogOwnershipCheck()
+  useBackgroundChecks()
   useTimezoneSync()
   useSmartCollectionSync()
   usePlexBackgroundSync()

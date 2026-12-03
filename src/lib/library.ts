@@ -498,7 +498,7 @@ export async function refreshAvailability(opts: { titleIds?: string[]; before?: 
 }
 
 /** One batch: how many titles it checked, and how many are still due. */
-async function refreshAvailabilityBatch(
+export async function refreshAvailabilityBatch(
   opts: { titleIds?: string[]; before?: string } = {},
 ): Promise<{ checked: number; remaining: number }> {
   if (!supabase) return { checked: 0, remaining: 0 }
@@ -513,63 +513,13 @@ export async function refreshPrices(opts: { titleIds?: string[]; before?: string
 }
 
 /** One batch: how many titles it checked, and how many are still due. */
-async function refreshPricesBatch(opts: { titleIds?: string[]; before?: string } = {}): Promise<{ checked: number; remaining: number }> {
+export async function refreshPricesBatch(
+  opts: { titleIds?: string[]; before?: string } = {},
+): Promise<{ checked: number; remaining: number }> {
   if (!supabase) return { checked: 0, remaining: 0 }
   const { data, error } = await supabase.functions.invoke('prices', { body: { action: 'refresh', ...opts } })
   if (error) throw await functionError(error)
   return { checked: (data?.checked as number) ?? 0, remaining: (data?.remaining as number) ?? 0 }
-}
-
-const pricesStarted = new Set<string>()
-
-/** Refreshes stale game prices (older than 12 h) on app load, then reloads the list. Mount once (AppShell). */
-export function usePriceRefresh() {
-  const { user } = useAuth()
-  const queryClient = useQueryClient()
-  useEffect(() => {
-    if (!user || !supabase || pricesStarted.has(user.id)) return
-    pricesStarted.add(user.id)
-    void (async () => {
-      try {
-        for (let i = 0; i < 5; i++) {
-          const { checked, remaining } = await refreshPricesBatch()
-          // Nothing was due (the usual case): the list already has it all, so don't download it again.
-          if (checked > 0) reloadLibrarySoon(queryClient, user.id)
-          if (remaining === 0) break
-        }
-      } catch (err) {
-        console.warn('price refresh failed', err)
-      }
-    })()
-  }, [user, queryClient])
-}
-
-/** Availability refreshes already started per user this session (so it runs once per app load). */
-const availabilityStarted = new Set<string>()
-
-/**
- * Refreshes stale availability (older than 12 h) in the background on app load, in batches, then reloads the
- * list. Mount once (AppShell). Interim until the daily server job takes over.
- */
-export function useAvailabilityRefresh() {
-  const { user } = useAuth()
-  const queryClient = useQueryClient()
-  useEffect(() => {
-    if (!user || !supabase || availabilityStarted.has(user.id)) return
-    availabilityStarted.add(user.id)
-    void (async () => {
-      try {
-        for (let i = 0; i < 10; i++) {
-          const { checked, remaining } = await refreshAvailabilityBatch()
-          // Nothing was due (the usual case): the list already has it all, so don't download it again.
-          if (checked > 0) reloadLibrarySoon(queryClient, user.id)
-          if (remaining === 0) break
-        }
-      } catch (err) {
-        console.warn('availability refresh failed', err)
-      }
-    })()
-  }, [user, queryClient])
 }
 
 /**

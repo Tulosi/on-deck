@@ -77,6 +77,12 @@ Remember on the device when each background check last ran. Skip it if it ran in
 job already keeps availability and prices fresh. That cuts about 10 function calls per visit to the few that are
 due, and with them the reloads in item 3.
 - Where: the `use*Refresh` / sync hooks mounted in `AppShell`.
+- **Done (2026-12-03):** `src/lib/backgroundChecks.ts` runs availability, prices, Steam and GOG at most once an
+  hour per device (times in `src/lib/checkTimes.ts`), and the Plex / Jellyfin watch sync follows the same rule
+  (just-added titles always). A reload within the hour: no background function calls, one library download,
+  12 requests in all (66 before step 1). **Check now** on Home's sync line runs everything again for every title
+  (about 40 s on the owner's account; the line reads "Checking…" meanwhile, then "Updated just now"), and the
+  watch sync carries on through every title in the background.
 
 ### 6. Remove duplicate reads
 One profile read with all the columns Home needs instead of six. Then de-duplicate the notifications and

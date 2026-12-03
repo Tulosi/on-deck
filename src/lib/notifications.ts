@@ -1,6 +1,6 @@
 // Inbox notifications written by the `daily` job (docs/SPEC.md → Notifications).
 import { useEffect } from 'react'
-import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { useIsRestoring, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useAuth } from './auth'
 import { supabase } from './supabase'
 
@@ -180,8 +180,10 @@ export const isMachineZone = (tz: string) => /^(UTC|GMT|UCT|Universal|Zulu|Etc\/
 export function useTimezoneSync() {
   const { user } = useAuth()
   const queryClient = useQueryClient()
+  // Wait for the copy kept on the device, which holds the saved zone.
+  const restoring = useIsRestoring()
   useEffect(() => {
-    if (!user || !supabase) return
+    if (!user || !supabase || restoring) return
     let tz: string | undefined
     try {
       tz = Intl.DateTimeFormat().resolvedOptions().timeZone
@@ -192,10 +194,15 @@ export function useTimezoneSync() {
     // would move release-day alerts to UTC's day (a day early in the Americas each evening), so it never replaces a
     // real zone; with none saved, the daily job falls back to the profile's region instead.
     if (!tz || isMachineZone(tz)) return
-    // `neq` skips the write when it's already saved; a null timezone needs its own update.
-    void Promise.all([
-      supabase.from('profiles').update({ timezone: tz }).eq('user_id', user.id).neq('timezone', tz),
-      supabase.from('profiles').update({ timezone: tz }).eq('user_id', user.id).is('timezone', null),
-    ]).then(() => queryClient.invalidateQueries({ queryKey: ['profile', user.id] })) // Settings shows the saved zone
-  }, [user, queryClient])
+    // Already saved (the profile kept on the device says so): nothing to send.
+    const saved = queryClient.getQueryData<{ timezone?: string | null }>(['profile', user.id])
+    if (saved?.timezone === tz) return
+    // One write, only when it differs (or none is saved yet).
+    void supabase
+      .from('profiles')
+      .update({ timezone: tz })
+      .eq('user_id', user.id)
+      .or(`timezone.is.null,timezone.neq."${tz}"`)
+      .then(() => queryClient.invalidateQueries({ queryKey: ['profile', user.id] })) // Settings shows the saved zone
+  }, [user, queryClient, restoring])
 }

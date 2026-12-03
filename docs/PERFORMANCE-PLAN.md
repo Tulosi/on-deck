@@ -89,6 +89,13 @@ One profile read with all the columns Home needs instead of six. Then de-duplica
 collections reads, and check the timezone update isn't sent twice. Confirm each duplicate on a production build
 first.
 
+- **Done (2026-12-03), checked on a production build:** most of the repeats were the dev server running effects
+  twice. The real ones: the timezone was written twice on every load (now one write, and none when the saved
+  profile already has it), and the library read your region separately before reading prices (now taken from the
+  saved profile, so the prices read starts at once). Notifications are still read twice on purpose: once for
+  New for you (all of them) and once for the bell (only uncleared ones). A Home reload on a production build:
+  15 requests before this step, 9 after.
+
 ### 7. Optional: a lighter Stats page
 Its chart library (recharts) is 146 KB gzipped. The charts there are simple bars and lines, so they could be
 drawn directly as SVG. This only helps the first visit to Stats, so it comes last.

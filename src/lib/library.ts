@@ -315,6 +315,7 @@ export function withPrice(item: UserItem, r: PriceRow | undefined): UserItem {
 
 export function useItems() {
   const { user, loading: authLoading } = useAuth()
+  const queryClient = useQueryClient()
   const query = useQuery({
     queryKey: libraryKey(user?.id),
     enabled: !authLoading && (!user || !!supabase),
@@ -334,17 +335,23 @@ export function useItems() {
       const availReq = supabase!
         .from('user_availability')
         .select('title_id, plex_status, jellyfin_status, plex_link, jellyfin_link, streaming, available, became_available_at, checked_at')
-      const pricesReq = supabase!
-        .from('profiles')
-        .select('country_code')
-        .eq('user_id', user!.id)
-        .maybeSingle()
-        .then(({ data: prof }) =>
-          supabase!
-            .from('game_prices')
-            .select('*')
-            .eq('country_code', ((prof?.country_code as string | undefined) ?? 'US').toUpperCase()),
-        )
+      // Prices are for your region: from the loaded profile when there is one (it's kept on the device), so the
+      // prices read starts straight away instead of waiting on a separate read of the region.
+      const known = queryClient.getQueryData<{ country_code?: string | null }>(['profile', user.id])
+      const country = known
+        ? Promise.resolve(known.country_code)
+        : supabase!
+            .from('profiles')
+            .select('country_code')
+            .eq('user_id', user!.id)
+            .maybeSingle()
+            .then(({ data: prof }) => prof?.country_code as string | undefined)
+      const pricesReq = country.then((code) =>
+        supabase!
+          .from('game_prices')
+          .select('*')
+          .eq('country_code', (code ?? 'US').toUpperCase()),
+      )
       const [{ data, error }, { data: avail }, { data: priceRows }] = await Promise.all([itemsReq, availReq, pricesReq])
       if (error) throw error
       const byTitle = new Map(((avail ?? []) as AvailabilityRow[]).map((a) => [a.title_id, a]))

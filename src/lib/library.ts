@@ -14,6 +14,13 @@ import { playedOf } from './gameSource'
 
 // ─── Row shapes (mirror supabase/migrations) ───────────────────────────────
 
+/**
+ * The title columns the app reads: everything but the movie release dates by country (titles.release_dates, the
+ * largest part of a title, not used in the app yet) and the daily job's release_seen.
+ */
+const TITLE_COLUMNS =
+  'id, media_type, source, source_id, title, year, cover_url, backdrop_url, genres, ratings, metadata, external_ids, release_date, refreshed_at'
+
 export interface TitleRow {
   id: string
   media_type: MediaType
@@ -321,7 +328,7 @@ export function useItems() {
       const itemsReq = supabase!
         .from('user_items')
         .select(
-          'id, owned, progress, verdict, favourite, priority, notes, current_season, current_episode, plex_sync, watch_source, plex_server, notify, rating_skipped, stalled_at, archived_at, completed_at, started_at, created_at, updated_at, last_activity_at, snoozed_until, past_completions, season_overrides, episode_overrides, steam_playtime_minutes, steam_last_played, gog_playtime_minutes, gog_last_played, title:titles(*)',
+          `id, owned, progress, verdict, favourite, priority, notes, current_season, current_episode, plex_sync, watch_source, plex_server, notify, rating_skipped, stalled_at, archived_at, completed_at, started_at, created_at, updated_at, last_activity_at, snoozed_until, past_completions, season_overrides, episode_overrides, steam_playtime_minutes, steam_last_played, gog_playtime_minutes, gog_last_played, title:titles(${TITLE_COLUMNS})`,
         )
         .order('created_at', { ascending: false })
       const availReq = supabase!

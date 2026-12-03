@@ -107,8 +107,6 @@ async function add(tmdbId: number, mediaType: MediaType) {
   }
   if (mediaType === 'movie') {
     metadata.runtime = d.runtime ?? null
-    // Per-country release dates by type (1 premiere, 2 limited, 3 theatrical, 4 digital, 5 physical, 6 TV).
-    metadata.release_dates = d.release_dates?.results ?? []
   } else {
     metadata.number_of_seasons = d.number_of_seasons ?? null
     metadata.number_of_episodes = d.number_of_episodes ?? null
@@ -183,6 +181,9 @@ async function add(tmdbId: number, mediaType: MediaType) {
     },
     metadata,
     release_date: releaseDate,
+    // Movies: per-country release dates by type (1 premiere, 2 limited, 3 theatrical, 4 digital, 5 physical, 6 TV),
+    // for the planned theatrical-or-digital choice. Its own column, so the app's library read can leave it out.
+    ...(mediaType === 'movie' ? { release_dates: d.release_dates?.results ?? [] } : {}),
     refreshed_at: new Date().toISOString(),
   }
 

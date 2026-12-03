@@ -67,6 +67,10 @@ country's dates are used. Overview (28 KB) and cast (25 KB) are only needed on t
 - Where: `supabase/functions/tmdb`, `src/lib/library.ts` (the `user_items` select). Needs a deploy, and possibly
   a one-off migration (your OK).
 - Also makes the copy kept on the device smaller and quicker to restore.
+- **Done (2026-12-03):** movie release dates moved to their own column, `titles.release_dates` (migration
+  20270109000000; the tmdb function writes there), and the library read lists the title columns it uses instead
+  of `titles(*)`. The full library read went from 440 KB to 262 KB (−40%). Overview and cast were kept: about
+  50 KB together, not worth a second read on the title page.
 
 ### 5. Fewer background calls on each visit
 Remember on the device when each background check last ran. Skip it if it ran in the last hour: the daily server

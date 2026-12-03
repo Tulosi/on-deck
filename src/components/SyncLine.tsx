@@ -40,12 +40,14 @@ export function SyncLine() {
   const manual = lastRun(user.id, 'manual')
   const daily = profile.data.daily_checked_at ? Date.parse(profile.data.daily_checked_at) : 0
   const last = Math.max(manual, daily) ? new Date(Math.max(manual, daily)).toISOString() : null
+  const short = last ? ago(last).replace(' min ago', 'm').replace(' h ago', 'h').replace(' days ago', 'd') : null
   return (
-    // Only the services are the link (to Settings → Status); the space beside them and "Updated …" aren't.
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
+    // One row. Only the services are the link (to Settings → Status); the space beside them and the time aren't.
+    // Phones: the time shortens to "2h" (screen readers still hear "Updated 2 h ago"); many services wrap on the left.
+    <div className="flex items-center gap-3 text-xs text-muted sm:gap-4">
       <Link
         to="/settings#status"
-        className="hit inline-flex flex-wrap items-center gap-x-4 gap-y-1 rounded-sm hover:text-fg"
+        className="hit inline-flex flex-wrap items-center gap-x-3 gap-y-1 rounded-sm hover:text-fg sm:gap-x-4"
         aria-label={`Linked: ${services.join(', ')}. Open status`}
       >
         {services.map((s) => (
@@ -55,16 +57,26 @@ export function SyncLine() {
           </span>
         ))}
       </Link>
-      {/* Phones: its own row under the services, left-aligned. Wider: at the right end of the one row. */}
-      <span className="inline-flex w-full items-center gap-1.5 sm:ml-auto sm:w-auto">
-        {checkNow.busy ? <span aria-live="polite">Checking…</span> : last && <span>Updated {ago(last)}</span>}
-        {/* Beside "Updated …", the icon alone reads as "check again"; its name is for screen readers. */}
+      <span className="ml-auto inline-flex shrink-0 items-center gap-1 text-faint sm:gap-1.5 sm:text-muted">
+        {checkNow.busy ? (
+          <span aria-live="polite">Checking…</span>
+        ) : (
+          last && (
+            <>
+              <span className="sm:hidden" aria-hidden="true">
+                {short}
+              </span>
+              <span className="sr-only sm:not-sr-only">Updated {ago(last)}</span>
+            </>
+          )
+        )}
+        {/* Beside the time, the icon alone reads as "check again"; its name is for screen readers. */}
         <button
           type="button"
           onClick={() => void checkNow.run()}
           disabled={checkNow.busy}
           aria-label="Check now"
-          className="hit rounded-sm p-0.5 hover:text-fg disabled:pointer-events-none"
+          className="hit -m-0.5 rounded-sm p-0.5 hover:text-fg disabled:pointer-events-none"
         >
           <RefreshCw className={`size-3.5${checkNow.busy ? ' motion-safe:animate-spin' : ''}`} aria-hidden="true" />
         </button>

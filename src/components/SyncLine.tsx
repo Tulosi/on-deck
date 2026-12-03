@@ -1,3 +1,4 @@
+import { RefreshCw } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
 import { useJellyfinStatus, usePlexStatus, useProfile } from '../lib/integrations'
@@ -17,7 +18,7 @@ export function ago(iso: string): string {
 
 /**
  * One quiet line at the top of Home: which of your services are linked, when they were last checked, and
- * "Check now" to check everything again straight away (checks otherwise run at most once an hour). The services
+ * a refresh button ("Check now") to check everything again straight away (checks otherwise run at most once an hour). The services
  * link to Settings → Status for detail. Hidden until something is linked.
  */
 export function SyncLine() {
@@ -54,15 +55,17 @@ export function SyncLine() {
           </span>
         ))}
       </Link>
-      <span className="ml-auto inline-flex items-center gap-3">
+      <span className="ml-auto inline-flex items-center gap-1.5">
         {checkNow.busy ? <span aria-live="polite">Checking…</span> : last && <span>Updated {ago(last)}</span>}
+        {/* Beside "Updated …", the icon alone reads as "check again"; its name is for screen readers. */}
         <button
           type="button"
           onClick={() => void checkNow.run()}
           disabled={checkNow.busy}
-          className="hit text-accent-ink hover:underline disabled:pointer-events-none disabled:opacity-50"
+          aria-label="Check now"
+          className="hit rounded-sm p-0.5 hover:text-fg disabled:pointer-events-none"
         >
-          Check now
+          <RefreshCw className={`size-3.5${checkNow.busy ? ' motion-safe:animate-spin' : ''}`} aria-hidden="true" />
         </button>
       </span>
     </div>

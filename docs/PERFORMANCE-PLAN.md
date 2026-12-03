@@ -99,6 +99,9 @@ first.
 ### 7. Optional: a lighter Stats page
 Its chart library (recharts) is 146 KB gzipped. The charts there are simple bars and lines, so they could be
 drawn directly as SVG. This only helps the first visit to Stats, so it comes last.
+- **Decided (2026-12-03): keep recharts.** A hand-drawn SVG mockup of every Stats chart looked almost the same
+  and was about 4 KB instead of 146 KB, but it only speeds up the first visit to Stats, and recharts keeps the
+  grow-in animation and tooltips without extra code to maintain.
 
 ## Not worth changing
 The main bundle size, fonts, code splitting (pages already load on demand) and images (already cached by the

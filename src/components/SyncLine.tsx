@@ -55,7 +55,8 @@ export function SyncLine() {
           </span>
         ))}
       </Link>
-      <span className="ml-auto inline-flex items-center gap-1.5">
+      {/* Phones: its own row under the services, left-aligned. Wider: at the right end of the one row. */}
+      <span className="inline-flex w-full items-center gap-1.5 sm:ml-auto sm:w-auto">
         {checkNow.busy ? <span aria-live="polite">Checking…</span> : last && <span>Updated {ago(last)}</span>}
         {/* Beside "Updated …", the icon alone reads as "check again"; its name is for screen readers. */}
         <button

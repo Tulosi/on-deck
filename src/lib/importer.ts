@@ -53,10 +53,11 @@ export async function skipCandidate(userId: string, c: Candidate) {
   if (error) throw error
 }
 
-export async function fetchSkips(): Promise<Set<string>> {
+/** Keys of the titles you skipped. A plain list (not a Set) so it can be kept in the copy saved on this device. */
+export async function fetchSkips(): Promise<string[]> {
   const { data, error } = await supabase!.from('import_skips').select('key')
   if (error) throw error
-  return new Set((data ?? []).map((r) => r.key as string))
+  return (data ?? []).map((r) => r.key as string)
 }
 
 /** Status for a newly imported title. */

@@ -131,7 +131,7 @@ export function ImportPage() {
   // Start with the suggestions ticked (minus anything skipped before or already in the library).
   // Until you tick or untick anything, the selection is the suggestions (worked out here, not copied in by an effect).
   const suggested = useMemo(
-    () => new Set(pickable.filter((c) => c.suggested && !skips.data?.has(c.key)).map((c) => c.key)),
+    () => new Set(pickable.filter((c) => c.suggested && !skips.data?.includes(c.key)).map((c) => c.key)),
     [pickable, skips.data],
   )
   const suggestedSet = () => new Set(suggested)
@@ -301,13 +301,25 @@ export function ImportPage() {
                     {view === 'grid' ? (
                       <div className="grid grid-cols-[repeat(auto-fill,minmax(6.5rem,1fr))] gap-x-3 gap-y-4 sm:grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))]">
                         {items.map((c) => (
-                          <Tile key={c.key} c={c} on={sel.has(c.key)} skipped={!!skips.data?.has(c.key)} onToggle={() => toggle(c.key)} />
+                          <Tile
+                            key={c.key}
+                            c={c}
+                            on={sel.has(c.key)}
+                            skipped={!!skips.data?.includes(c.key)}
+                            onToggle={() => toggle(c.key)}
+                          />
                         ))}
                       </div>
                     ) : (
                       <ul className="divide-y divide-line rounded-lg border border-line">
                         {items.map((c) => (
-                          <Row key={c.key} c={c} on={sel.has(c.key)} skipped={!!skips.data?.has(c.key)} onToggle={() => toggle(c.key)} />
+                          <Row
+                            key={c.key}
+                            c={c}
+                            on={sel.has(c.key)}
+                            skipped={!!skips.data?.includes(c.key)}
+                            onToggle={() => toggle(c.key)}
+                          />
                         ))}
                       </ul>
                     )}

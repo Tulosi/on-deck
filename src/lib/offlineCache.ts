@@ -48,10 +48,31 @@ const idbStorage = {
 export const persister = createAsyncStoragePersister({ storage: idbStorage, key: 'query-cache', throttleTime: 2000 })
 
 /** Bump when the shape of a cached item changes, so an old copy is dropped instead of misread. */
-export const CACHE_BUSTER = 'library-v1'
+export const CACHE_BUSTER = 'library-v2'
 
-/** Only the signed-in user's library (the sample is rebuilt on each visit). */
-export const shouldKeep = (q: Query) => q.state.status === 'success' && q.queryKey[0] === 'library' && typeof q.queryKey[1] === 'string'
+/**
+ * Kept: the signed-in user's library, plus what Home waits on before it draws (dismissed titles, New for you, the
+ * profile, linked services, the import rows and the Plex / Jellyfin answers behind Up next). So a return visit
+ * opens on the finished page at once and checks for changes in the background. No secrets: server tokens never
+ * reach the app. The sample is rebuilt on each visit.
+ */
+const KEPT = new Set([
+  'library',
+  'home-dismissed',
+  'new-cleared',
+  'profile',
+  'plex',
+  'jellyfin',
+  'import-skips',
+  'steam-new',
+  'gog-new',
+  'plex-recent',
+  'plex-watch',
+  'jellyfin-watch',
+  'seerr',
+])
+export const shouldKeep = (q: Query) =>
+  q.state.status === 'success' && KEPT.has(q.queryKey[0] as string) && typeof q.queryKey[1] === 'string'
 
 /** Sign-out: drop the copy on this device. */
 export const clearOfflineCache = () => idbStorage.removeItem('query-cache')

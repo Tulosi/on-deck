@@ -2,7 +2,7 @@
 import { useEffect } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useAuth } from './auth'
-import { functionError, libraryKey } from './library'
+import { functionError, reloadLibrarySoon } from './library'
 import { supabase } from './supabase'
 import type { OwnedResult } from './steam'
 
@@ -30,15 +30,12 @@ export function useGogOwnershipCheck() {
     if (!user || !supabase || ownershipStarted.has(user.id)) return
     ownershipStarted.add(user.id)
     checkGogOwned()
-      .then((r) =>
+      .then((r) => {
+        if (!r.linked) return
+        reloadLibrarySoon(queryClient, user.id)
         // The profile carries the new sync time shown in Settings.
-        r.linked
-          ? Promise.all([
-              queryClient.invalidateQueries({ queryKey: libraryKey(user.id) }),
-              queryClient.invalidateQueries({ queryKey: ['profile', user.id] }),
-            ])
-          : undefined,
-      )
+        void queryClient.invalidateQueries({ queryKey: ['profile', user.id] })
+      })
       .catch(() => undefined)
   }, [user, queryClient])
 }

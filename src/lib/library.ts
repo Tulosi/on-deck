@@ -1,6 +1,6 @@
 import { statusLabel } from './statusLabels'
 import { useEffect, useMemo } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { FunctionsHttpError } from '@supabase/supabase-js'
 import { sampleItems } from '../data/sample'
 import { toast, undoable } from './toast'
@@ -228,6 +228,26 @@ export function previewItem(t: TitleRow): UserItem {
 // ─── Reading ───────────────────────────────────────────────────────────────
 
 export const libraryKey = (userId: string | undefined) => ['library', userId]
+
+const pendingReload = new Map<string, { timer: ReturnType<typeof setTimeout>; first: number }>()
+
+/**
+ * Reloads the library once the background checks that run on app load (prices, availability, Steam, GOG) have
+ * gone quiet, instead of once per check: each reload downloads the whole list. Waits for 1.5 s without another
+ * call, and never more than 6 s from the first one.
+ */
+export function reloadLibrarySoon(queryClient: QueryClient, userId: string) {
+  const now = Date.now()
+  const prev = pendingReload.get(userId)
+  if (prev) clearTimeout(prev.timer)
+  const first = prev?.first ?? now
+  const wait = Math.max(0, Math.min(1500, first + 6000 - now))
+  const timer = setTimeout(() => {
+    pendingReload.delete(userId)
+    void queryClient.invalidateQueries({ queryKey: libraryKey(userId) })
+  }, wait)
+  pendingReload.set(userId, { timer, first })
+}
 
 /**
  * The items to show. Signed in → the user's real list from Supabase.
@@ -507,7 +527,7 @@ export function usePriceRefresh() {
         for (let i = 0; i < 5; i++) {
           const { checked, remaining } = await refreshPricesBatch()
           // Nothing was due (the usual case): the list already has it all, so don't download it again.
-          if (checked > 0) await queryClient.invalidateQueries({ queryKey: libraryKey(user.id) })
+          if (checked > 0) reloadLibrarySoon(queryClient, user.id)
           if (remaining === 0) break
         }
       } catch (err) {
@@ -535,7 +555,7 @@ export function useAvailabilityRefresh() {
         for (let i = 0; i < 10; i++) {
           const { checked, remaining } = await refreshAvailabilityBatch()
           // Nothing was due (the usual case): the list already has it all, so don't download it again.
-          if (checked > 0) await queryClient.invalidateQueries({ queryKey: libraryKey(user.id) })
+          if (checked > 0) reloadLibrarySoon(queryClient, user.id)
           if (remaining === 0) break
         }
       } catch (err) {

@@ -228,10 +228,10 @@ function PlexRecentPrompt() {
   const notInterested = async (c: Candidate) => {
     await skipCandidate(user!.id, c)
     await queryClient.cancelQueries({ queryKey: skipsKey })
-    queryClient.setQueryData<Set<string>>(skipsKey, (s) => new Set([...(s ?? []), c.key]))
+    queryClient.setQueryData<string[]>(skipsKey, (s) => [...(s ?? []), c.key])
   }
   const { busy, error, add, skip } = usePromptActions(queryKey)
-  const list = (q.data?.candidates ?? []).filter((c) => !skips.data?.has(c.key)).slice(0, PLEX_SHOWN)
+  const list = (q.data?.candidates ?? []).filter((c) => !skips.data?.includes(c.key)).slice(0, PLEX_SHOWN)
   // Wait for what you dismissed too, or those titles would show for a moment and then leave.
   const skipsKnown = skips.data !== undefined || skips.isError
   if (!plex.data?.linked || !skipsKnown || list.length === 0) return null

@@ -45,6 +45,13 @@ Changes:
 - Keep the plex.tv server list for a few minutes instead of asking every time.
 - Where: `supabase/functions/plex-watch/index.ts`, `_shared/plexServers.ts`. Needs a function deploy (your OK).
 - Together with item 1, the card shows its last known state at once and updates only if something changed.
+- **Done (2026-12-03):** the server list and the address that answered are remembered by a warm function for
+  10 minutes, servers are searched at the same time, search matches are checked at the same time, and the
+  activity / last-synced writes finish after the reply. Five lookups at once (as on Up next): warm 0.9–1.2 s,
+  was 1.0–1.7 s; a cold function is unchanged at about 2 s. Of a warm lookup, about 0.1 s is checking your
+  sign-in, about 0.3 s reading the Plex token, and 0.3–0.6 s Plex itself answering the search. Pass
+  `timing: true` to plex-watch to see the split. Caching the token in the function was left out: unlinking Plex
+  must stop lookups at once.
 
 ### 3. Download the library once per visit, not four times
 Collect the background checks' "something changed" signals and reload the library once after they finish,

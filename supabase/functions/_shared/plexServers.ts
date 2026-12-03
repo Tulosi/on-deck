@@ -20,6 +20,29 @@ export interface Server {
  * (Supabase can't reach LAN addresses).
  */
 export async function servers(clientId: string, plexToken: string): Promise<Server[]> {
+  // Kept for a few minutes per Plex token: a warm function answering several lookups in a row (Home's Up next asks
+  // about a few titles at once) then asks plex.tv once instead of every time.
+  const hit = serverCache.get(plexToken)
+  if (hit && Date.now() - hit.at < SERVER_TTL_MS) return hit.list
+  const list = await fetchServers(clientId, plexToken)
+  serverCache.set(plexToken, { at: Date.now(), list })
+  return list
+}
+
+const SERVER_TTL_MS = 10 * 60_000
+const serverCache = new Map<string, { at: number; list: Server[] }>()
+
+/** The connection on each server that answered last, tried first next time (keyed by server id). */
+const workingUri = new Map<string, string>()
+
+/** A server's connections, the one that worked last time first. */
+export const urisOf = (server: Server) => {
+  const last = workingUri.get(server.id)
+  return last && server.uris.includes(last) ? [last, ...server.uris.filter((u) => u !== last)] : server.uris
+}
+export const rememberUri = (server: Server, uri: string) => void workingUri.set(server.id, uri)
+
+async function fetchServers(clientId: string, plexToken: string): Promise<Server[]> {
   const res = await fetch('https://plex.tv/api/v2/resources?includeHttps=1&includeRelay=1', {
     headers: plexHeaders(clientId, plexToken),
     signal: AbortSignal.timeout(8000),

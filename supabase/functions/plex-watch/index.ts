@@ -15,7 +15,7 @@
 import { HttpError, json, requireUser, serve } from '../_shared/http.ts'
 import { saveActivity, stampSynced } from '../_shared/activity.ts'
 import { loadIntegration } from '../_shared/plex.ts'
-import { plexGet, servers, type Server } from '../_shared/plexServers.ts'
+import { plexGet, rememberUri, servers, urisOf, type Server } from '../_shared/plexServers.ts'
 
 // deno-lint-ignore no-explicit-any
 type Json = any
@@ -46,18 +46,31 @@ async function findItem(
   const hubs = await plexGet(uri, `/hubs/search?query=${q}&limit=10&includeGuids=1`, token)
   if (hubs === null) return undefined
   const shows = ((hubs?.MediaContainer?.Hub ?? []) as Json[]).filter((h) => h.type === kind).flatMap((h) => (h.Metadata ?? []) as Json[])
-  for (const show of shows) {
-    if (hasTmdb(show, tmdbId)) return show
-    // Search results don't always carry guids — fetch the item to check.
-    const full = await plexGet(uri, `/library/metadata/${show.ratingKey}?includeGuids=1`, token)
-    if (hasTmdb(full?.MediaContainer?.Metadata?.[0], tmdbId)) return show
-  }
-  return null
+  const direct = shows.find((show) => hasTmdb(show, tmdbId))
+  if (direct) return direct
+  // Search results don't always carry guids: fetch the rest at the same time to check (first match wins).
+  const checked = await Promise.all(
+    shows.map((show) =>
+      plexGet(uri, `/library/metadata/${show.ratingKey}?includeGuids=1`, token).then((full) =>
+        hasTmdb(full?.MediaContainer?.Metadata?.[0], tmdbId),
+      ),
+    ),
+  )
+  return shows[checked.indexOf(true)] ?? null
 }
+
+/** Writes that don't change the answer (activity time, last-synced stamp) finish after the reply is sent. */
+// deno-lint-ignore no-explicit-any
+const runtime = (globalThis as any).EdgeRuntime
+const later = (p: Promise<unknown>) => void (runtime?.waitUntil ? runtime.waitUntil(p) : p)
 
 serve(async (req) => {
   if (req.method !== 'POST') throw new HttpError(405, 'method_not_allowed')
+  const t0 = Date.now()
+  const marks: Record<string, number> = {}
+  const mark = (name: string) => void (marks[name] = Date.now() - t0)
   const user = await requireUser(req)
+  mark('auth')
   const body = (await req.json().catch(() => null)) as Json
   if (body?.action !== 'sync') throw new HttpError(400, 'unknown_action')
   const tmdbId = Number(body.tmdbId)
@@ -67,33 +80,40 @@ serve(async (req) => {
   const isMovie = body.mediaType === 'movie'
 
   const integ = await loadIntegration(user.id)
+  mark('token')
   if (!integ.plexToken) return json({ configured: false })
 
   const list = await servers(`on-deck-${user.id}`, integ.plexToken)
+  mark('servers')
   if (list.length === 0) return json({ configured: true, found: false, reason: 'no_reachable_server' })
 
   // Every server that has it (your own first), so the title page can offer a choice when there's more than one.
-  const hits: { server: Server; uri: string; show: Json }[] = []
-  let reached = false
-  for (const server of list) {
-    for (const uri of server.uris) {
-      const show = await findItem(uri, server.token, title, tmdbId, isMovie ? 'movie' : 'show')
-      if (show === undefined) continue // connection failed → try the next connection
-      reached = true
-      if (show) hits.push({ server, uri, show })
-      break // reachable: this server has it or doesn't → next server
-    }
-  }
-  if (reached) await stampSynced(user.id, 'plex')
+  // Servers are searched at the same time; on each, the connection that answered last time is tried first.
+  const found = await Promise.all(
+    list.map(async (server) => {
+      for (const uri of urisOf(server)) {
+        const show = await findItem(uri, server.token, title, tmdbId, isMovie ? 'movie' : 'show')
+        if (show === undefined) continue // connection failed → try the next connection
+        rememberUri(server, uri)
+        return { server, uri, show } // reachable: this server has it (show) or doesn't (null)
+      }
+      return null
+    }),
+  )
+  mark('search')
+  const hits = found.filter((f): f is { server: Server; uri: string; show: Json } => !!f?.show)
+  if (found.some(Boolean)) later(stampSynced(user.id, 'plex'))
+  // How long each step took (ms from the start), when asked for: for checking speed.
+  const timing = body.timing === true ? { timing: marks } : {}
   // The one picked for this title (body.server, a machine id), else the first: yours before shared ones.
   const hit = hits.find((h) => h.server.id === body.server) ?? hits[0]
   const on = hits.map((h) => ({ id: h.server.id, name: h.server.name }))
   if (hit) {
     const { server, uri, show } = hit
     // Latest time this user watched any of it (Plex keeps lastViewedAt per user, partial plays included).
-    const noteActivity = async (items: Json[]) => {
+    const noteActivity = (items: Json[]) => {
       const latest = Math.max(0, ...items.map((e) => Number(e.lastViewedAt ?? 0)))
-      if (latest > 0) await saveActivity(user.id, tmdbId, isMovie ? 'movie' : 'tv', new Date(latest * 1000).toISOString())
+      if (latest > 0) later(saveActivity(user.id, tmdbId, isMovie ? 'movie' : 'tv', new Date(latest * 1000).toISOString()))
     }
 
     if (isMovie) {
@@ -105,14 +125,24 @@ serve(async (req) => {
       const watched = Number(m.viewCount ?? 0) > 0
       const state = watched ? 'watched' : offset > 0 ? 'in_progress' : 'unwatched'
       const percent = watched ? 100 : duration > 0 ? Math.min(99, Math.round((offset / duration) * 100)) : 0
-      await noteActivity([m])
-      return json({ configured: true, found: true, server: server.name, serverId: server.id, servers: on, movie: { state, percent } })
+      noteActivity([m])
+      mark('details')
+      return json({
+        configured: true,
+        found: true,
+        server: server.name,
+        serverId: server.id,
+        servers: on,
+        movie: { state, percent },
+        ...timing,
+      })
     }
 
     const leaves = await plexGet(uri, `/library/metadata/${show.ratingKey}/allLeaves`, server.token)
     const episodes = ((leaves?.MediaContainer?.Metadata ?? []) as Json[]).filter((e) => (e.parentIndex ?? 0) > 0)
     const watched = episodes.filter((e) => (e.viewCount ?? 0) > 0)
-    await noteActivity(episodes)
+    noteActivity(episodes)
+    mark('details')
     const last = watched.reduce<Json | null>(
       (best, e) => (!best || e.parentIndex > best.parentIndex || (e.parentIndex === best.parentIndex && e.index > best.index) ? e : best),
       null,
@@ -128,7 +158,8 @@ serve(async (req) => {
       plexEpisodes: episodes.length,
       have: haveOf(episodes.map((e) => [Number(e.parentIndex), Number(e.index)])),
       seen: haveOf(watched.map((e) => [Number(e.parentIndex), Number(e.index)])),
+      ...timing,
     })
   }
-  return json({ configured: true, found: false, reason: 'not_on_plex' })
+  return json({ configured: true, found: false, reason: 'not_on_plex', ...timing })
 })

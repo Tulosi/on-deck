@@ -310,8 +310,11 @@ serve(async (req) => {
       const list: Change[] = []
       for (const [k, e] of Object.entries(now)) {
         const old = seen[k]
-        if (!old) list.push({ kind: 'announced', event: e })
-        else if (old.date !== e.date || old.precision !== e.precision) list.push({ kind: 'date_changed', event: e, before: old })
+        // Announced with no date yet ("TBA") says nothing useful: no alert. It's still recorded below, so the
+        // day it gets a date, that alerts as "date set".
+        if (!old) {
+          if (when(e) !== 'TBA') list.push({ kind: 'announced', event: e })
+        } else if (old.date !== e.date || old.precision !== e.precision) list.push({ kind: 'date_changed', event: e, before: old })
       }
       if (list.length) changes.set(t.id, list)
     }

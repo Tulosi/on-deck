@@ -1,11 +1,11 @@
 // Title page extras: the Trailer button (a dialog with YouTube's privacy-enhanced player, which loads only once it's
-// opened) and the "More like this" row, behind a button (titles in your library show their status; the rest have a
+// opened) and the "More like this" row, five at a time (titles in your library show their status; the rest have a
 // one-tap Add).
 import { useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { Check, ChevronLeft, ChevronRight, Loader2, Play, Plus, Sparkles, X } from 'lucide-react'
+import { Check, Loader2, Play, Plus, RefreshCw, X } from 'lucide-react'
 import { similarKey, useExtras, type Similar, type Video } from '../lib/extras'
 import { fetchTitle, libraryKey, useAddTitle, useItems } from '../lib/library'
 import { useAuth } from '../lib/auth'
@@ -144,72 +144,72 @@ function TrailerDialog({ title, videos, onClose }: { title: string; videos: Vide
   )
 }
 
+const PAGE = 5
+
 /**
- * Under the title page's columns: similar titles, from the title's source, behind a quiet button so the page
- * stays calm until you ask. Hidden when there are none.
+ * Under the title page's columns: five similar titles from the title's source, with "Show 5 more" stepping through
+ * the rest (then back to the start). Hidden when there are none.
  */
 export function MoreLikeThis({ title }: { title: Title }) {
   const { data } = useExtras(title)
-  const [open, setOpen] = useState(false)
-  const headingRef = useRef<HTMLHeadingElement>(null)
-  const buttonRef = useRef<HTMLButtonElement>(null)
-  const moved = useRef(false)
-  useEffect(() => {
-    if (!moved.current) return
-    ;(open ? headingRef : buttonRef).current?.focus({ preventScroll: true })
-  }, [open])
-  // A new title starts folded again.
-  useEffect(() => {
-    moved.current = false
-    setOpen(false)
-  }, [title.id])
-  if (!data?.similar.length) return null
-  const book = title.mediaType === 'book'
-  const heading = book ? 'More in this series and by this author' : 'More like this'
-  const toggle = (next: boolean) => {
-    moved.current = true
-    setOpen(next)
-  }
+  const [page, setPage] = useState(0)
+  // A new title starts from its first five.
+  useEffect(() => setPage(0), [title.id])
+  const all = data?.similar ?? []
+  if (!all.length) return null
+  const pages = Math.ceil(all.length / PAGE)
+  const at = page % pages
+  const heading = title.mediaType === 'book' ? 'More in this series and by this author' : 'More like this'
   return (
     <section aria-label={heading} className="mx-auto max-w-6xl space-y-2 px-4 pb-6 md:px-6">
-      {open ? (
-        <>
-          <div className="flex items-baseline gap-3">
-            <h2 ref={headingRef} tabIndex={-1} className="text-base font-semibold tracking-tight text-fg outline-none">
-              {heading}
-            </h2>
-            <button type="button" onClick={() => toggle(false)} className="hit text-xs text-muted hover:text-fg">
-              Hide
-            </button>
-          </div>
-          <SimilarRow list={data.similar} edge="-mx-4 px-4 md:-mx-6 md:px-6" />
-        </>
-      ) : (
-        <button
-          ref={buttonRef}
-          type="button"
-          onClick={() => toggle(true)}
-          className="flex h-9 items-center gap-2 rounded-md border border-line px-3 text-sm text-muted transition-colors hover:border-fg/40 hover:text-fg"
-        >
-          <Sparkles className="size-4" aria-hidden="true" />
-          {book ? 'Show more in this series and by this author' : 'Suggest similar titles'}
-        </button>
-      )}
+      <div className="flex items-baseline gap-3">
+        <h2 className="text-base font-semibold tracking-tight text-fg">{heading}</h2>
+        {pages > 1 && (
+          <button
+            type="button"
+            onClick={() => setPage(at + 1)}
+            className="hit flex items-center gap-1 text-xs text-faint transition-colors hover:text-fg"
+          >
+            <RefreshCw className="size-3" aria-hidden="true" />
+            {at + 1 < pages ? `Show ${Math.min(PAGE, all.length - (at + 1) * PAGE)} more` : 'Start over'}
+          </button>
+        )}
+      </div>
+      <SimilarRow key={at} list={all.slice(at * PAGE, at * PAGE + PAGE)} />
     </section>
   )
 }
 
-/** A scrolling row of posters: status for titles you have, Add for the rest. */
-function SimilarRow({ list, edge }: { list: Similar[]; edge: string }) {
+/**
+ * Posters for similar titles: status for titles you have, Add for the rest. They sit in grey and come into colour
+ * on hover or focus. On a phone, where five don't fit, the row scrolls and one poster at a time is in colour: the
+ * one at the left edge, moving along to the last as you reach the end.
+ */
+function SimilarRow({ list }: { list: Similar[] }) {
   const row = useRef<HTMLUListElement>(null)
-  const [ends, setEnds] = useState({ start: true, end: false })
+  const [lit, setLit] = useState<number | null>(null)
   const measure = () => {
     const el = row.current
-    if (el) setEnds({ start: el.scrollLeft < 4, end: el.scrollLeft + el.clientWidth >= el.scrollWidth - 4 })
+    if (!el || el.scrollWidth <= el.clientWidth + 1) return setLit(null) // everything fits: hover does it
+    // The spot that's in colour slides from the first poster's place to the last one's as the row scrolls, so the
+    // last posters (which can't reach the left edge) get their turn too.
+    const pad = parseFloat(getComputedStyle(el).paddingLeft)
+    const first = el.children[0].getBoundingClientRect().width
+    const progress = el.scrollLeft / (el.scrollWidth - el.clientWidth)
+    const spot = el.getBoundingClientRect().left + pad + progress * (el.clientWidth - 2 * pad - first)
+    let best = 0
+    let gap = Infinity
+    Array.from(el.children).forEach((c, i) => {
+      const d = Math.abs(c.getBoundingClientRect().left - spot)
+      if (d < gap) [best, gap] = [i, d]
+    })
+    setLit(best)
   }
-  useEffect(measure, [list.length])
-  /** Mouse users without a trackpad: a page of posters at a time. */
-  const page = (dir: 1 | -1) => row.current?.scrollBy({ left: dir * row.current.clientWidth * 0.8, behavior: 'smooth' })
+  useEffect(() => {
+    measure()
+    addEventListener('resize', measure)
+    return () => removeEventListener('resize', measure)
+  }, [])
   const { allItems } = useItems()
   const addTitle = useAddTitle()
   const queryClient = useQueryClient()
@@ -260,62 +260,46 @@ function SimilarRow({ list, edge }: { list: Similar[]; edge: string }) {
     }
   }
 
-  const arrow = (dir: 1 | -1) => (
-    <button
-      type="button"
-      aria-label={dir === 1 ? 'More' : 'Back'}
-      onClick={() => page(dir)}
-      disabled={dir === 1 ? ends.end : ends.start}
-      className="absolute top-[calc(50%-1.75rem)] z-10 hidden size-9 place-items-center rounded-full border border-line bg-surface/95 text-fg shadow-md hover:border-fg/40 disabled:hidden pointer-fine:grid"
-      style={{ [dir === 1 ? 'right' : 'left']: '-0.5rem' }}
-    >
-      {dir === 1 ? <ChevronRight className="size-4" /> : <ChevronLeft className="size-4" />}
-    </button>
-  )
   return (
-    <div className="relative">
-      {arrow(-1)}
-      {arrow(1)}
-      <ul ref={row} onScroll={measure} className={clsx('no-scrollbar flex snap-x gap-3 overflow-x-auto pb-1', edge)}>
-        {list.map((s) => {
-          const k = similarKey(s)
-          const own = mine.get(k)
-          const state = adding[k]
-          const href = own ? `/title/${own.title.id}` : previewPath(s.mediaType, s.source, s.sourceId)
-          return (
-            <li key={k} className="relative w-28 flex-none snap-start sm:w-32">
-              <Link to={href} className="group block">
-                <div className="aspect-[2/3] overflow-hidden rounded-lg border border-line bg-raised transition group-hover:border-fg/40">
-                  <img src={s.posterUrl} alt="" loading="lazy" decoding="async" className="size-full object-cover" />
-                </div>
-                <p className="mt-1 truncate text-xs text-fg group-hover:underline">{s.title}</p>
-                <p className="truncate font-mono text-xs text-muted">{s.note ?? s.year ?? ''}</p>
-              </Link>
-              {own ? (
-                <span className="pointer-events-none absolute top-1.5 left-1.5 max-w-[calc(100%-0.75rem)] truncate rounded bg-black/75 px-1.5 py-0.5 text-xs text-white">
-                  {statusLabel(own.progress, own.title.mediaType)}
-                </span>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => void add(s)}
-                  disabled={!!state}
-                  aria-label={state === 'added' ? `${s.title} added` : `Add ${s.title} to your library`}
-                  className="hit absolute top-1.5 right-1.5 grid size-9 place-items-center rounded-full bg-black/65 text-white shadow transition-colors hover:bg-accent hover:text-accent-fg disabled:hover:bg-black/65 disabled:hover:text-white"
-                >
-                  {state === 'adding' ? (
-                    <Loader2 className="size-4 animate-spin" />
-                  ) : state === 'added' ? (
-                    <Check className="size-4" />
-                  ) : (
-                    <Plus className="size-4" />
-                  )}
-                </button>
-              )}
-            </li>
-          )
-        })}
-      </ul>
-    </div>
+    <ul ref={row} onScroll={measure} className="no-scrollbar -mx-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0">
+      {list.map((s, i) => {
+        const k = similarKey(s)
+        const own = mine.get(k)
+        const state = adding[k]
+        const href = own ? `/title/${own.title.id}` : previewPath(s.mediaType, s.source, s.sourceId)
+        return (
+          <li key={k} data-lit={lit === i || undefined} className="group/poster relative w-28 flex-none snap-start sm:w-32 lg:w-36">
+            <Link to={href} className="group block">
+              <div className="aspect-[2/3] overflow-hidden rounded-lg border border-line bg-raised brightness-90 grayscale transition-[filter,border-color] duration-200 group-focus-within/poster:brightness-100 group-focus-within/poster:grayscale-0 group-hover/poster:brightness-100 group-hover/poster:grayscale-0 group-hover:border-fg/40 group-data-lit/poster:brightness-100 group-data-lit/poster:grayscale-0">
+                <img src={s.posterUrl} alt="" loading="lazy" decoding="async" className="size-full object-cover" />
+              </div>
+              <p className="mt-1 truncate text-xs text-fg group-hover:underline">{s.title}</p>
+              <p className="truncate font-mono text-xs text-muted">{s.note ?? s.year ?? ''}</p>
+            </Link>
+            {own ? (
+              <span className="pointer-events-none absolute top-1.5 left-1.5 max-w-[calc(100%-0.75rem)] truncate rounded bg-black/75 px-1.5 py-0.5 text-xs text-white">
+                {statusLabel(own.progress, own.title.mediaType)}
+              </span>
+            ) : (
+              <button
+                type="button"
+                onClick={() => void add(s)}
+                disabled={!!state}
+                aria-label={state === 'added' ? `${s.title} added` : `Add ${s.title} to your library`}
+                className="hit absolute top-1.5 right-1.5 grid size-9 place-items-center rounded-full bg-black/65 text-white shadow transition-colors hover:bg-accent hover:text-accent-fg disabled:hover:bg-black/65 disabled:hover:text-white"
+              >
+                {state === 'adding' ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : state === 'added' ? (
+                  <Check className="size-4" />
+                ) : (
+                  <Plus className="size-4" />
+                )}
+              </button>
+            )}
+          </li>
+        )
+      })}
+    </ul>
   )
 }

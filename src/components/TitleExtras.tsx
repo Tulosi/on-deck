@@ -181,8 +181,8 @@ export function MoreLikeThis({ title }: { title: Title }) {
 }
 
 /**
- * Posters for similar titles: status for titles you have, Add for the rest. They sit in grey and come into colour
- * on hover or focus. On a phone, where five don't fit, the row scrolls and one poster at a time is in colour: the
+ * Posters for similar titles: status for titles you have, Add for the rest. They sit dimmed and grey and come into
+ * colour on hover or focus. On a phone, where five don't fit, the row scrolls and one poster at a time is in colour: the
  * one at the left edge, moving along to the last as you reach the end.
  */
 function SimilarRow({ list }: { list: Similar[] }) {
@@ -270,14 +270,14 @@ function SimilarRow({ list }: { list: Similar[] }) {
         return (
           <li key={k} data-lit={lit === i || undefined} className="group/poster relative w-28 flex-none snap-start sm:w-32 lg:w-36">
             <Link to={href} className="group block">
-              <div className="aspect-[2/3] overflow-hidden rounded-lg border border-line bg-raised brightness-90 grayscale transition-[filter,border-color] duration-200 group-focus-within/poster:brightness-100 group-focus-within/poster:grayscale-0 group-hover/poster:brightness-100 group-hover/poster:grayscale-0 group-hover:border-fg/40 group-data-lit/poster:brightness-100 group-data-lit/poster:grayscale-0">
+              <div className="aspect-[2/3] overflow-hidden rounded-lg border border-line bg-raised brightness-[.45] grayscale transition-[filter,border-color] duration-200 group-focus-within/poster:brightness-100 group-focus-within/poster:grayscale-0 group-hover/poster:brightness-100 group-hover/poster:grayscale-0 group-hover:border-fg/40 group-data-lit/poster:brightness-100 group-data-lit/poster:grayscale-0">
                 <img src={s.posterUrl} alt="" loading="lazy" decoding="async" className="size-full object-cover" />
               </div>
               <p className="mt-1 truncate text-xs text-fg group-hover:underline">{s.title}</p>
               <p className="truncate font-mono text-xs text-muted">{s.note ?? s.year ?? ''}</p>
             </Link>
             {own ? (
-              <span className="pointer-events-none absolute top-1.5 left-1.5 max-w-[calc(100%-0.75rem)] truncate rounded bg-black/75 px-1.5 py-0.5 text-xs text-white">
+              <span className="pointer-events-none absolute top-1.5 left-1.5 max-w-[calc(100%-0.75rem)] truncate rounded bg-black/75 px-1.5 py-0.5 text-xs text-white opacity-50 transition-opacity group-focus-within/poster:opacity-100 group-hover/poster:opacity-100 group-data-lit/poster:opacity-100">
                 {statusLabel(own.progress, own.title.mediaType)}
               </span>
             ) : (
@@ -286,7 +286,7 @@ function SimilarRow({ list }: { list: Similar[] }) {
                 onClick={() => void add(s)}
                 disabled={!!state}
                 aria-label={state === 'added' ? `${s.title} added` : `Add ${s.title} to your library`}
-                className="hit absolute top-1.5 right-1.5 grid size-9 place-items-center rounded-full bg-black/65 text-white shadow transition-colors hover:bg-accent hover:text-accent-fg disabled:hover:bg-black/65 disabled:hover:text-white"
+                className="hit absolute top-1.5 right-1.5 grid size-9 place-items-center rounded-full bg-black/65 text-white shadow transition-[color,background-color,opacity] opacity-50 group-focus-within/poster:opacity-100 group-hover/poster:opacity-100 group-data-lit/poster:opacity-100 hover:bg-accent hover:text-accent-fg disabled:hover:bg-black/65 disabled:hover:text-white"
               >
                 {state === 'adding' ? (
                   <Loader2 className="size-4 animate-spin" />

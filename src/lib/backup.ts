@@ -31,6 +31,7 @@ const ITEM_FIELDS = [
   'completed_at',
   'stalled_at',
   'past_completions',
+  'reading',
   'archived_at',
   'created_at',
 ] as const
@@ -61,8 +62,12 @@ const ITEM_DEFAULTS: Record<string, unknown> = {
   completed_at: null,
   stalled_at: null,
   past_completions: [],
+  reading: null,
   archived_at: null,
 }
+
+/** History (history_entries) carried with each title. */
+const HISTORY_FIELDS = ['kind', 'at', 'verdict', 'favourite', 'rated_at', 'note', 'detail', 'source'] as const
 
 /** Profile settings carried over (no account links). */
 const SETTINGS_FIELDS = ['country_code', 'currency', 'streaming_services', 'card_chips', 'alert_settings', 'nav_layout'] as const
@@ -92,7 +97,11 @@ const refKey = (r: Pick<TitleRef, 'media_type' | 'source' | 'source_id'>) => `${
 export async function buildExport(userId: string): Promise<ExportFile> {
   const db = supabase!
   const [{ data: items, error: e1 }, { data: cols, error: e2 }, { data: profile, error: e3 }] = await Promise.all([
-    db.from('user_items').select(`id, ${ITEM_FIELDS.join(', ')}, title:titles(media_type, source, source_id, title, year)`),
+    db
+      .from('user_items')
+      .select(
+        `id, ${ITEM_FIELDS.join(', ')}, title:titles(media_type, source, source_id, title, year), history:history_entries(${HISTORY_FIELDS.join(', ')})`,
+      ),
     db
       .from('collections')
       .select('name, description, rules, created_at, collection_items(user_item_id, position, added_at)')
@@ -107,7 +116,8 @@ export async function buildExport(userId: string): Promise<ExportFile> {
     refById.set(row.id as string, ref)
     const out: Record<string, unknown> = {}
     for (const f of ITEM_FIELDS) if (row[f] !== null && row[f] !== undefined) out[f] = row[f]
-    return { ...out, title: ref }
+    const history = (row.history as Record<string, unknown>[] | undefined) ?? []
+    return { ...out, ...(history.length && { history }), title: ref }
   })
   const outCollections = ((cols ?? []) as unknown as Record<string, unknown>[]).map((c) => ({
     name: c.name as string,
@@ -347,6 +357,27 @@ export async function importExport(
   const { data: after } = await db.from('user_items').select('id, title:titles(media_type, source, source_id)')
   itemIdByKey.clear()
   for (const r of (after ?? []) as unknown as { id: string; title: TitleRef }[]) itemIdByKey.set(refKey(r.title), r.id)
+
+  // History: titles added from the file, and (overwrite) titles whose tracking was replaced, take the file's history
+  // in place of what adding them just logged.
+  const replaced = new Set(todo.map((it) => refKey(it.title)))
+  if (overwrite) for (const it of fileItems) replaced.add(refKey(it.title))
+  for (const it of fileItems) {
+    const id = itemIdByKey.get(refKey(it.title))
+    const history = it.history as Record<string, unknown>[] | undefined
+    if (!id || !replaced.has(refKey(it.title)) || !Array.isArray(history)) continue
+    await db.from('history_entries').delete().eq('item_id', id)
+    if (history.length) {
+      const { error: e } = await db.from('history_entries').insert(
+        history.map((h) => {
+          const r: Record<string, unknown> = { item_id: id }
+          for (const f of HISTORY_FIELDS) if (h[f] !== undefined) r[f] = h[f]
+          return r
+        }),
+      )
+      if (e) report.failed.push({ title: it.title.title, reason: 'history couldn’t be restored' })
+    }
+  }
 
   // Collections: create, or top up a same-named one (overwrite: make it match the file).
   const { data: existingCols } = await db.from('collections').select('id, name, rules, collection_items(user_item_id)')

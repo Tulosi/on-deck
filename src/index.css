@@ -573,3 +573,54 @@ details[open]::details-content {
   content-visibility: auto;
   contain-intrinsic-size: auto 320px;
 }
+
+/* Books: the page slider (BookProgress). Filled up to --fill in the accent; a round thumb. */
+.page-range {
+  appearance: none;
+  height: 1.5rem;
+  background: transparent;
+  cursor: pointer;
+}
+.page-range::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 999px;
+  background: linear-gradient(
+    to right,
+    var(--color-accent-ink) var(--fill),
+    color-mix(in oklab, var(--color-faint) 55%, transparent) var(--fill)
+  );
+}
+.page-range::-moz-range-track {
+  height: 6px;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--color-faint) 55%, transparent);
+}
+.page-range::-moz-range-progress {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--color-accent-ink);
+}
+.page-range::-webkit-slider-thumb {
+  appearance: none;
+  box-sizing: border-box;
+  margin-top: -7px;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: var(--color-fg);
+  border: 3px solid var(--color-accent-ink);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.35);
+}
+.page-range::-moz-range-thumb {
+  box-sizing: border-box;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: var(--color-fg);
+  border: 3px solid var(--color-accent-ink);
+}
+.page-range:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 4px;
+  border-radius: 4px;
+}

@@ -50,6 +50,48 @@ const KINDS: { id: Kind; label: string }[] = [
   { id: 'book', label: 'Books' },
 ]
 const color = (k: Kind) => `var(--s-${k})`
+
+/**
+ * Which types to count: the one type filter on both Logbook tabs. Each type wears its chart colour; at least one
+ * stays on. On phones the row scrolls instead of wrapping.
+ */
+export function KindChips({ value, onChange }: { value: Kind[]; onChange: (kinds: Kind[]) => void }) {
+  return (
+    <div
+      role="group"
+      aria-label="Media types"
+      className="no-scrollbar -mx-4 flex w-[calc(100%+2rem)] gap-1.5 overflow-x-auto px-4 sm:mx-0 sm:w-auto sm:flex-wrap sm:px-0"
+    >
+      {KINDS.map((k) => {
+        const on = value.includes(k.id)
+        const last = on && value.length === 1
+        return (
+          <button
+            key={k.id}
+            type="button"
+            aria-pressed={on}
+            aria-disabled={last || undefined}
+            title={last ? 'At least one type stays on' : undefined}
+            aria-description={last ? 'At least one type stays on' : undefined}
+            onClick={() => {
+              if (last) return
+              const next = on ? value.filter((x) => x !== k.id) : [...value, k.id]
+              onChange(KINDS.map((x) => x.id).filter((x) => next.includes(x)))
+            }}
+            className={`flex h-11 shrink-0 items-center gap-2 rounded-full border px-3 text-sm sm:h-8 ${on ? 'border-line bg-raised text-fg' : 'border-dashed border-line text-faint'}`}
+          >
+            <span
+              className="size-2.5 rounded-full"
+              style={{ background: on ? color(k.id) : 'transparent', boxShadow: on ? undefined : `inset 0 0 0 1.5px ${color(k.id)}` }}
+              aria-hidden
+            />
+            {k.label}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
 const DONE = 'var(--color-accent-ink)'
 
 // ─── Estimates ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -861,8 +903,21 @@ const barLabel = (v: unknown) => {
 }
 
 // ─── The page ──────────────────────────────────────────────────────────────────────────────────────────────
-export function Stats() {
-  usePageTitle('Stats')
+/** The type filter both Logbook tabs share: saved with the Stats settings, so a tab switch keeps it. */
+export function useSharedKinds(): [Kind[], (kinds: Kind[]) => void] {
+  const [kinds, setKinds] = useState<Kind[]>(() => loadPrefs().kinds)
+  return [
+    kinds,
+    (k) => {
+      setKinds(k)
+      savePrefs({ ...loadPrefs(), kinds: k })
+    },
+  ]
+}
+
+/** `embedded`: shown as the Logbook page's Stats tab, which gives the page its title and heading. */
+export function Stats({ embedded = false }: { embedded?: boolean } = {}) {
+  usePageTitle(embedded ? 'Logbook: Stats' : 'Stats')
   const { allItems, isLoading, isSample } = useItems()
   const [prefs, setPrefsState] = useState<Prefs>(loadPrefs)
   const [customizing, setCustomizing] = useState(false)
@@ -914,8 +969,10 @@ export function Stats() {
       byKind[f.kind].hours += f.hours
       hours += f.hours
     }
+    // The total is the sum of the rounded parts, so the headline and the Time spent card agree to the hour.
     for (const k of KINDS) byKind[k.id].hours = Math.round(byKind[k.id].hours)
-    return { finished: finishes.length, added: adds.length, hours: Math.round(hours), byKind }
+    hours = KINDS.reduce((sum, k) => sum + byKind[k.id].hours, 0)
+    return { finished: finishes.length, added: adds.length, hours, byKind }
   }, [finishes, adds])
 
   const waiting = useMemo(() => all.filter(isWaiting), [all])
@@ -923,7 +980,6 @@ export function Stats() {
   const days = Math.max(1, Math.round((+today - +start) / 86400000) + 1)
   const weeklyHours = (totals.hours / days) * 7
   const weeksToClear = weeklyHours > 0 && totals.finished >= MIN_FINISHES ? waitingHours / weeklyHours : null
-  const net = totals.added - totals.finished
 
   // How big the list was over the range: worked back from today's size (there's no history of every
   // status change, so titles dropped or archived along the way make this approximate).
@@ -1007,7 +1063,7 @@ export function Stats() {
     return (
       <div className="mx-auto max-w-6xl space-y-5">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-fg">Stats</h1>
+          {!embedded && <h1 className="text-2xl font-semibold tracking-tight text-fg">Stats</h1>}
           <p className="text-sm text-muted">What you’ve finished, what’s waiting, and whether the list is shrinking.</p>
         </div>
         {/* The filters, the four headline tiles and the first charts, where each will be. */}
@@ -1043,7 +1099,7 @@ export function Stats() {
   if (!allItems.length) {
     return (
       <div className="mx-auto max-w-6xl space-y-5">
-        <h1 className="text-2xl font-semibold tracking-tight text-fg">Stats</h1>
+        {!embedded && <h1 className="text-2xl font-semibold tracking-tight text-fg">Stats</h1>}
         <p className="max-w-xl rounded-lg border border-dashed border-line px-4 py-6 text-sm text-muted">
           Add a few titles and mark what you finish, and this page shows how your list is moving.{' '}
           <Link to="/search" className="text-fg underline underline-offset-2">
@@ -1058,7 +1114,7 @@ export function Stats() {
     <div className="mx-auto max-w-6xl space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-fg">Stats</h1>
+          {!embedded && <h1 className="text-2xl font-semibold tracking-tight text-fg">Stats</h1>}
           <p className="text-sm text-muted">
             What you’ve finished, what’s waiting, and whether the list is shrinking.
             {isSample && <span className="text-faint"> Sample library.</span>}
@@ -1097,34 +1153,7 @@ export function Stats() {
             ),
           }))}
         />
-        <div role="group" aria-label="Media types" className="flex flex-wrap gap-1.5">
-          {KINDS.map((k) => {
-            const on = prefs.kinds.includes(k.id)
-            const last = on && prefs.kinds.length === 1
-            return (
-              <button
-                key={k.id}
-                type="button"
-                aria-pressed={on}
-                aria-disabled={last || undefined}
-                title={last ? 'At least one type stays on' : undefined}
-                onClick={() => {
-                  if (last) return
-                  const next = on ? prefs.kinds.filter((x) => x !== k.id) : [...prefs.kinds, k.id]
-                  setPrefs({ kinds: KINDS.map((x) => x.id).filter((x) => next.includes(x)) })
-                }}
-                className={`flex h-11 items-center gap-2 rounded-full border px-3 text-sm sm:h-8 ${on ? 'border-line bg-raised text-fg' : 'border-dashed border-line text-faint'}`}
-              >
-                <span
-                  className="size-2.5 rounded-full"
-                  style={{ background: on ? color(k.id) : 'transparent', boxShadow: on ? undefined : `inset 0 0 0 1.5px ${color(k.id)}` }}
-                  aria-hidden
-                />
-                {k.label}
-              </button>
-            )
-          })}
-        </div>
+        <KindChips value={prefs.kinds} onChange={(kinds) => setPrefs({ kinds })} />
       </div>
 
       {customizing && (
@@ -1241,15 +1270,11 @@ export function Stats() {
             label: 'Waiting',
             value: waiting.length,
             format: whole,
+            // Plain counts, no colour: Stats sits beside History, and a growing list isn't a failing.
             note:
-              net > 0
-                ? `${net} more added than finished`
-                : net < 0
-                  ? `${-net} more finished than added`
-                  : totals.added
-                    ? 'As many added as finished'
-                    : 'None added or finished in this period',
-            tone: net > 0 ? 'text-bad' : net < 0 ? 'text-good' : undefined,
+              totals.added || totals.finished
+                ? `${totals.added} added, ${totals.finished} finished`
+                : 'None added or finished in this period',
             spark: 'backlog' as const,
             sparkData: flowData,
             fit: true,
@@ -1283,8 +1308,9 @@ export function Stats() {
               <Rolling value={t.value} format={t.format} />
             </p>
             <p className={`mt-1 text-xs ${'tone' in t && t.tone ? t.tone : 'text-faint'}`}>{t.note}</p>
+            {/* The trend line is for wide screens: on phones the tiles stay short, so the charts come sooner. */}
             {'spark' in t && t.spark && (
-              <div className="mt-auto">
+              <div className="mt-auto hidden sm:block">
                 <Spark
                   data={t.sparkData!}
                   k={t.spark}
@@ -1525,7 +1551,10 @@ export function Stats() {
                   <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
                     <span className="font-medium text-fg">{p.label}</span>
                     <span className="text-muted">
-                      <span className="font-semibold tabular-nums text-fg">{p.done}%</span> of {p.total} finished
+                      <span className="font-semibold tabular-nums text-fg">
+                        {p.finished} of {p.total}
+                      </span>{' '}
+                      finished ({p.done}%)
                       {p.median != null && `, usually after ${p.median} ${p.median === 1 ? 'day' : 'days'}`}
                     </span>
                   </div>

@@ -1,6 +1,7 @@
 // Games (PC). Caller must be signed in.
 //   POST { action: 'search', query }   → up to 12 PC games from IGDB (nothing stored)
 //   POST { action: 'add', igdbId }     → full details, upserted into `titles`; also used to refresh a cached game
+//   POST { action: 'extras', igdbId }  → trailers (YouTube ids) and similar PC games: { videos, similar } (nothing stored)
 //   POST { action: 'add', steamAppId } → the same for a game only Steam knows (source 'steam'), from Steam's store
 // Search also asks Steam's store, and adds the games IGDB doesn't have yet (new and Early Access releases often
 // reach Steam well before IGDB).
@@ -360,6 +361,33 @@ async function addFromSteam(appId: number) {
   return json({ title: data })
 }
 
+/** Trailers and IGDB's similar games (PC, or no platform listed yet), for the title page. */
+async function extras(igdbId: number) {
+  const [g] = await igdb(
+    'games',
+    `fields videos.video_id,videos.name,similar_games.name,similar_games.cover.image_id,similar_games.first_release_date,similar_games.platforms; where id = ${igdbId};`,
+  )
+  if (!g) throw new HttpError(404, 'igdb_not_found')
+  const videos = ((g.videos ?? []) as Json[])
+    .filter((v) => typeof v.video_id === 'string')
+    // Trailers first; IGDB also lists gameplay videos and interviews.
+    .sort((a, b) => Number(!/trailer/i.test(a.name ?? '')) - Number(!/trailer/i.test(b.name ?? '')))
+    .slice(0, 6)
+    .map((v) => ({ key: v.video_id as string, name: (v.name as string) || 'Trailer' }))
+  const similar = ((g.similar_games ?? []) as Json[])
+    .filter((s) => s.cover?.image_id && (!s.platforms || (s.platforms as number[]).includes(PC)))
+    .slice(0, 12)
+    .map((s) => ({
+      mediaType: 'game',
+      source: 'igdb',
+      sourceId: String(s.id),
+      title: s.name as string,
+      year: s.first_release_date ? new Date(s.first_release_date * 1000).getUTCFullYear() : null,
+      posterUrl: igdbImage(s.cover.image_id, 't_cover_big'),
+    }))
+  return json({ videos, similar })
+}
+
 serve(async (req) => {
   if (req.method !== 'POST') throw new HttpError(405, 'method_not_allowed')
   await requireUser(req)
@@ -369,6 +397,11 @@ serve(async (req) => {
     const appId = Number(body.steamAppId)
     if (!Number.isInteger(appId) || appId <= 0) throw new HttpError(400, 'bad_steam_app_id')
     return addFromSteam(appId)
+  }
+  if (body?.action === 'extras') {
+    const id = Number(body.igdbId)
+    if (!Number.isInteger(id) || id <= 0) throw new HttpError(400, 'bad_igdb_id')
+    return extras(id)
   }
   if (body?.action === 'add') {
     const id = Number(body.igdbId)

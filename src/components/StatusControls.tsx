@@ -27,6 +27,8 @@ import { labelClass, Segmented, ArchiveButton, Toggle, Notes, useSaver, SaveStat
 import { latestAired, TvProgressSection, NextUp } from './TvProgress'
 import { MovieProgressSection, AvailabilityBadge } from './MovieProgress'
 import { jfName } from '../lib/jfName'
+import { ReadingSection } from './BookProgress'
+import { freshReading } from '../lib/reading'
 import { gameSourceName, onBothStores, playedOf } from '../lib/gameSource'
 
 /**
@@ -233,6 +235,7 @@ export function StatusControls({ item }: { item: UserItem }) {
         onChange={setProgress}
       />
       <AgainLine item={item} plexSyncActive={plexSyncActive} sourceName={plexWatch.name} save={save} />
+      <ReadingSection item={item} save={save} />
       {type === 'game' && played.source && played.minutes != null && (
         <p className="-mt-2 text-xs text-muted">
           {gameSourceName(played.source)}:{' '}
@@ -379,7 +382,6 @@ const AGAIN: Record<MediaType, { button: string; doing: string }> = {
 }
 const ORD = ['', 'first', 'second', 'third', 'fourth', 'fifth']
 const ordinal = (n: number) => ORD[n] ?? `${n}th`
-const monthYear = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })
 
 /**
  * Times through, and Start again: a finished title can be watched / played / read again without losing that it was
@@ -400,7 +402,6 @@ function AgainLine({
   const type = item.title.mediaType
   const past = item.pastCompletions ?? []
   const finished = item.progress === 'completed'
-  const finishes = [...past, ...(finished && item.completedAt ? [item.completedAt] : [])]
   const words = AGAIN[type]
 
   const again = () => {
@@ -409,6 +410,7 @@ function AgainLine({
       pastCompletions: past,
       tvProgress: item.tvProgress ?? null,
       episodeOverrides: item.episodeOverrides ?? {},
+      reading: item.reading ?? null,
       plexSync: item.plexSync ?? true,
       dates: datesOf(item),
     }
@@ -420,6 +422,7 @@ function AgainLine({
         progress: 'in_progress',
         pastCompletions: [...past, lastFinish],
         ...(type === 'tv' && { tvProgress: null, episodeOverrides: {} }),
+        ...(type === 'book' && item.reading?.on && { reading: freshReading(item.reading.unit) }),
         ...(plexSyncActive && { plexSync: false }),
         dates: { startedAt: now, completedAt: null, stalledAt: null },
       },
@@ -439,11 +442,6 @@ function AgainLine({
       {past.length > 0 && !finished && (
         <span>
           <span className="text-fg">{words.doing}</span>, {ordinal(past.length + 1)} time through
-        </span>
-      )}
-      {finishes.length > 0 && (
-        <span>
-          {finishes.length === 1 ? 'Finished' : `Finished ${finishes.length} times`}: {finishes.map(monthYear).join(', ')}
         </span>
       )}
       {finished && (

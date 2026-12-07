@@ -354,7 +354,7 @@ const JUMPS: [id: string, label: string][] = [
 const PREVIEW: [title: string, what: string][] = [
   [
     'Connections',
-    'Link Plex, Jellyfin or Emby to see what’s on your server, Seerr to request what isn’t, and Steam or GOG for your games.',
+    'Link Plex, Jellyfin or Emby to see what’s on your server, Seerr to request what isn’t, Steam or GOG for your games, and bring your history from Letterboxd, IMDb, Goodreads or StoryGraph.',
   ],
   ['Region and streaming', 'Choose your country and services, so On Deck flags what’s available where.'],
   ['Notifications', 'Get alerts for releases, new seasons and game price drops.'],

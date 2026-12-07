@@ -6,6 +6,11 @@
 //                                                 a title that's already cached.
 //   POST { action: 'providers', tmdbId, mediaType, country } → where to stream (subscription / free) there
 //   POST { action: 'provider-list', country }                 → all streaming services in that country
+//   POST { action: 'extras', tmdbId, mediaType }              → trailers (YouTube) and recommendations: { videos, similar }
+//                                                               (nothing is stored; the app caches it for a day)
+//   POST { action: 'match', items: [{ key, title, year?, imdbId?, kind? }] } → for imports from other trackers (up to
+//                                                               25): each item's likely TMDB titles, best first, and
+//                                                               whether the first is a sure match (nothing is stored)
 //   POST { action: 'season', tmdbId, season }                 → that season's episodes: [{ n, name, air_date, overview }]
 //                                                               (nothing is stored)
 // The caller then creates their own user_items row (RLS-protected) pointing at that title.
@@ -195,6 +200,106 @@ async function add(tmdbId: number, mediaType: MediaType) {
   return json({ title: data })
 }
 
+// ─── Trailers and "More like this" ─────────────────────────────────────────
+
+/** YouTube trailers and teasers (official first, then newest) and TMDB's recommendations, for the title page. */
+async function extras(tmdbId: number, mediaType: MediaType) {
+  const d = await tmdb(`/${mediaType}/${tmdbId}`, {
+    language: 'en-US',
+    append_to_response: 'videos,recommendations',
+    include_video_language: 'en,null',
+  })
+  const rank = (v: Json) => (v.type === 'Trailer' ? 0 : 1) + (v.official ? 0 : 2)
+  const videos = ((d.videos?.results ?? []) as Json[])
+    .filter((v) => v.site === 'YouTube' && (v.type === 'Trailer' || v.type === 'Teaser') && typeof v.key === 'string')
+    .sort((a, b) => rank(a) - rank(b) || String(b.published_at ?? '').localeCompare(String(a.published_at ?? '')))
+    .slice(0, 6)
+    .map((v) => ({ key: v.key as string, name: (v.name as string) || (v.type as string) }))
+  const similar = ((d.recommendations?.results ?? []) as Json[])
+    .filter((r) => r.poster_path && (r.media_type ?? mediaType) !== 'person')
+    .slice(0, 12)
+    .map((r) => {
+      const type = (r.media_type === 'movie' || r.media_type === 'tv' ? r.media_type : mediaType) as MediaType
+      return {
+        mediaType: type,
+        source: 'tmdb',
+        sourceId: String(r.id),
+        title: (r.title ?? r.name) as string,
+        year: yearOf(r.release_date || r.first_air_date),
+        posterUrl: img(r.poster_path, 'w342'),
+      }
+    })
+  return json({ videos, similar })
+}
+
+// ─── Matching imports (Letterboxd, IMDb) ───────────────────────────────────
+
+const norm = (s: unknown) =>
+  String(s ?? '')
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/&/g, 'and')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()
+
+interface MatchItem {
+  key: string
+  title: string
+  year?: number | null
+  imdbId?: string | null
+  /** What the tracker says it is; 'any' searches both. */
+  kind?: 'movie' | 'tv' | 'any'
+}
+
+const candidate = (r: Json, mediaType: MediaType) => ({
+  sourceId: String(r.id),
+  mediaType,
+  title: (r.title ?? r.name) as string,
+  year: yearOf(r.release_date || r.first_air_date),
+  posterUrl: img(r.poster_path, 'w185'),
+})
+
+/** One item: an IMDb id is a sure match; otherwise a search by title (and year), sure only with one exact hit. */
+async function matchOne(m: MatchItem) {
+  if (m.imdbId && /^tt\d+$/.test(m.imdbId)) {
+    const f = await tmdb(`/find/${m.imdbId}`, { external_source: 'imdb_id', language: 'en-US' })
+    const movie = (f?.movie_results ?? [])[0]
+    const tv = (f?.tv_results ?? [])[0]
+    const hit = m.kind === 'tv' ? (tv ?? movie) : (movie ?? tv)
+    if (hit) return { key: m.key, sure: true, candidates: [candidate(hit, hit === movie ? 'movie' : 'tv')] }
+  }
+  const kinds: MediaType[] = m.kind === 'tv' ? ['tv'] : m.kind === 'movie' ? ['movie'] : ['movie', 'tv']
+  const found: ReturnType<typeof candidate>[] = []
+  for (const k of kinds) {
+    const yearParam: Record<string, string> = m.year
+      ? k === 'movie'
+        ? { year: String(m.year) }
+        : { first_air_date_year: String(m.year) }
+      : {}
+    let res = await tmdb(`/search/${k}`, { query: m.title, include_adult: 'false', language: 'en-US', ...yearParam })
+    // Years differ between sites by one now and then: try without it.
+    if (m.year && !(res?.results ?? []).length)
+      res = await tmdb(`/search/${k}`, { query: m.title, include_adult: 'false', language: 'en-US' })
+    found.push(...((res?.results ?? []) as Json[]).slice(0, 4).map((r) => candidate(r, k)))
+  }
+  const exact = found.filter((c) => norm(c.title) === norm(m.title) && (!m.year || !c.year || Math.abs(c.year - m.year) <= 1))
+  const sameYear = exact.filter((c) => c.year === m.year)
+  const sure = sameYear.length === 1 || (exact.length === 1 && !!m.year)
+  const best = sure ? (sameYear[0] ?? exact[0]) : null
+  const rest = found.filter((c) => c !== best)
+  return { key: m.key, sure, candidates: (best ? [best, ...rest] : [...exact, ...rest.filter((c) => !exact.includes(c))]).slice(0, 4) }
+}
+
+async function match(items: MatchItem[]) {
+  const out = []
+  // A few at a time: TMDB allows about 40 requests a second.
+  // A failed lookup (TMDB busy, a timeout) comes back marked `retry` for the app to send again: never as "not found".
+  const one = (m: MatchItem) => matchOne(m).catch(() => ({ key: m.key, retry: true }))
+  for (let i = 0; i < items.length; i += 5) out.push(...(await Promise.all(items.slice(i, i + 5).map(one))))
+  return json({ results: out })
+}
+
 // ─── Where to watch (TMDB watch providers, data by JustWatch) ──────────────
 
 /**
@@ -226,6 +331,19 @@ serve(async (req) => {
   const body = (await req.json().catch(() => null)) as Json | null
   if (body?.action === 'search' && typeof body.query === 'string')
     return search(body.query, body.type === 'movie' || body.type === 'tv' ? body.type : null, limitOf(body.limit))
+  if (body?.action === 'match' && Array.isArray(body.items)) {
+    const items = (body.items as Json[])
+      .slice(0, 25)
+      .filter((m) => typeof m?.key === 'string' && typeof m.title === 'string' && m.title.trim())
+      .map((m) => ({
+        key: m.key as string,
+        title: (m.title as string).trim().slice(0, 200),
+        year: Number.isInteger(m.year) ? (m.year as number) : null,
+        imdbId: typeof m.imdbId === 'string' ? m.imdbId : null,
+        kind: m.kind === 'movie' || m.kind === 'tv' ? m.kind : 'any',
+      })) as MatchItem[]
+    return match(items)
+  }
   if (body?.action === 'provider-list') {
     const country = typeof body.country === 'string' && /^[A-Z]{2}$/.test(body.country) ? body.country : 'US'
     return providerList(country)
@@ -244,11 +362,12 @@ serve(async (req) => {
     }))
     return json({ episodes })
   }
-  if (body?.action === 'add' || body?.action === 'providers') {
+  if (body?.action === 'add' || body?.action === 'providers' || body?.action === 'extras') {
     const id = Number(body.tmdbId)
     if (!Number.isInteger(id) || id <= 0) throw new HttpError(400, 'bad_tmdb_id')
     if (body.mediaType !== 'movie' && body.mediaType !== 'tv') throw new HttpError(400, 'bad_media_type')
     if (body.action === 'add') return add(id, body.mediaType)
+    if (body.action === 'extras') return extras(id, body.mediaType)
     const country = typeof body.country === 'string' && /^[A-Z]{2}$/.test(body.country) ? body.country : 'US'
     return providers(id, body.mediaType, country)
   }

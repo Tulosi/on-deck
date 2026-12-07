@@ -1,4 +1,4 @@
-import { BookOpen, CalendarClock, Film, Gamepad2, House, Layers, LibraryBig, Tv, type LucideIcon } from 'lucide-react'
+import { BookOpen, CalendarClock, Film, Gamepad2, House, Layers, LibraryBig, NotebookText, Tv, type LucideIcon } from 'lucide-react'
 import type { MediaType } from '../types'
 
 export interface NavItem {
@@ -26,7 +26,7 @@ export const primaryNav: NavItem[] = [
 // ─── Phone tab bar ─────────────────────────────────────────────────────────
 
 /** Everything that can be a phone tab, by key (also used by the sidebar layout). */
-export const NAV_KEYS = ['home', 'library', 'movie', 'tv', 'game', 'book', 'waitlist', 'collections'] as const
+export const NAV_KEYS = ['home', 'library', 'movie', 'tv', 'game', 'book', 'waitlist', 'collections', 'logbook'] as const
 export type NavKey = (typeof NAV_KEYS)[number]
 
 export function navItem(key: NavKey): NavItem {
@@ -39,6 +39,9 @@ export function navItem(key: NavKey): NavItem {
       return primaryNav.find((i) => i.to === '/calendar')!
     case 'collections':
       return primaryNav.find((i) => i.to === '/collections')!
+    case 'logbook':
+      // Not in the sidebar's main list (it sits with Archive there), but it can be a phone tab.
+      return { to: '/logbook', label: 'Logbook', icon: NotebookText }
     default:
       return primaryNav.find((i) => i.libraryType === key)!
   }

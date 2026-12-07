@@ -1,6 +1,10 @@
 // Books (Hardcover GraphQL). Caller must be signed in.
 //   POST { action: 'search', query }        → up to 12 books (nothing stored)
 //   POST { action: 'add', hardcoverId }     → full details, upserted into `titles`; also refreshes a cached book
+//   POST { action: 'match', items: [{ key, title, author?, isbn? }] } → for imports from Goodreads / StoryGraph (up to
+//                                             10): each item's likely books, best first, and whether the first is sure
+//   POST { action: 'extras', hardcoverId }  → "More like this" for a book: the rest of its series, then more by its
+//                                             author: { videos: [], similar } (nothing stored)
 // Hardcover's terms: server-side only, so the token never reaches the browser. Required secret: HARDCOVER_TOKEN
 // (personal tokens expire — see docs/API-KEYS.md).
 import { admin, HttpError, json, requireUser, secret, serve } from '../_shared/http.ts'
@@ -122,8 +126,12 @@ async function seriesBooks(series: { id: number; name: string }): Promise<Json[]
 }
 
 async function search(query: string, limit = 12) {
+  return json({ results: await searchResults(query, limit) })
+}
+
+async function searchResults(query: string, limit = 12): Promise<Json[]> {
   const q = query.trim()
-  if (q.length < 2) return json({ results: [] })
+  if (q.length < 2) return []
   const data = await gql(
     'query Search($q: String!, $n: Int!) { search(query: $q, query_type: "Book", per_page: $n, page: 1) { results } }',
     { q, n: Math.min(50, limit + 5) }, // a few spare: study guides are filtered out below
@@ -153,7 +161,7 @@ async function search(query: string, limit = 12) {
   const results = [...titleMatches.slice(0, 3), ...fromSeries.slice(0, 15), ...titleMatches.slice(3)]
     .filter((r) => (ids.has(r.hardcoverId) ? false : (ids.add(r.hardcoverId), true)))
     .slice(0, limit)
-  return json({ results })
+  return results
 }
 
 // ─── Add / refresh ─────────────────────────────────────────────────────────
@@ -237,11 +245,148 @@ async function add(hardcoverId: number) {
   return json({ title: saved })
 }
 
+// ─── Matching imports (Goodreads, StoryGraph) ──────────────────────────────
+
+const normTitle = (s: unknown) =>
+  String(s ?? '')
+    .toLowerCase()
+    .replace(/\(.*?\)|\[.*?\]/g, ' ') // "(The Expanse, #1)": Goodreads puts the series in the title
+    .split(':')[0]
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()
+
+const BY_ISBN = `query ByIsbn($isbn: String!) {
+  editions(where: { _or: [{ isbn_13: { _eq: $isbn } }, { isbn_10: { _eq: $isbn } }] }, limit: 1) {
+    book { id title release_year image { url } cached_contributors }
+  }
+}`
+
+interface BookMatch {
+  key: string
+  title: string
+  author?: string | null
+  isbn?: string | null
+}
+
+async function matchBook(m: BookMatch) {
+  const isbn = (m.isbn ?? '').replace(/[^0-9Xx]/g, '')
+  if (isbn.length === 10 || isbn.length === 13) {
+    // Errors (most often Hardcover's rate limit) go up to the caller, which marks the book to try again: a failed
+    // lookup must never read as "not found".
+    const data = await gql(BY_ISBN, { isbn })
+    const bk = (data?.editions ?? [])[0]?.book as Json | undefined
+    if (bk?.id) {
+      const authors = ((parsed<Json[]>(bk.cached_contributors) ?? []) as Json[]).map((c) => c.author?.name).filter(Boolean)
+      return {
+        key: m.key,
+        sure: true,
+        candidates: [
+          {
+            sourceId: String(bk.id),
+            mediaType: 'book',
+            title: bk.title as string,
+            year: typeof bk.release_year === 'number' ? bk.release_year : null,
+            posterUrl: bk.image?.url ?? null,
+            author: authors.slice(0, 2).join(', ') || null,
+          },
+        ],
+      }
+    }
+  }
+  const q = `${m.title.replace(/\(.*?\)/g, ' ').trim()} ${m.author ?? ''}`.trim()
+  const hits = await searchResults(q, 6)
+  const candidates = hits.map((r) => ({
+    sourceId: String(r.hardcoverId),
+    mediaType: 'book',
+    title: r.title as string,
+    year: r.year ?? null,
+    posterUrl: r.posterUrl ?? null,
+    author: r.author ?? null,
+  }))
+  const authorOk = (c: Json) =>
+    !m.author ||
+    String(c.author ?? '')
+      .toLowerCase()
+      .includes(m.author.toLowerCase().split(' ').at(-1)!)
+  const exact = candidates.filter((c) => normTitle(c.title) === normTitle(m.title) && authorOk(c))
+  const sure = exact.length >= 1 && new Set(exact.map((c) => normTitle(c.title))).size === 1
+  const best = sure ? exact[0] : null
+  return { key: m.key, sure, candidates: (best ? [best, ...candidates.filter((c) => c !== best)] : candidates).slice(0, 4) }
+}
+
+const EXTRAS = `query Extras($id: Int!) {
+  books_by_pk(id: $id) { id title cached_contributors book_series { series { id name } } }
+}`
+
+/** Books have no recommendations source: the rest of the series (in order), then the author's best-known others. */
+async function extras(hardcoverId: number) {
+  const data = await gql(EXTRAS, { id: hardcoverId })
+  const b = data.books_by_pk as Json | null
+  if (!b) throw new HttpError(404, 'book_not_found')
+  const series = ((b.book_series ?? []) as Json[]).map((x) => x.series as Json).find((x) => x?.id && x.name)
+  const author = ((parsed<Json[]>(b.cached_contributors) ?? []) as Json[]).find((c) => !c.contribution || c.contribution === 'Author')
+    ?.author?.name as string | undefined
+  const [inSeries, byAuthor] = await Promise.all([
+    series ? seriesBooks({ id: series.id, name: series.name }).then((xs) => xs.reverse()) : Promise.resolve([]),
+    author ? searchResults(author, 20).catch(() => []) : Promise.resolve([]),
+  ])
+  const sameAuthor = (r: Json) =>
+    !!author &&
+    String(r.author ?? '')
+      .toLowerCase()
+      .includes(author.toLowerCase())
+  const seen = new Set<number>([Number(b.id)])
+  const titles = new Set<string>([String(b.title).toLowerCase()])
+  const similar = [...inSeries, ...byAuthor.filter(sameAuthor)]
+    .filter((r) => r.posterUrl && !seen.has(r.hardcoverId) && !titles.has(String(r.title).toLowerCase()))
+    .filter((r) => (seen.add(r.hardcoverId), titles.add(String(r.title).toLowerCase()), true))
+    .slice(0, 12)
+    .map((r) => ({
+      mediaType: 'book',
+      source: 'hardcover',
+      sourceId: String(r.hardcoverId),
+      title: r.title as string,
+      year: r.year ?? null,
+      posterUrl: r.posterUrl as string,
+      ...(r.series && { note: r.series as string }),
+    }))
+  return json({ videos: [], similar })
+}
+
 serve(async (req) => {
   if (req.method !== 'POST') throw new HttpError(405, 'method_not_allowed')
   await requireUser(req)
   const body = (await req.json().catch(() => null)) as Json | null
   if (body?.action === 'search' && typeof body.query === 'string') return search(body.query, limitOf(body.limit))
   if (body?.action === 'add' && Number.isInteger(body.hardcoverId)) return add(body.hardcoverId)
+  if (body?.action === 'extras' && Number.isInteger(body.hardcoverId)) return extras(body.hardcoverId)
+  if (body?.action === 'match' && Array.isArray(body.items)) {
+    const items = (body.items as Json[])
+      .slice(0, 10)
+      .filter((m) => typeof m?.key === 'string' && typeof m.title === 'string' && m.title.trim())
+      .map((m) => ({
+        key: m.key as string,
+        title: (m.title as string).trim().slice(0, 300),
+        author: typeof m.author === 'string' ? m.author.slice(0, 200) : null,
+        isbn: typeof m.isbn === 'string' ? m.isbn : null,
+      }))
+    // One at a time: Hardcover allows about 60 requests a minute. After a failed lookup the rest aren't tried (it's
+    // almost always the rate limit); they come back marked `retry`, and the app sends them again after a pause.
+    const results: Json[] = []
+    let failed = false
+    for (const m of items) {
+      if (failed) {
+        results.push({ key: m.key, retry: true })
+        continue
+      }
+      try {
+        results.push(await matchBook(m))
+      } catch {
+        failed = true
+        results.push({ key: m.key, retry: true })
+      }
+    }
+    return json({ results })
+  }
   throw new HttpError(400, 'unknown_action')
 })

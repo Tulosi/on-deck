@@ -79,9 +79,14 @@ four kinds of media, and it fills in the parts you'd otherwise check by hand:
   shows between seasons.
 - Ratings (liked it, didn't like it, all-time favourite), priority, notes and **Start again** for rewatches,
   replays and rereads.
+- **History** on every title: each time through, with its own dates, rating and note. Add earlier times by hand.
+- Book **page tracking**, switched on per book: a slider or typed page (or percent), pages left, reading pace and
+  a finish estimate.
 
 ### Finding things
 - One search across TMDB, IGDB and Hardcover, with titles **already in your library first**.
+- **Trailers** and **More like this** on title pages (for books: the rest of the series and more by the author),
+  and a **Because you liked** row on Home.
 - **Collections**, including smart ones out of the box: Waitlist, Early Access, Deals, Slow weekend, Short games.
 - Read-only **share links** for your whole library, one type, or one collection.
 
@@ -92,9 +97,10 @@ four kinds of media, and it fills in the parts you'd otherwise check by hand:
 - **Calendar feed** you can subscribe to from Google Calendar, Apple Calendar or Outlook.
 - A daily background check keeps availability and prices fresh, and **Check now** refreshes on demand.
 
-### Stats
-Finished, time spent, backlog in and out, activity by day, time by type, where you watch, and hits and misses.
-Every chart has a table view.
+### Logbook
+**History**: everything you've started, finished, stalled and dropped, by month, across your whole library.
+**Stats**: finished, time spent, backlog in and out, activity by day, time by type, where you watch, and hits and
+misses. Every chart has a table view.
 
 ### Everywhere you are
 <table>
@@ -119,6 +125,7 @@ Every chart has a table view.
 | **Seerr** (Overseerr / Jellyseerr) | Shows requested / available status and lets you request a movie or pick individual seasons, for Plex and for Jellyfin. |
 | **Steam** | Imports games you've played and your wishlist, keeps owned games and play time in sync, Steam prices, review scores and Steam Deck compatibility. |
 | **GOG** | Imports the games on your GOG profile and keeps ownership in sync. |
+| **Letterboxd, IMDb, Goodreads, StoryGraph** | Bring your history from their export files: watched and read dates, rewatches, ratings (you choose how stars map), reviews and watchlists. The file is read in your browser; you check every match before anything is added. |
 | **Streaming services** | Pick the services you pay for; title pages show only those (included or free with ads), for your region. Data from TMDB, powered by JustWatch. |
 | **TMDB** | Movie and TV metadata, artwork, cast, seasons and episode air dates. |
 | **IGDB** | Game metadata, artwork, release dates, play modes and time to beat. |
@@ -184,7 +191,7 @@ The version number is the commit count on `main`, shown in Settings.
 ```
 src/
   components/   App shell, navigation, poster cards, tracking controls, charts
-  pages/        Home, Library, title page, Calendar, Collections, Stats, Settings, sign-in, shared lists
+  pages/        Home, Library, title page, Calendar, Collections, Logbook, Settings, sign-in, shared lists
   lib/          Data hooks (TanStack Query), Supabase client, offline cache, background checks, push
   data/         The sample library shown before you sign in
 public/

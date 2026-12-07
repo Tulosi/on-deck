@@ -7,6 +7,7 @@ import { episodeCode, releaseInfo, todayIso, tvSchedule } from './release'
 import { episodeAirDate, episodeWatched, firstUnaired, nextIsStale, overrideOf, seasonsOf, watchedIn } from './seasons'
 import type { UserItem } from '../types'
 import { playedOf } from './gameSource'
+import { readingOf } from './reading'
 
 const weekday = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, { weekday: 'short' })
 const monthDay = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
@@ -216,6 +217,20 @@ export function playedWhen(iso: string, now = new Date()): string | undefined {
 
 /** Home's Up next card: the most recent thing you're in the middle of, with its next concrete step. */
 export function upNext(item: UserItem): UpNext {
+  const book = readingOf(item)
+  if (book) {
+    const at = book.percent ? `${book.pct}%` : `p.\u00a0${book.reading.page}`
+    return {
+      value: at,
+      note: book.pages ? `of ${book.pages}${item.title.byline ? `, ${item.title.byline}` : ''}` : (item.title.byline ?? undefined),
+      bar: {
+        done: book.pct,
+        total: 100,
+        text: book.pages ? `${book.pct}%, ${book.left} ${book.left === 1 ? 'page' : 'pages'} to go` : `${book.pct}%`,
+        label: book.pages ? `Page ${book.reading.page} of ${book.pages}` : `${book.pct}% read`,
+      },
+    }
+  }
   if (item.title.mediaType === 'game') {
     const play = playedOf(item)
     const minutes = play.minutes

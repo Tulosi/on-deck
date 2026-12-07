@@ -27,7 +27,7 @@ const price = (steam: number, regular: number, low: number, official?: { shop: s
   fetchedAt: today,
 })
 
-export const sampleItems: UserItem[] = [
+const items: UserItem[] = [
   {
     id: id(),
     title: {
@@ -42,6 +42,7 @@ export const sampleItems: UserItem[] = [
     },
     owned: false,
     progress: 'in_progress',
+    startedAt: `${inDays(-70)}T20:00:00.000Z`,
     favourite: true,
     priority: 'high',
     tvProgress: { season: 2, episode: 4 },
@@ -102,6 +103,8 @@ export const sampleItems: UserItem[] = [
     },
     owned: true,
     progress: 'in_progress',
+    startedAt: `${inDays(-12)}T20:00:00.000Z`,
+    reading: { on: true, page: 142, unit: 'pages', at: `${inDays(-3)}T20:00:00.000Z` },
     favourite: false,
     priority: 'medium',
   },
@@ -123,6 +126,7 @@ export const sampleItems: UserItem[] = [
     },
     owned: true,
     progress: 'in_progress',
+    startedAt: `${inDays(-21)}T20:00:00.000Z`,
     favourite: false,
     priority: 'medium',
     steamPlaytimeMinutes: 412,
@@ -161,6 +165,9 @@ export const sampleItems: UserItem[] = [
     },
     owned: false,
     progress: 'completed',
+    startedAt: `${inDays(-150)}T20:00:00.000Z`,
+    completedAt: `${inDays(-118)}T20:00:00.000Z`,
+    pastCompletions: [`${inDays(-1100)}T20:00:00.000Z`],
     tvProgress: { season: 1, episode: 10 },
     verdict: 'liked',
     favourite: true,
@@ -205,6 +212,7 @@ export const sampleItems: UserItem[] = [
     },
     owned: true,
     progress: 'stalled',
+    startedAt: `${inDays(-80)}T20:00:00.000Z`,
     stalledAt: inDays(-20),
     favourite: false,
     priority: 'high',
@@ -223,6 +231,8 @@ export const sampleItems: UserItem[] = [
     },
     owned: false,
     progress: 'completed',
+    startedAt: `${inDays(-46)}T20:00:00.000Z`,
+    completedAt: `${inDays(-46)}T20:00:00.000Z`,
     verdict: 'disliked',
     favourite: false,
     plex: 'available',
@@ -324,6 +334,7 @@ export const sampleItems: UserItem[] = [
     },
     owned: false,
     progress: 'in_progress',
+    startedAt: `${inDays(-9)}T20:00:00.000Z`,
     favourite: false,
     tvProgress: { season: 2, episode: 5 },
   },
@@ -383,6 +394,7 @@ export const sampleItems: UserItem[] = [
     },
     owned: true,
     progress: 'in_progress',
+    startedAt: `${inDays(-33)}T20:00:00.000Z`,
     favourite: false,
     priority: 'medium',
     steamPlaytimeMinutes: 380,
@@ -494,3 +506,14 @@ export const sampleItems: UserItem[] = [
     archivedAt: `${inDays(-150)}T12:00:00.000Z`,
   },
 ]
+
+/**
+ * When each title went on the list (Stats' "Waiting longest" and the Waiting count): a few weeks before its first
+ * date, or spread over the past year for titles not started yet.
+ */
+export const sampleItems: UserItem[] = items.map((i, k) => {
+  if (i.addedAt) return i
+  const first = [i.startedAt, i.completedAt, i.stalledAt, ...(i.pastCompletions ?? [])].filter((d): d is string => !!d).sort()[0]
+  const at = first ? new Date(+new Date(first) - 21 * 86_400_000) : new Date(`${inDays(-(20 + ((k * 37) % 340)))}T19:00:00.000Z`)
+  return { ...i, addedAt: at.toISOString() }
+})

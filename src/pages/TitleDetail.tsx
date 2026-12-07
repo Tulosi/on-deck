@@ -11,6 +11,8 @@ import { CollectionPicker } from '../components/CollectionPicker'
 import { GamePrices } from '../components/GamePrices'
 import { StatusControls, TrackingDetails } from '../components/StatusControls'
 import { WhereToWatch } from '../components/WhereToWatch'
+import { HistoryCard } from '../components/HistoryCard'
+import { MoreLikeThis, TrailerButton } from '../components/TitleExtras'
 import { supportsWhereToWatch } from '../lib/integrations'
 import { useItems, useRemoveItemWithUndo } from '../lib/library'
 import { episodeCode, releaseInfo, releaseLong, tvSchedule, tvScheduleLong } from '../lib/release'
@@ -81,7 +83,7 @@ interface Chip {
   href?: string
 }
 
-function ScoreChips({ title }: { title: Title }) {
+function ScoreChips({ title, extra }: { title: Title; extra?: ReactNode }) {
   const r = title.ratings
   const imdb = title.imdbId ? `https://www.imdb.com/title/${encodeURIComponent(title.imdbId)}/reviews/` : undefined
   // No Rotten Tomatoes page address is stored, so this opens its search for the title (the top result is the page).
@@ -104,7 +106,12 @@ function ScoreChips({ title }: { title: Title }) {
       : []
 
   if (chips.length === 0) {
-    return <p className="mt-3 font-mono text-xs text-faint">{title.needsScores ? 'Fetching scores…' : 'No scores yet'}</p>
+    return (
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <p className="font-mono text-xs text-faint">{title.needsScores ? 'Fetching scores…' : 'No scores yet'}</p>
+        {extra}
+      </div>
+    )
   }
   return (
     <div className="mt-3 flex flex-wrap gap-2">
@@ -133,6 +140,7 @@ function ScoreChips({ title }: { title: Title }) {
           </span>
         )
       })}
+      {extra}
     </div>
   )
 }
@@ -446,7 +454,7 @@ export function TitleBody({
               {tvScheduleLong(schedule)}
             </p>
           )}
-          <ScoreChips title={title} />
+          <ScoreChips title={title} extra={<TrailerButton title={title} />} />
           <Overview text={title.overview} tagline={tagline} lines={4} className="mt-3 hidden sm:block" />
         </div>
       </div>
@@ -463,6 +471,7 @@ export function TitleBody({
             <>
               <StatusControls item={item} />
               <TrackingDetails item={item} />
+              <HistoryCard item={item} />
             </>
           )}
           <CastRow d={d} />
@@ -523,6 +532,7 @@ export function TitleBody({
           )}
         </aside>
       </div>
+      <MoreLikeThis title={title} />
     </div>
   )
 }

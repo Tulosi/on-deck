@@ -26,7 +26,8 @@ const Settings = lazyPage(() => import('./pages/Settings'), 'Settings')
 const Waitlist = lazyPage(() => import('./pages/Waitlist'), 'Waitlist')
 const SearchPage = lazyPage(() => import('./pages/Search'), 'SearchPage')
 const ImportPage = lazyPage(() => import('./pages/Import'), 'ImportPage')
-const Stats = lazyPage(() => import('./pages/Stats'), 'Stats')
+const ImportFile = lazyPage(() => import('./pages/ImportFile'), 'ImportFile')
+const Logbook = lazyPage(() => import('./pages/Logbook'), 'Logbook')
 const Collections = lazyPage(() => import('./pages/Collections'), 'Collections')
 const CollectionDetail = lazyPage(() => import('./pages/Collections'), 'CollectionDetail')
 
@@ -84,10 +85,12 @@ createRoot(document.getElementById('root')!).render(
               <Route path="calendar" element={<Waitlist />} />
               <Route path="search" element={<SearchPage />} />
               <Route path="import/:source" element={<ImportPage />} />
+              <Route path="import-file/:service" element={<ImportFile />} />
               <Route path="waitlist" element={<RedirectWaitlist />} />
               <Route path="collections" element={<Collections />} />
               <Route path="collections/:id" element={<CollectionDetail />} />
-              <Route path="stats" element={<Stats />} />
+              <Route path="logbook" element={<Logbook />} />
+              <Route path="stats" element={<Navigate to="/logbook?tab=stats" replace />} />
               <Route path="settings" element={<Settings />} />
               <Route path="login" element={<Login />} />
               <Route path="reset-password" element={<ResetPassword />} />

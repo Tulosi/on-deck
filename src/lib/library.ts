@@ -4,7 +4,7 @@ import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-quer
 import { FunctionsHttpError } from '@supabase/supabase-js'
 import { sampleItems } from '../data/sample'
 import { toast, undoable } from './toast'
-import type { MediaType, Priority, Progress, SeasonOverride, UserItem, Verdict } from '../types'
+import type { MediaType, Priority, Progress, Reading, SeasonOverride, UserItem, Verdict } from '../types'
 import { cheapest, formatPrice, gamePriceFromRow, type PriceRow } from './prices'
 import { useAuth } from './auth'
 import { allAiredWatched, isOngoing, seasonsOf } from './seasons'
@@ -70,6 +70,7 @@ interface ItemRow {
   last_activity_at: string | null
   snoozed_until: string | null
   past_completions: string[] | null
+  reading: Reading | null
   season_overrides: Record<string, SeasonOverride> | null
   episode_overrides: Record<string, boolean> | null
   steam_playtime_minutes: number | null
@@ -139,6 +140,7 @@ function toUserItem(row: ItemRow): UserItem {
     lastActivityAt: row.last_activity_at ?? undefined,
     snoozedUntil: row.snoozed_until ?? undefined,
     pastCompletions: row.past_completions?.length ? row.past_completions : undefined,
+    reading: row.reading ?? undefined,
     seasonOverrides: row.season_overrides ?? {},
     episodeOverrides: row.episode_overrides ?? {},
     steamPlaytimeMinutes: row.steam_playtime_minutes ?? undefined,
@@ -222,6 +224,7 @@ export function previewItem(t: TitleRow): UserItem {
     last_activity_at: null,
     snoozed_until: null,
     past_completions: null,
+    reading: null,
     season_overrides: null,
     episode_overrides: null,
     steam_playtime_minutes: null,
@@ -329,7 +332,7 @@ export function useItems() {
       const itemsReq = supabase!
         .from('user_items')
         .select(
-          `id, owned, progress, verdict, favourite, priority, notes, current_season, current_episode, plex_sync, watch_source, plex_server, notify, rating_skipped, stalled_at, archived_at, completed_at, started_at, created_at, updated_at, last_activity_at, snoozed_until, past_completions, season_overrides, episode_overrides, steam_playtime_minutes, steam_last_played, gog_playtime_minutes, gog_last_played, title:titles(${TITLE_COLUMNS})`,
+          `id, owned, progress, verdict, favourite, priority, notes, current_season, current_episode, plex_sync, watch_source, plex_server, notify, rating_skipped, stalled_at, archived_at, completed_at, started_at, created_at, updated_at, last_activity_at, snoozed_until, past_completions, reading, season_overrides, episode_overrides, steam_playtime_minutes, steam_last_played, gog_playtime_minutes, gog_last_played, title:titles(${TITLE_COLUMNS})`,
         )
         .order('created_at', { ascending: false })
       const availReq = supabase!
@@ -607,6 +610,8 @@ export interface ItemPatch {
   snoozedUntil?: string | null
   /** Earlier finish dates (Start again moves the last one here; Undo puts the list back). */
   pastCompletions?: string[]
+  /** Books: page tracking. */
+  reading?: Reading | null
   /** Exact dates to set, after any a status change stamps (Undo puts the old ones back with this). */
   dates?: { startedAt: string | null; completedAt: string | null; stalledAt: string | null }
   /** Written by Plex sync (not the user): stamps plex_checked_at, so last_activity_at keeps Plex's own watch time. */
@@ -643,10 +648,15 @@ export function useUpdateItem() {
     if (patch.episodeOverrides !== undefined) row.episode_overrides = patch.episodeOverrides
     if (patch.snoozedUntil !== undefined) row.snoozed_until = patch.snoozedUntil
     if (patch.pastCompletions !== undefined) row.past_completions = patch.pastCompletions
+    if (patch.reading !== undefined) row.reading = patch.reading
     if (patch.fromPlex) row.plex_checked_at = new Date().toISOString()
     // Status / episode changes by the user count as activity (the database stamps it too).
     const activity =
-      !patch.fromPlex && (patch.progress !== undefined || patch.tvProgress !== undefined || patch.episodeOverrides !== undefined)
+      !patch.fromPlex &&
+      (patch.progress !== undefined ||
+        patch.tvProgress !== undefined ||
+        patch.episodeOverrides !== undefined ||
+        (patch.reading !== undefined && patch.reading?.page !== item.reading?.page))
     if (patch.tvProgress !== undefined) {
       row.current_season = patch.tvProgress?.season ?? null
       row.current_episode = patch.tvProgress?.episode ?? null
@@ -707,6 +717,7 @@ export function useUpdateItem() {
               ...(patch.pastCompletions !== undefined && {
                 pastCompletions: patch.pastCompletions.length ? patch.pastCompletions : undefined,
               }),
+              ...(patch.reading !== undefined && { reading: patch.reading ?? undefined }),
               ...(activity && { lastActivityAt: new Date().toISOString() }),
             }
           : i,
@@ -753,6 +764,9 @@ export function useUpdateItem() {
           : i,
       ),
     )
+    // Status and rating changes are logged by the database (history_entries): fetch the log again.
+    if (patch.progress !== undefined || patch.verdict !== undefined || patch.favourite !== undefined || patch.pastCompletions !== undefined)
+      void queryClient.invalidateQueries({ queryKey: ['history', user.id] })
   }
 }
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import clsx from 'clsx'
@@ -7,7 +7,9 @@ import { gameLaunch } from '../lib/gameLinks'
 import { LaunchIcon, launchHint } from './LaunchIcon'
 import { RollingText } from './RollingText'
 import type { UserItem } from '../types'
-import { episodeCode, upNext } from '../lib/home'
+import { episodeCode, playedWhen, upNext } from '../lib/home'
+import { readingOf, shortDay, type ReadingState } from '../lib/reading'
+import { PageControl, markRead } from './BookProgress'
 import { useUpdateItem } from '../lib/library'
 import { useAuth } from '../lib/auth'
 import { usePlexWatch, useServerLinkState } from '../lib/integrations'
@@ -89,6 +91,8 @@ export function UpNext({ items, onDismiss }: { items: UserItem[]; onDismiss?: (i
     const el = row.current
     swallowClick.current = false
     if (e.pointerType !== 'mouse' || e.button !== 0 || !el || el.scrollWidth <= el.clientWidth + 1) return
+    // Controls inside a card (the page slider, the page field) keep the mouse to themselves.
+    if ((e.target as Element).closest('input, textarea, select')) return
     drag.current = {
       id: e.pointerId,
       x: e.clientX,
@@ -288,6 +292,8 @@ function UpNextCard({ item: stored, lead, onDismiss }: { item: UserItem; lead: b
   const settling = (stored.plex !== 'available' && plexWatch.isLoading) || server.pending
   const { title } = item
   const next = upNext(item)
+  // Up next's page editor shows the page being set in the big number above it, before it's saved.
+  const [preview, setPreview] = useState<string | null>(null)
   const book = title.mediaType === 'book' && !next.value ? bookFacts(item) : null
   const movie = title.mediaType === 'movie' && !next.value ? movieFacts(item) : null
 
@@ -316,7 +322,7 @@ function UpNextCard({ item: stored, lead, onDismiss }: { item: UserItem; lead: b
           </Link>
           {next.value ? (
             <p className="font-mono text-3xl leading-tight font-medium tracking-tight text-fg">
-              <RollingText text={next.value} />
+              <RollingText text={preview ?? next.value} />
             </p>
           ) : book ? (
             <>
@@ -366,7 +372,7 @@ function UpNextCard({ item: stored, lead, onDismiss }: { item: UserItem; lead: b
             // On GOG only (no Steam store page): opening it in GOG Galaxy is the main action.
             <Actions item={item} lead={lead} open={gameLaunch(item)} />
           ) : (
-            <Actions item={item} lead={lead} />
+            <Actions item={item} lead={lead} onPreview={setPreview} />
           )}
         </>
       )}
@@ -405,13 +411,19 @@ const shortDate = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateStrin
 function Facts({ item }: { item: UserItem }) {
   const d = (item.title.details ?? {}) as Record<string, unknown>
   const type = item.title.mediaType
-  if (type !== 'tv' && type !== 'movie' && type !== 'game') return null
+  const book = readingOf(item)
+  if (type === 'book' && !book) return null
   const last = d.last_episode_to_air as { air_date?: string | null } | null | undefined
   const where = serverLabel(item) ?? item.availableVia?.[0]
   const play = type === 'game' ? playedOf(item) : null
   // `extra`: left out when the card is too narrow for three (phones, three cards across on a small laptop).
-  const facts: { k: string; v?: string; mono?: boolean; extra?: boolean }[] =
-    type === 'game'
+  const facts: { k: string; v?: string; mono?: boolean; extra?: boolean }[] = book
+    ? [
+        { k: 'Last read', v: book.reading.at ? playedWhen(book.reading.at) : undefined },
+        { k: 'Pace', v: book.pace ? `${Math.max(1, Math.round(book.pace))} ${book.pages ? 'p' : '%'}/day` : undefined },
+        { k: 'Done around', v: book.doneAround ? shortDay(book.doneAround) : undefined, extra: true },
+      ]
+    : type === 'game'
       ? [
           { k: 'Last played', v: upNext(item).lastPlayed },
           { k: 'Played on', v: play?.source && play.minutes ? gameSourceName(play.source) : undefined },
@@ -468,11 +480,13 @@ function Actions({
   lead,
   open,
   launch,
+  onPreview,
 }: {
   item: UserItem
   lead: boolean
   open?: { label: string; short?: string; href: string }
   launch?: { label: string; short?: string; href: string }
+  onPreview?: (value: string | null) => void
 }) {
   const update = useUpdateItem()
   const primary = lead ? lemon : quietMain
@@ -491,6 +505,8 @@ function Actions({
       {label}
     </Link>
   )
+  const book = readingOf(item)
+  if (book) return <BookActions item={item} state={book} primary={primary} details={details(secondary, 'Details')} onPreview={onPreview} />
   return (
     <div className="@container/actions flex gap-2 border-t border-line px-4 py-3">
       {ep ? (
@@ -527,6 +543,94 @@ function Actions({
       ) : (
         details(primary, `Open ${NOUN[title.mediaType]}`)
       )}
+    </div>
+  )
+}
+
+/**
+ * Books with page tracking on: Update page opens the slider and page field right in the card (Enter saves, Escape
+ * cancels, and focus comes back to Update page). At the last page, Mark as read leads instead.
+ */
+function BookActions({
+  item,
+  state,
+  primary,
+  details,
+  onPreview,
+}: {
+  item: UserItem
+  state: ReadingState
+  primary: string
+  details: ReactNode
+  onPreview?: (value: string | null) => void
+}) {
+  const update = useUpdateItem()
+  const [editing, setEditing] = useState(false)
+  const [page, setPage] = useState(state.reading.page)
+  const opener = useRef<HTMLButtonElement>(null)
+  const wasEditing = useRef(false)
+  useEffect(() => {
+    if (wasEditing.current && !editing) opener.current?.focus()
+    wasEditing.current = editing
+  }, [editing])
+  const preview = (p: number) => onPreview?.(state.percent ? `${Math.round((p / (state.pages ?? 100)) * 100)}%` : `p.\u00a0${p}`)
+  const close = () => {
+    setEditing(false)
+    onPreview?.(null)
+  }
+  if (!editing) {
+    const updateButton = (cls: string) => (
+      <button
+        ref={opener}
+        type="button"
+        onClick={() => {
+          setPage(state.reading.page)
+          setEditing(true)
+        }}
+        className={cls}
+      >
+        Update page
+      </button>
+    )
+    return (
+      <div className="flex gap-2 border-t border-line px-4 py-3">
+        {state.left === 0 ? (
+          <>
+            <button type="button" onClick={() => markRead(item, (patch) => update(item, patch))} className={primary}>
+              Mark as read
+            </button>
+            {updateButton(secondary)}
+          </>
+        ) : (
+          <>
+            {updateButton(primary)}
+            {details}
+          </>
+        )}
+      </div>
+    )
+  }
+  const done = () => {
+    close()
+    if (page !== state.reading.page) void update(item, { reading: { ...state.reading, page, at: new Date().toISOString() } })
+  }
+  return (
+    <div className="space-y-3 border-t border-line px-4 py-3" onKeyDown={(e) => e.key === 'Escape' && (e.stopPropagation(), close())}>
+      <PageControl
+        state={{ ...state, reading: { ...state.reading, page } }}
+        onCommit={(p) => (setPage(p), preview(p))}
+        onEnter={done}
+        delay={0}
+        autoFocus={matchMedia('(pointer: fine)').matches}
+      />
+      <div className="flex gap-2">
+        <button type="button" onClick={done} className={lemon}>
+          Save
+        </button>
+        <button type="button" onClick={close} className={secondary}>
+          Cancel
+        </button>
+      </div>
     </div>
   )
 }

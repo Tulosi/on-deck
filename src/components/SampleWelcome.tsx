@@ -15,9 +15,10 @@ export function SampleWelcome() {
       className="relative max-w-3xl rounded-xl border border-accent/50 bg-accent/10 px-5 py-4 sm:flex sm:items-center sm:gap-6 sm:py-5"
     >
       <div className="min-w-0 flex-1 pr-8 sm:pr-0">
-        <h2 id="sample-welcome" className="text-base font-semibold text-fg">
+        {/* Not a heading: it sits above the page's h1 (Up next), and the heading order should start there. */}
+        <p id="sample-welcome" className="text-base font-semibold text-fg">
           You’re looking at a sample library
-        </h2>
+        </p>
         <p className="mt-1 max-w-prose text-sm text-muted">
           Try it out: mark episodes, change statuses, rate things, search. Nothing here is saved, and it all resets when you reload. Sign in
           to track your own movies, shows, games and books.

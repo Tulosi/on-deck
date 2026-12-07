@@ -76,6 +76,8 @@ export interface UserItem {
   completedAt?: string
   /** Earlier finish dates, oldest first (set by Start again: rewatch / replay / reread). */
   pastCompletions?: string[]
+  /** Books: page tracking (switched on per book). `page` 0…pages; `unit` is how it's shown and typed. */
+  reading?: Reading
   /** When it moved from Want to In progress. */
   startedAt?: string
   /** Games: playtime and last played, from the linked Steam account (set = in the Steam library, 0 included). */
@@ -112,6 +114,29 @@ export interface UserItem {
   availableVia?: string[]
   /** When it last became available (for Home's "Now available"). */
   becameAvailableAt?: string
+}
+
+export interface Reading {
+  on: boolean
+  page: number
+  unit: 'pages' | 'percent'
+  /** When the page was last changed (ISO). */
+  at?: string
+}
+
+/** One thing that happened to a title (history_entries): the History card and the Logbook. */
+export interface HistoryEntry {
+  id: string
+  itemId: string
+  kind: 'started' | 'finished' | 'stalled' | 'dropped' | 'caught_up'
+  at: string
+  verdict?: Verdict
+  favourite: boolean
+  /** When the rating was given in Your take (absent: given before this was recorded, or imported). */
+  ratedAt?: string
+  note?: string
+  detail: { season?: number; page?: number }
+  source: 'app' | 'manual' | 'import'
 }
 
 export const mediaLabels: Record<MediaType, { singular: string; plural: string; done: string }> = {

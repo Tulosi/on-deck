@@ -3,7 +3,7 @@ import { openShortcuts } from './ShortcutsSheet'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import clsx from 'clsx'
 import { collectionIcon } from './collectionIcon'
-import { Archive, ChartColumn, GripVertical, Layers, Settings } from 'lucide-react'
+import { NotebookText, Archive, GripVertical, Layers, Settings } from 'lucide-react'
 import { useCollectionList } from '../lib/collections'
 import { DEFAULT_MAIN, DEFAULT_TYPES, moveTo, nudge, ordered, useNavLayout, type Section } from '../lib/navLayout'
 import { primaryNav, type NavItem } from './nav'
@@ -254,7 +254,7 @@ export function Sidebar() {
           )}
         </div>
 
-        {/* Archive and Stats: a quiet section under Collections */}
+        {/* Archive and Logbook (history, with Stats as its second tab): a quiet section under Collections */}
         <div className="mt-3 border-t border-line pt-3">
           <Link
             to="/library?archived=only"
@@ -268,15 +268,15 @@ export function Sidebar() {
             Archive
           </Link>
           <Link
-            to="/stats"
-            aria-current={pathname === '/stats' ? 'page' : undefined}
+            to="/logbook"
+            aria-current={pathname === '/logbook' ? 'page' : undefined}
             className={clsx(
               'flex items-center gap-3 rounded-md px-3 py-2 text-sm transition-colors',
-              pathname === '/stats' ? 'bg-raised text-fg' : 'text-muted hover:bg-raised/60 hover:text-fg',
+              pathname === '/logbook' ? 'bg-raised text-fg' : 'text-muted hover:bg-raised/60 hover:text-fg',
             )}
           >
-            <ChartColumn className="size-[18px] shrink-0" strokeWidth={1.75} />
-            Stats
+            <NotebookText className="size-[18px] shrink-0" strokeWidth={1.75} />
+            Logbook
           </Link>
         </div>
       </nav>

@@ -11,9 +11,10 @@ import {
   type Note,
 } from './settingsParts'
 import { useEffect, useId, useRef, useState } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
-import { Loader2, X } from 'lucide-react'
+import { FileUp, Loader2, X } from 'lucide-react'
+import { SERVICES, type FileService } from '../lib/fileImport'
 import { useAuth } from '../lib/auth'
 import {
   friendlyError,
@@ -106,8 +107,34 @@ export function Connections() {
           <SteamSection />
           <GogSection />
         </ConnectionGroup>
+        <HistoryFiles />
       </div>
     </ConnectionsFold>
+  )
+}
+
+/** Export files from other trackers: each opens the import page, where the file is chosen and checked. */
+function HistoryFiles() {
+  return (
+    <div className="space-y-2">
+      <h3 className="text-sm font-semibold text-muted">Bring your history</h3>
+      <div className="max-w-2xl divide-y divide-line rounded-lg border border-line bg-surface">
+        <p className="px-4 py-3 text-sm text-muted">
+          Moving from another tracker? Bring what you’ve watched and read, with dates and ratings. You check everything before it’s added.
+        </p>
+        {(Object.keys(SERVICES) as FileService[]).map((s) => (
+          <div key={s} className="flex items-center gap-4 px-4 py-3">
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-medium text-fg">{SERVICES[s].name}</p>
+              <p className="text-xs text-muted">{SERVICES[s].what}</p>
+            </div>
+            <Link to={`/import-file/${s}`} className={buttonClass}>
+              <FileUp className="size-4" /> Import
+            </Link>
+          </div>
+        ))}
+      </div>
+    </div>
   )
 }
 

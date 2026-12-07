@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom'
 import { Link, useLocation } from 'react-router-dom'
 import clsx from 'clsx'
 import { collectionIcon } from './collectionIcon'
-import { Archive, ChartColumn, Layers, MoreHorizontal, Settings, SlidersHorizontal, X } from 'lucide-react'
+import { NotebookText, Archive, Layers, MoreHorizontal, Settings, SlidersHorizontal, X } from 'lucide-react'
 import { useCollectionList } from '../lib/collections'
 import { ordered, useNavLayout } from '../lib/navLayout'
 import { NAV_KEYS, navItem, tabsFrom, type NavItem, type NavKey } from './nav'
@@ -64,7 +64,7 @@ function useIsActive() {
 }
 
 /** Sheet above the tab bar: everything not in the bar, your collections, and Settings. */
-function MoreSheet({ keys, onClose }: { keys: NavKey[]; onClose: () => void }) {
+function MoreSheet({ keys, logbook, onClose }: { keys: NavKey[]; logbook: boolean; onClose: () => void }) {
   const panel = useDialog<HTMLDivElement>(true, onClose)
   const drag = useSheetDrag(panel, onClose)
   const isActive = useIsActive()
@@ -138,14 +138,16 @@ function MoreSheet({ keys, onClose }: { keys: NavKey[]; onClose: () => void }) {
           <Link to="/library?archived=only" onClick={onClose} className={clsx(row, 'text-muted')}>
             <Archive className="size-[18px]" strokeWidth={1.75} /> Archive
           </Link>
-          <Link
-            to="/stats"
-            onClick={onClose}
-            aria-current={pathname === '/stats' ? 'page' : undefined}
-            className={clsx(row, pathname === '/stats' ? 'bg-raised text-fg' : 'text-muted')}
-          >
-            <ChartColumn className="size-[18px]" strokeWidth={1.75} /> Stats
-          </Link>
+          {logbook && (
+            <Link
+              to="/logbook"
+              onClick={onClose}
+              aria-current={pathname === '/logbook' ? 'page' : undefined}
+              className={clsx(row, pathname === '/logbook' ? 'bg-raised text-fg' : 'text-muted')}
+            >
+              <NotebookText className="size-[18px]" strokeWidth={1.75} /> Logbook
+            </Link>
+          )}
         </div>
         <div className="space-y-0.5 border-t border-line p-2">
           <Link to="/settings" onClick={onClose} className={clsx(row, 'text-muted')}>
@@ -168,7 +170,8 @@ export function BottomNav() {
   const [more, setMore] = useState(false)
   const { pathname, search } = useLocation()
   const tabs = tabsFrom(layout.tabs)
-  const rest = NAV_KEYS.filter((k) => !tabs.includes(k) && k !== 'collections')
+  // Collections and Logbook have their own places in the sheet (below the dividers).
+  const rest = NAV_KEYS.filter((k) => !tabs.includes(k) && k !== 'collections' && k !== 'logbook')
 
   // Close the sheet whenever the page changes.
   useEffect(() => setMore(false), [pathname, search])
@@ -184,7 +187,7 @@ export function BottomNav() {
 
   return (
     <>
-      {more && <MoreSheet keys={rest} onClose={() => setMore(false)} />}
+      {more && <MoreSheet keys={rest} logbook={!tabs.includes('logbook')} onClose={() => setMore(false)} />}
       <nav className="vt-chrome-tabs fixed inset-x-0 bottom-0 z-50 flex border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
         {tabs.map((k) => {
           const item = navItem(k)

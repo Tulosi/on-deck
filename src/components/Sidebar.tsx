@@ -3,9 +3,9 @@ import { openShortcuts } from './ShortcutsSheet'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import clsx from 'clsx'
 import { collectionIcon } from './collectionIcon'
-import { NotebookText, Archive, GripVertical, Layers, Settings } from 'lucide-react'
+import { NotebookText, Archive, ChevronDown, GripVertical, Layers, Settings } from 'lucide-react'
 import { useCollectionList } from '../lib/collections'
-import { DEFAULT_MAIN, DEFAULT_TYPES, moveTo, nudge, ordered, useNavLayout, type Section } from '../lib/navLayout'
+import { DEFAULT_MAIN, DEFAULT_TYPES, moveTo, nudge, ordered, useNavFolds, useNavLayout, type Section } from '../lib/navLayout'
 import { primaryNav, type NavItem } from './nav'
 import { Wordmark } from './Logo'
 
@@ -145,6 +145,26 @@ function Reorderable({
   )
 }
 
+/**
+ * The chevron on a nav line that has links under it (Library, Collections, and any group added later): folds
+ * the group shut or open. Shared with the phone's More sheet.
+ */
+export function FoldButton({ open, label, controls, onClick }: { open: boolean; label: string; controls: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-expanded={open}
+      aria-controls={controls}
+      aria-label={`${open ? 'Fold' : 'Unfold'} ${label}`}
+      title={open ? `Fold ${label}` : `Show ${label}`}
+      className="hit grid size-7 shrink-0 place-items-center rounded-md text-faint transition-colors hover:bg-raised/60 hover:text-fg"
+    >
+      <ChevronDown className={clsx('size-4 transition-transform duration-150', !open && '-rotate-90')} aria-hidden="true" />
+    </button>
+  )
+}
+
 /** One sidebar line: the link, then its drag handle (shown on hover of this line only). */
 function Line({ children, grip }: { children: ReactNode; grip: ReactNode }) {
   return (
@@ -162,6 +182,7 @@ export function Sidebar() {
   const archiveActive = pathname === '/library' && new URLSearchParams(search).get('archived') === 'only'
   const [layout, save] = useNavLayout()
   const { list: collections } = useCollectionList()
+  const [folded, fold] = useNavFolds()
 
   const byKey = new Map<string, NavItem>([
     ['home', primaryNav.find((i) => i.to === '/')!],
@@ -199,23 +220,38 @@ export function Sidebar() {
             )
             if (key !== 'library') return line
             // Library has its own handle on its own line; its types reorder among themselves underneath, each
-            // with a handle in the same right-hand column.
+            // with a handle in the same right-hand column. Folded, Library lights up for any of its types.
+            const open = !folded('library')
+            const typeActive = types.some((t) => isActive(byKey.get(t)!))
             return (
               <div>
-                {line}
-                <Reorderable
-                  section="types"
-                  keys={types}
-                  onReorder={(o) => save('types', o)}
-                  render={(t, tNav, tGrip) => {
-                    const ti = byKey.get(t)!
-                    return (
-                      <Line grip={tGrip}>
-                        <SideLink to={hrefOf(ti)} label={ti.label} icon={ti.icon} active={isActive(ti)} indent onKeyDown={tNav} />
-                      </Line>
-                    )
-                  }}
-                />
+                <Line grip={grip}>
+                  <SideLink
+                    to={hrefOf(item)}
+                    label={item.label}
+                    icon={item.icon}
+                    active={isActive(item) || (!open && typeActive)}
+                    onKeyDown={keyNav}
+                  />
+                  <FoldButton open={open} label="Library" controls="nav-library" onClick={() => fold('library')} />
+                </Line>
+                {open && (
+                  <div id="nav-library">
+                    <Reorderable
+                      section="types"
+                      keys={types}
+                      onReorder={(o) => save('types', o)}
+                      render={(t, tNav, tGrip) => {
+                        const ti = byKey.get(t)!
+                        return (
+                          <Line grip={tGrip}>
+                            <SideLink to={hrefOf(ti)} label={ti.label} icon={ti.icon} active={isActive(ti)} indent onKeyDown={tNav} />
+                          </Line>
+                        )
+                      }}
+                    />
+                  </div>
+                )}
               </div>
             )
           }}
@@ -223,50 +259,51 @@ export function Sidebar() {
 
         {/* Collections, below a divider */}
         <div className="mt-3 border-t border-line pt-3">
-          <div className="flex">
-            <SideLink to="/collections" label="Collections" icon={Layers} active={pathname === '/collections'} />
-          </div>
-          {colOrder.length === 0 ? (
-            <Link to="/collections" className="block px-3 py-1.5 pl-6 text-xs text-faint hover:text-fg">
-              Make a collection
-            </Link>
-          ) : (
-            <Reorderable
-              section="collections"
-              keys={colOrder}
-              onReorder={(o) => save('collections', o)}
-              render={(id, cNav, cGrip) => {
-                const c = colById.get(id)!
-                return (
-                  <Line grip={cGrip}>
-                    <SideLink
-                      to={`/collections/${id}`}
-                      label={c.name}
-                      icon={collectionIcon(c)}
-                      active={pathname === `/collections/${id}`}
-                      indent
-                      onKeyDown={cNav}
-                    />
-                  </Line>
-                )
-              }}
+          <div className="flex items-center">
+            <SideLink
+              to="/collections"
+              label="Collections"
+              icon={Layers}
+              active={pathname === '/collections' || (folded('collections') && pathname.startsWith('/collections/'))}
             />
+            <FoldButton open={!folded('collections')} label="Collections" controls="nav-collections" onClick={() => fold('collections')} />
+            {/* Same width as a drag handle, so this chevron lines up with Library's */}
+            <span aria-hidden="true" className="mr-1 w-3.5 shrink-0" />
+          </div>
+          {!folded('collections') && (
+            <div id="nav-collections">
+              {colOrder.length === 0 ? (
+                <Link to="/collections" className="block px-3 py-1.5 pl-6 text-xs text-faint hover:text-fg">
+                  Make a collection
+                </Link>
+              ) : (
+                <Reorderable
+                  section="collections"
+                  keys={colOrder}
+                  onReorder={(o) => save('collections', o)}
+                  render={(id, cNav, cGrip) => {
+                    const c = colById.get(id)!
+                    return (
+                      <Line grip={cGrip}>
+                        <SideLink
+                          to={`/collections/${id}`}
+                          label={c.name}
+                          icon={collectionIcon(c)}
+                          active={pathname === `/collections/${id}`}
+                          indent
+                          onKeyDown={cNav}
+                        />
+                      </Line>
+                    )
+                  }}
+                />
+              )}
+            </div>
           )}
         </div>
 
-        {/* Archive and Logbook (history, with Stats as its second tab): a quiet section under Collections */}
+        {/* Logbook and Archive (history, with Stats as its second tab): a quiet section under Collections */}
         <div className="mt-3 border-t border-line pt-3">
-          <Link
-            to="/library?archived=only"
-            aria-current={archiveActive ? 'page' : undefined}
-            className={clsx(
-              'flex items-center gap-3 rounded-md px-3 py-2 text-sm transition-colors',
-              archiveActive ? 'bg-raised text-fg' : 'text-muted hover:bg-raised/60 hover:text-fg',
-            )}
-          >
-            <Archive className="size-[18px] shrink-0" strokeWidth={1.75} />
-            Archive
-          </Link>
           <Link
             to="/logbook"
             aria-current={pathname === '/logbook' ? 'page' : undefined}
@@ -277,6 +314,17 @@ export function Sidebar() {
           >
             <NotebookText className="size-[18px] shrink-0" strokeWidth={1.75} />
             Logbook
+          </Link>
+          <Link
+            to="/library?archived=only"
+            aria-current={archiveActive ? 'page' : undefined}
+            className={clsx(
+              'flex items-center gap-3 rounded-md px-3 py-2 text-sm transition-colors',
+              archiveActive ? 'bg-raised text-fg' : 'text-muted hover:bg-raised/60 hover:text-fg',
+            )}
+          >
+            <Archive className="size-[18px] shrink-0" strokeWidth={1.75} />
+            Archive
           </Link>
         </div>
       </nav>

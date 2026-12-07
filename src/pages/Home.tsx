@@ -2,7 +2,6 @@ import { useRef, useState } from 'react'
 import { usePageTitle } from '../lib/usePageTitle'
 import { Link } from 'react-router-dom'
 import { HomeSkeleton } from '../components/LazyPage'
-import { BecauseYouLiked } from '../components/TitleExtras'
 import { PosterRow } from '../components/PosterRow'
 import { UpNext } from '../components/UpNextCard'
 import { ContinueList, WeekList } from '../components/HomeLists'
@@ -198,7 +197,6 @@ export function Home() {
         href="/collections/default-deals"
         footer={dismissFooter('deals', 'Deals', dealSig)}
       />
-      <BecauseYouLiked items={items} />
       {/* The card at the top already says this; the footer note is for after it's closed. */}
       {isSample && !sampleCardOpen && (
         <p className="text-center text-xs text-faint">

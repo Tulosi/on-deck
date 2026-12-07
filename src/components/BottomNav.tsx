@@ -6,7 +6,8 @@ import clsx from 'clsx'
 import { collectionIcon } from './collectionIcon'
 import { NotebookText, Archive, Layers, MoreHorizontal, Settings, SlidersHorizontal, X } from 'lucide-react'
 import { useCollectionList } from '../lib/collections'
-import { ordered, useNavLayout } from '../lib/navLayout'
+import { ordered, useNavFolds, useNavLayout } from '../lib/navLayout'
+import { FoldButton } from './Sidebar'
 import { NAV_KEYS, navItem, tabsFrom, type NavItem, type NavKey } from './nav'
 
 /**
@@ -70,6 +71,8 @@ function MoreSheet({ keys, logbook, onClose }: { keys: NavKey[]; logbook: boolea
   const isActive = useIsActive()
   const { pathname } = useLocation()
   const [layout] = useNavLayout()
+  const [folded, fold] = useNavFolds()
+  const colsOpen = !folded('collections')
   const { list: collections } = useCollectionList()
   const colOrder = ordered(
     collections.map((c) => c.id),
@@ -115,29 +118,40 @@ function MoreSheet({ keys, logbook, onClose }: { keys: NavKey[]; logbook: boolea
         </div>
         {/* Collections, below a divider (as in the sidebar) */}
         <div className="space-y-0.5 border-t border-line p-2">
-          <Link to="/collections" onClick={onClose} className={clsx(row, pathname === '/collections' ? 'bg-raised text-fg' : 'text-muted')}>
-            <Layers className="size-[18px]" strokeWidth={1.75} /> Collections
-          </Link>
-          {colOrder.map((id) => {
-            const c = byId.get(id)!
-            const Icon = collectionIcon(c)
-            const active = pathname === `/collections/${id}`
-            return (
-              <Link
-                key={id}
-                to={`/collections/${id}`}
-                onClick={onClose}
-                className={clsx(row, 'pl-8', active ? 'bg-raised text-fg' : 'text-muted')}
-              >
-                <Icon className="size-4 shrink-0" strokeWidth={1.75} /> <span className="truncate">{c.name}</span>
-              </Link>
-            )
-          })}
+          <div className="flex items-center gap-1">
+            <Link
+              to="/collections"
+              onClick={onClose}
+              className={clsx(
+                row,
+                'flex-1',
+                pathname === '/collections' || (!colsOpen && pathname.startsWith('/collections/')) ? 'bg-raised text-fg' : 'text-muted',
+              )}
+            >
+              <Layers className="size-[18px]" strokeWidth={1.75} /> Collections
+            </Link>
+            <FoldButton open={colsOpen} label="Collections" controls="sheet-collections" onClick={() => fold('collections')} />
+          </div>
+          <div id="sheet-collections" className="space-y-0.5">
+            {colsOpen &&
+              colOrder.map((id) => {
+                const c = byId.get(id)!
+                const Icon = collectionIcon(c)
+                const active = pathname === `/collections/${id}`
+                return (
+                  <Link
+                    key={id}
+                    to={`/collections/${id}`}
+                    onClick={onClose}
+                    className={clsx(row, 'pl-8', active ? 'bg-raised text-fg' : 'text-muted')}
+                  >
+                    <Icon className="size-4 shrink-0" strokeWidth={1.75} /> <span className="truncate">{c.name}</span>
+                  </Link>
+                )
+              })}
+          </div>
         </div>
         <div className="space-y-0.5 border-t border-line p-2">
-          <Link to="/library?archived=only" onClick={onClose} className={clsx(row, 'text-muted')}>
-            <Archive className="size-[18px]" strokeWidth={1.75} /> Archive
-          </Link>
           {logbook && (
             <Link
               to="/logbook"
@@ -148,6 +162,9 @@ function MoreSheet({ keys, logbook, onClose }: { keys: NavKey[]; logbook: boolea
               <NotebookText className="size-[18px]" strokeWidth={1.75} /> Logbook
             </Link>
           )}
+          <Link to="/library?archived=only" onClick={onClose} className={clsx(row, 'text-muted')}>
+            <Archive className="size-[18px]" strokeWidth={1.75} /> Archive
+          </Link>
         </div>
         <div className="space-y-0.5 border-t border-line p-2">
           <Link to="/settings" onClick={onClose} className={clsx(row, 'text-muted')}>

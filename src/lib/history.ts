@@ -6,6 +6,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from './auth'
 import { supabase } from './supabase'
 import { libraryKey, useItems, useUpdateItem } from './library'
+import { statusLabel } from './statusLabels'
 import type { HistoryEntry, MediaType, UserItem } from '../types'
 
 export const historyKey = (userId: string | undefined) => ['history', userId]
@@ -161,7 +162,8 @@ export function entryLabel(e: HistoryEntry, type: MediaType): string {
     case 'dropped':
       return 'Dropped'
     case 'caught_up':
-      return e.detail.season ? `Caught up on season ${e.detail.season}` : 'Caught up'
+      // Shows say which season; anything else uses its status's own name (Early Access games: "Waiting for 1.0").
+      return type === 'tv' && e.detail.season ? `Caught up on season ${e.detail.season}` : statusLabel('caught_up', type)
   }
 }
 

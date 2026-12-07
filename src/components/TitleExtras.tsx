@@ -1,10 +1,11 @@
 // Title page extras: the Trailer button (a dialog with YouTube's privacy-enhanced player, which loads only once it's
-// opened) and the "More like this" row (titles in your library show their status; the rest have a one-tap Add).
+// opened) and the "More like this" row, behind a button (titles in your library show their status; the rest have a
+// one-tap Add).
 import { useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { Check, ChevronLeft, ChevronRight, Loader2, Play, Plus, X } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight, Loader2, Play, Plus, Sparkles, X } from 'lucide-react'
 import { similarKey, useExtras, type Similar, type Video } from '../lib/extras'
 import { fetchTitle, libraryKey, useAddTitle, useItems } from '../lib/library'
 import { useAuth } from '../lib/auth'
@@ -12,9 +13,9 @@ import { supabase } from '../lib/supabase'
 import { previewPath } from '../lib/preview'
 import { statusLabel } from '../lib/statusLabels'
 import { plainError } from '../lib/errors'
-import { toast, undoable } from '../lib/toast'
+import { toast } from '../lib/toast'
 import { arrowKeys } from '../lib/arrowKeys'
-import type { Title, UserItem } from '../types'
+import type { Title } from '../types'
 
 /** Beside the score chips: opens the trailer dialog. Hidden when there's no trailer. */
 export function TrailerButton({ title }: { title: Title }) {
@@ -143,91 +144,57 @@ function TrailerDialog({ title, videos, onClose }: { title: string; videos: Vide
   )
 }
 
-/** Under the title page's columns: similar titles, from the title's source. Hidden when there are none. */
+/**
+ * Under the title page's columns: similar titles, from the title's source, behind a quiet button so the page
+ * stays calm until you ask. Hidden when there are none.
+ */
 export function MoreLikeThis({ title }: { title: Title }) {
   const { data } = useExtras(title)
+  const [open, setOpen] = useState(false)
+  const headingRef = useRef<HTMLHeadingElement>(null)
+  const buttonRef = useRef<HTMLButtonElement>(null)
+  const moved = useRef(false)
+  useEffect(() => {
+    if (!moved.current) return
+    ;(open ? headingRef : buttonRef).current?.focus({ preventScroll: true })
+  }, [open])
+  // A new title starts folded again.
+  useEffect(() => {
+    moved.current = false
+    setOpen(false)
+  }, [title.id])
   if (!data?.similar.length) return null
-  const heading = title.mediaType === 'book' ? 'More in this series and by this author' : 'More like this'
+  const book = title.mediaType === 'book'
+  const heading = book ? 'More in this series and by this author' : 'More like this'
+  const toggle = (next: boolean) => {
+    moved.current = true
+    setOpen(next)
+  }
   return (
     <section aria-label={heading} className="mx-auto max-w-6xl space-y-2 px-4 pb-6 md:px-6">
-      <h2 className="text-base font-semibold tracking-tight text-fg">{heading}</h2>
-      <SimilarRow list={data.similar} edge="-mx-4 px-4 md:-mx-6 md:px-6" />
-    </section>
-  )
-}
-
-const HIDDEN_KEY = 'ondeck.becauseHidden'
-const hiddenPicks = (): string[] => {
-  try {
-    return JSON.parse(localStorage.getItem(HIDDEN_KEY) ?? '[]') as string[]
-  } catch {
-    return []
-  }
-}
-const RECENT_MS = 180 * 86_400_000
-
-/**
- * Home: "Because you liked …", from the latest thing you finished (or caught up on) in the last six months and
- * liked. Only titles not in your library. Hide this row passes to the next liked title.
- */
-export function BecauseYouLiked({ items }: { items: UserItem[] }) {
-  const [hidden, setHidden] = useState(hiddenPicks)
-  const now = Date.now()
-  const when = (i: UserItem) => Date.parse(i.completedAt ?? i.lastActivityAt ?? '') || 0
-  const pick = items
-    .filter(
-      (i) =>
-        (i.favourite || i.verdict === 'liked') &&
-        (i.progress === 'completed' || i.progress === 'caught_up') &&
-        now - when(i) < RECENT_MS &&
-        !hidden.includes(i.id),
-    )
-    .sort((a, b) => when(b) - when(a))[0]
-  return pick ? (
-    <BecauseRow
-      pick={pick}
-      onHide={() => {
-        const before = hidden
-        const next = [...hidden, pick.id].slice(-50)
-        undoable({
-          message: `Hid “Because you liked ${pick.title.title}”`,
-          key: 'because-you-liked',
-          hide: () => setHidden(next),
-          commit: async () => {
-            try {
-              localStorage.setItem(HIDDEN_KEY, JSON.stringify(next))
-            } catch {
-              // remembered for this visit only
-            }
-          },
-          restore: () => setHidden(before),
-        })
-      }}
-    />
-  ) : null
-}
-
-function BecauseRow({ pick, onHide }: { pick: UserItem; onHide: () => void }) {
-  const { data } = useExtras(pick.title)
-  const { allItems, isSample } = useItems()
-  const mine = new Set(allItems.map((i) => i.title.sourceKey))
-  // The sample suggests its own titles (they show their status); signed in, only titles you don't have.
-  const list = (data?.similar ?? []).filter((s) => isSample || !mine.has(similarKey(s)))
-  if (list.length < 3) return null
-  return (
-    <section aria-label={`Because you liked ${pick.title.title}`} className="space-y-2">
-      <div className="flex items-baseline justify-between gap-3">
-        <h2 className="text-base font-semibold tracking-tight text-fg">
-          Because you liked{' '}
-          <Link to={`/title/${pick.title.id}`} className="hit font-normal text-muted hover:text-fg hover:underline">
-            {pick.title.title}
-          </Link>
-        </h2>
-        <button type="button" onClick={onHide} className="hit text-xs text-muted hover:text-fg">
-          Hide this row
+      {open ? (
+        <>
+          <div className="flex items-baseline gap-3">
+            <h2 ref={headingRef} tabIndex={-1} className="text-base font-semibold tracking-tight text-fg outline-none">
+              {heading}
+            </h2>
+            <button type="button" onClick={() => toggle(false)} className="hit text-xs text-muted hover:text-fg">
+              Hide
+            </button>
+          </div>
+          <SimilarRow list={data.similar} edge="-mx-4 px-4 md:-mx-6 md:px-6" />
+        </>
+      ) : (
+        <button
+          ref={buttonRef}
+          type="button"
+          onClick={() => toggle(true)}
+          className="flex h-9 items-center gap-2 rounded-md border border-line px-3 text-sm text-muted transition-colors hover:border-fg/40 hover:text-fg"
+        >
+          <Sparkles className="size-4" aria-hidden="true" />
+          {book ? 'Show more in this series and by this author' : 'Suggest similar titles'}
         </button>
-      </div>
-      <SimilarRow list={list} edge="-mx-4 px-4 md:-mx-6 md:px-6" />
+      )}
     </section>
   )
 }

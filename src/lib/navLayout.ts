@@ -4,6 +4,7 @@
 //   collections: your collections, below the divider
 //   tabs: the phone tab bar's chosen tabs, in order (the rest go under More)
 //   hidden: default collections the user has hidden (Waitlist, Early Access, Deals)
+//   collapsed: nav groups folded shut (any line with links under it: 'library', 'collections')
 import { useSyncExternalStore } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { tabsFrom } from '../components/nav'
@@ -11,7 +12,7 @@ import type { MediaType } from '../types'
 import { useAuth } from './auth'
 import { useProfile, useUpdateProfile } from './integrations'
 
-export type Section = 'main' | 'types' | 'collections' | 'tabs' | 'hidden'
+export type Section = 'main' | 'types' | 'collections' | 'tabs' | 'hidden' | 'collapsed'
 export type NavLayout = Partial<Record<Section, string[]>>
 
 export const DEFAULT_MAIN = ['home', 'library', 'waitlist']
@@ -82,6 +83,16 @@ export function useNavLayout(): [NavLayout, (section: Section, order: string[]) 
     void update({ nav_layout: next })
   }
   return [layout, save]
+}
+
+/**
+ * Nav groups that fold: every nav line with links under it gets a chevron (sidebar and the phone's More sheet
+ * share the state). Saved with the rest of the layout, so it follows you between devices.
+ */
+export function useNavFolds(): [(key: string) => boolean, (key: string) => void] {
+  const [layout, save] = useNavLayout()
+  const shut = layout.collapsed ?? []
+  return [(key) => shut.includes(key), (key) => save('collapsed', shut.includes(key) ? shut.filter((k) => k !== key) : [...shut, key])]
 }
 
 const PHONE = '(max-width: 767.98px)'

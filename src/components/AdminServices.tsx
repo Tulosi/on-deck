@@ -2,13 +2,14 @@
 // tested before they're saved; the browser never sees a saved key, only its last four characters.
 import { useState, type FormEvent } from 'react'
 import clsx from 'clsx'
+import { Link } from 'react-router-dom'
 import { ExternalLink, Eye, EyeOff, Loader2 } from 'lucide-react'
 import { adminCall, useRefreshServices, useServices, type AdminService, type CheckReply, type ServiceState } from '../lib/adminApi'
 import { plainError } from '../lib/errors'
 import { buttonClass, inputClass, primaryButtonClass, quietButtonClass } from '../pages/settingsParts'
 import { Bone, Loading } from './Skeleton'
 
-const STATE: Record<ServiceState, { text: string; tone: string }> = {
+export const STATE: Record<ServiceState, { text: string; tone: string }> = {
   ok: { text: 'Working', tone: 'text-good' },
   limited: { text: 'Limit reached for now', tone: 'text-warn' },
   refused: { text: 'Key refused', tone: 'text-bad' },
@@ -146,9 +147,20 @@ function ServiceRow({ service: s, canSave }: { service: AdminService; canSave: b
         />
       ) : (
         <div className="flex flex-wrap items-center gap-2 pt-1">
-          <button type="button" onClick={() => setEditing(true)} disabled={!canSave} className={buttonClass}>
-            {s.source === 'none' ? 'Set up' : s.source === 'built_in' ? 'Use my own key' : 'Replace key'}
-          </button>
+          {s.source === 'none' || s.source === 'built_in' ? (
+            <Link
+              to={`/admin/setup?step=${s.id}&from=services`}
+              aria-disabled={!canSave || undefined}
+              onClick={(e) => !canSave && e.preventDefault()}
+              className={clsx(buttonClass, !canSave && 'pointer-events-none opacity-60')}
+            >
+              {s.source === 'none' ? 'Set up' : 'Use my own key'}
+            </Link>
+          ) : (
+            <button type="button" onClick={() => setEditing(true)} disabled={!canSave} className={buttonClass}>
+              Replace key
+            </button>
+          )}
           {s.source !== 'none' && (
             <button type="button" onClick={() => void run('test')} disabled={!!busy} className={buttonClass}>
               {busy === 'test' && <Loader2 className="size-4 animate-spin" aria-hidden="true" />} Test
@@ -166,7 +178,19 @@ function ServiceRow({ service: s, canSave }: { service: AdminService; canSave: b
   )
 }
 
-function KeyForm({ service: s, onDone, onCancel }: { service: AdminService; onDone: (r: CheckReply) => void; onCancel: () => void }) {
+/** The key fields and Test and save. Services shows it inline; the setup guide shows it under its steps, without the
+ *  key-page link (the steps have their own) and without Cancel. */
+export function KeyForm({
+  service: s,
+  onDone,
+  onCancel,
+  keyLink = true,
+}: {
+  service: AdminService
+  onDone: (r: CheckReply) => void
+  onCancel?: () => void
+  keyLink?: boolean
+}) {
   const [values, setValues] = useState<Record<string, string>>({})
   const [show, setShow] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -189,14 +213,16 @@ function KeyForm({ service: s, onDone, onCancel }: { service: AdminService; onDo
 
   return (
     <form onSubmit={(e) => void submit(e)} className="space-y-3 rounded-md border border-line bg-bg p-3">
-      <a
-        href={s.keyPage}
-        target="_blank"
-        rel="noreferrer"
-        className="inline-flex items-center gap-1 text-xs text-accent-ink hover:underline"
-      >
-        Get a key at {host(s.keyPage)} <ExternalLink className="size-3" aria-hidden="true" />
-      </a>
+      {keyLink && (
+        <a
+          href={s.keyPage}
+          target="_blank"
+          rel="noreferrer"
+          className="inline-flex items-center gap-1 text-xs text-accent-ink hover:underline"
+        >
+          Get a key at {host(s.keyPage)} <ExternalLink className="size-3" aria-hidden="true" />
+        </a>
+      )}
       {s.fields.map((f, i) => (
         <label key={f.name} className="block space-y-1">
           <span className="text-xs text-muted">{f.label}</span>
@@ -223,9 +249,11 @@ function KeyForm({ service: s, onDone, onCancel }: { service: AdminService; onDo
         <button type="submit" disabled={saving} className={primaryButtonClass}>
           {saving && <Loader2 className="size-4 animate-spin" aria-hidden="true" />} {saving ? 'Testing' : 'Test and save'}
         </button>
-        <button type="button" onClick={onCancel} className={buttonClass}>
-          Cancel
-        </button>
+        {onCancel && (
+          <button type="button" onClick={onCancel} className={buttonClass}>
+            Cancel
+          </button>
+        )}
         <button
           type="button"
           onClick={() => setShow((v) => !v)}

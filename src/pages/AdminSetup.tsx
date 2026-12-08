@@ -1,0 +1,456 @@
+// The setup guide (stage 3 of docs/ADMIN-BUILD-PLAN.md): the outside services one at a time, each with why it's
+// needed, numbered steps with direct links, and its key fields with Test and save. Full page, outside the normal
+// layout. The step is in the address (?step=), so Back works; Admin → Services opens a single step on its own
+// (&from=services) and comes back afterwards.
+import { useEffect, useRef, useState, type RefObject } from 'react'
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
+import clsx from 'clsx'
+import { Check, ExternalLink } from 'lucide-react'
+import { usePageTitle } from '../lib/usePageTitle'
+import { adminTabsFor, useRole } from '../lib/roles'
+import { useRefreshServices, useServices, type AdminService, type CheckReply } from '../lib/adminApi'
+import { plainError } from '../lib/errors'
+import {
+  readSetupProgress,
+  SETUP_STEPS,
+  setupStepById,
+  writeSetupProgress,
+  type SetupProgress,
+  type SetupServiceId,
+  type SetupStep,
+} from '../lib/setupSteps'
+import { KeyForm, STATE } from '../components/AdminServices'
+import { buttonClass, primaryButtonClass } from './settingsParts'
+import { Bone, Loading } from '../components/Skeleton'
+
+const isSetUp = (s: AdminService | undefined) => !!s && s.source !== 'none'
+
+export function AdminSetup() {
+  usePageTitle('Set up On Deck')
+  const { role, loading } = useRole()
+  const { data, isPending, error } = useServices()
+  const [params, setParams] = useSearchParams()
+  const navigate = useNavigate()
+  const [progress, setProgress] = useState<SetupProgress>(readSetupProgress)
+  const heading = useRef<HTMLHeadingElement>(null)
+
+  const asked = params.get('step')
+  const fromServices = params.get('from') === 'services'
+  const step = setupStepById(asked)
+  const at: 'welcome' | 'done' | SetupServiceId = step ? step.id : asked === 'done' ? 'done' : 'welcome'
+
+  // A new step: back to the top, and focus on its heading so it's read out and Tab starts there.
+  const first = useRef(true)
+  useEffect(() => {
+    if (first.current) {
+      first.current = false
+      return
+    }
+    window.scrollTo({ top: 0 })
+    heading.current?.focus({ preventScroll: true })
+  }, [at])
+
+  if (loading) return null
+  if (!adminTabsFor(role).includes('services')) return <Navigate to="/" replace />
+
+  const byId = new Map(data?.services.map((s) => [s.id, s]))
+  const save = (p: SetupProgress) => {
+    setProgress(p)
+    writeSetupProgress(p)
+  }
+  const go = (to: 'welcome' | 'done' | SetupServiceId) => setParams(to === 'welcome' ? {} : { step: to })
+  const backToServices = () => navigate('/admin?tab=services')
+  const index = step ? SETUP_STEPS.indexOf(step) : -1
+  const next = () => {
+    if (fromServices) return backToServices()
+    go(index + 1 < SETUP_STEPS.length ? SETUP_STEPS[index + 1].id : 'done')
+  }
+  const back = () => go(index > 0 ? SETUP_STEPS[index - 1].id : 'welcome')
+  const skip = (id: SetupServiceId) => {
+    if (!progress.skipped.includes(id)) save({ ...progress, skipped: [...progress.skipped, id] })
+    next()
+  }
+  const finish = (to: string) => {
+    save({ ...progress, finishedAt: new Date().toISOString() })
+    navigate(to)
+  }
+
+  return (
+    <div className="mx-auto w-full max-w-4xl md:mt-6">
+      <div className="mb-6 flex items-center justify-between gap-4">
+        <p className="text-sm text-muted">{fromServices ? 'Admin → Services' : 'Setting up On Deck'}</p>
+        <Link to={fromServices ? '/admin?tab=services' : '/admin'} className="hit text-sm text-muted hover:text-fg">
+          {fromServices ? 'Back to Services' : 'Leave setup'}
+        </Link>
+      </div>
+
+      <div className={clsx('grid gap-8', !fromServices && 'md:grid-cols-[13rem_minmax(0,1fr)]')}>
+        {!fromServices && <Rail at={at} byId={byId} progress={progress} onPick={go} />}
+
+        <div className="max-w-xl min-w-0">
+          {!fromServices && step && (
+            <p className="mb-2 text-xs text-faint md:hidden">
+              Step {index + 1} of {SETUP_STEPS.length}
+            </p>
+          )}
+          {isPending ? (
+            <Loading label="Loading services" className="space-y-3">
+              <Bone className="h-8 w-48 rounded-md" />
+              <Bone className="h-40 rounded-lg" />
+            </Loading>
+          ) : error ? (
+            <p className="text-sm text-bad">{plainError(error, 'Couldn’t load the services. Try again.')}</p>
+          ) : at === 'welcome' ? (
+            <Welcome
+              heading={heading}
+              done={SETUP_STEPS.filter((s) => isSetUp(byId.get(s.id))).length}
+              onStart={() => go(SETUP_STEPS[0].id)}
+              onLater={() => go('done')}
+            />
+          ) : at === 'done' ? (
+            <Done heading={heading} byId={byId} onFinish={finish} />
+          ) : (
+            step && (
+              <ServiceStep
+                key={step.id}
+                heading={heading}
+                step={step}
+                service={byId.get(step.id)}
+                canSave={!!data?.canSave}
+                fromServices={fromServices}
+                onBack={index > 0 || !fromServices ? back : undefined}
+                onNext={next}
+                onSkip={() => skip(step.id)}
+              />
+            )
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function Rail({
+  at,
+  byId,
+  progress,
+  onPick,
+}: {
+  at: string
+  byId: Map<string, AdminService>
+  progress: SetupProgress
+  onPick: (to: 'welcome' | 'done' | SetupServiceId) => void
+}) {
+  const item = (id: 'welcome' | 'done' | SetupServiceId, label: string, mark?: 'done' | 'skipped') => (
+    <li key={id}>
+      <button
+        type="button"
+        onClick={() => onPick(id)}
+        aria-current={at === id ? 'step' : undefined}
+        className={clsx(
+          'flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left text-sm',
+          at === id ? 'bg-raised text-fg' : 'text-muted hover:text-fg',
+        )}
+      >
+        <span className="mt-0.5 flex size-4 shrink-0 items-center justify-center">
+          {mark === 'done' && <Check className="size-4 text-good" aria-label="Set up" />}
+        </span>
+        <span className="min-w-0 flex-1 text-pretty">{label}</span>
+        {mark === 'skipped' && <span className="text-xs text-faint">Skipped</span>}
+      </button>
+    </li>
+  )
+  return (
+    <nav aria-label="Setup steps" className="hidden md:block">
+      <ol className="space-y-0.5">
+        {item('welcome', 'Welcome')}
+        {SETUP_STEPS.map((s) =>
+          item(s.id, s.title, isSetUp(byId.get(s.id)) ? 'done' : progress.skipped.includes(s.id) ? 'skipped' : undefined),
+        )}
+        {item('done', 'Done')}
+      </ol>
+    </nav>
+  )
+}
+
+function Welcome({
+  heading,
+  done,
+  onStart,
+  onLater,
+}: {
+  heading: RefObject<HTMLHeadingElement | null>
+  done: number
+  onStart: () => void
+  onLater: () => void
+}) {
+  return (
+    <div className="space-y-6">
+      <div className="space-y-3">
+        <h1 ref={heading} tabIndex={-1} className="text-2xl font-semibold tracking-tight text-fg outline-none">
+          Set up On Deck
+        </h1>
+        <p className="text-pretty text-muted">
+          Movies and TV work already. Games, books, scores and prices come from free outside services, and each needs a key from that
+          service. About 20 minutes for all of them, and you can stop at any point.
+        </p>
+        <p className="text-sm text-faint">
+          {done === 0 ? 'Nothing is set up yet.' : `${done} of ${SETUP_STEPS.length} are set up already; the guide shows each as done.`}{' '}
+          Everything here can be changed later in Admin → Services.
+        </p>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" onClick={onStart} className={primaryButtonClass}>
+          Set up everything
+        </button>
+        <button type="button" onClick={onLater} className={buttonClass}>
+          Do it later
+        </button>
+      </div>
+    </div>
+  )
+}
+
+function ServiceStep({
+  heading,
+  step,
+  service,
+  canSave,
+  fromServices,
+  onBack,
+  onNext,
+  onSkip,
+}: {
+  heading: RefObject<HTMLHeadingElement | null>
+  step: SetupStep
+  service: AdminService | undefined
+  canSave: boolean
+  fromServices: boolean
+  onBack?: () => void
+  onNext: () => void
+  onSkip: () => void
+}) {
+  const refresh = useRefreshServices()
+  const [reply, setReply] = useState<CheckReply | null>(null)
+  // TMDB with the built-in key, or a service already set up: the steps and fields wait behind a button.
+  const [open, setOpen] = useState(fromServices || !isSetUp(service))
+  if (!service) return <p className="text-sm text-bad">This service isn’t on the server’s list. Reload the page.</p>
+
+  const builtIn = service.source === 'built_in'
+  const saved = !!reply?.saved
+  const ready = isSetUp(service) || saved
+  const status =
+    service.source !== 'none' ? (service.status ? STATE[service.status.state] : { text: 'Not tested yet', tone: 'text-muted' }) : null
+  const minutes = `About ${step.minutes} minute${step.minutes === 1 ? '' : 's'}`
+
+  return (
+    <div className="space-y-6">
+      <div className="space-y-2">
+        <h1 ref={heading} tabIndex={-1} className="text-2xl font-semibold tracking-tight text-fg outline-none">
+          {step.title}
+        </h1>
+        <p className="text-pretty text-muted">{step.why}</p>
+        <p className="text-sm text-faint">
+          {service.name} · Free · {minutes}
+          {step.account && ` · Needs an account at ${step.account}`}
+          {service.need === 'optional' && ' · Optional'}
+        </p>
+      </div>
+
+      {(builtIn || (isSetUp(service) && !saved)) && !open && (
+        <div className="space-y-3 rounded-lg border border-line bg-surface p-4">
+          <p className="text-sm text-fg">
+            {builtIn ? (
+              'Using On Deck’s built-in key. Movies and TV are ready.'
+            ) : (
+              <>
+                Set up already{service.last4 && <span className="text-faint"> (••••{service.last4})</span>}.{' '}
+                {status && <span className={status.tone}>{status.text}.</span>}
+              </>
+            )}
+          </p>
+          {builtIn && (
+            <p className="text-sm text-muted">
+              Your own key is only worth it if the built-in one stops working, or you’d rather not share one.
+            </p>
+          )}
+          <button type="button" onClick={() => setOpen(true)} disabled={!canSave} className={buttonClass}>
+            {builtIn ? 'Use my own key instead' : 'Replace key'}
+          </button>
+        </div>
+      )}
+
+      {open && !saved && (
+        <>
+          <ol className="space-y-4">
+            {step.steps.map((s, i) => (
+              <li key={i} className="flex gap-3">
+                <span
+                  aria-hidden="true"
+                  className="flex size-6 shrink-0 items-center justify-center rounded-full border border-line text-xs text-muted tabular-nums"
+                >
+                  {i + 1}
+                </span>
+                <div className="min-w-0 space-y-1 pt-0.5">
+                  <p className="text-sm text-pretty text-fg">{s.text}</p>
+                  {s.link && (
+                    <a
+                      href={s.link.href}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 text-sm text-accent-ink hover:underline"
+                    >
+                      {s.link.label} <ExternalLink className="size-3.5" aria-hidden="true" />
+                      <span className="sr-only">(opens in a new tab)</span>
+                    </a>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ol>
+
+          {step.picture && (
+            <figure className="space-y-2">
+              <img src={step.picture.src} alt={step.picture.alt} className="w-full rounded-lg border border-line" loading="lazy" />
+              <figcaption className="text-xs text-faint">As of {step.picture.taken}</figcaption>
+            </figure>
+          )}
+
+          {service.note && <p className="text-sm text-muted">{service.note}</p>}
+
+          {canSave ? (
+            <KeyForm
+              service={service}
+              keyLink={false}
+              onDone={(r) => {
+                setReply(r)
+                void refresh()
+              }}
+              onCancel={isSetUp(service) && !fromServices ? () => setOpen(false) : undefined}
+            />
+          ) : (
+            <p className="rounded-lg border border-warn/40 bg-warn/10 px-4 py-3 text-sm text-fg">
+              Keys can’t be saved yet: the server’s install key (APP_SECRET) isn’t set.
+            </p>
+          )}
+        </>
+      )}
+
+      {saved && reply && (
+        <p
+          role="status"
+          className={clsx(
+            'rounded-lg border border-line bg-surface p-4 text-sm',
+            reply.state === 'ok' ? 'text-good' : STATE[reply.state].tone,
+          )}
+        >
+          {reply.message}
+        </p>
+      )}
+
+      <div className="flex flex-wrap items-center gap-2 border-t border-line pt-4">
+        {onBack && !fromServices && (
+          <button type="button" onClick={onBack} className={buttonClass}>
+            Back
+          </button>
+        )}
+        <div className="ml-auto flex flex-wrap gap-2">
+          {!ready && !fromServices && (
+            <button type="button" onClick={onSkip} className={buttonClass}>
+              Skip for now
+            </button>
+          )}
+          {(ready || fromServices) && (
+            <button type="button" onClick={onNext} className={ready ? primaryButtonClass : buttonClass}>
+              {fromServices ? 'Back to Services' : 'Next'}
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function Done({
+  heading,
+  byId,
+  onFinish,
+}: {
+  heading: RefObject<HTMLHeadingElement | null>
+  byId: Map<string, AdminService>
+  onFinish: (to: string) => void
+}) {
+  const working = SETUP_STEPS.filter((s) => isSetUp(byId.get(s.id)))
+  const missing = SETUP_STEPS.filter((s) => !isSetUp(byId.get(s.id)))
+  return (
+    <div className="space-y-6">
+      <div className="space-y-2">
+        <h1 ref={heading} tabIndex={-1} className="text-2xl font-semibold tracking-tight text-fg outline-none">
+          {missing.length ? 'That’s it for now' : 'All set'}
+        </h1>
+        <p className="text-pretty text-muted">
+          {missing.length
+            ? 'What’s missing can be set up any time from Admin → Services.'
+            : 'Every service is set up. Admin → Services shows whether each keeps working.'}
+        </p>
+      </div>
+      {working.length > 0 && (
+        <section className="space-y-2">
+          <h2 className="text-sm font-medium text-fg">Working</h2>
+          <ul className="space-y-1">
+            {working.map((s) => (
+              <li key={s.id} className="flex items-center gap-2 text-sm text-muted">
+                <Check className="size-4 shrink-0 text-good" aria-hidden="true" /> {s.title}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {missing.length > 0 && (
+        <section className="space-y-2">
+          <h2 className="text-sm font-medium text-fg">Not set up</h2>
+          <ul className="space-y-2">
+            {missing.map((s) => (
+              <li key={s.id} className="text-sm">
+                <span className="text-fg">{s.title}:</span> <span className="text-muted">{s.without}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      <div className="flex flex-wrap gap-2">
+        <button type="button" onClick={() => onFinish('/')} className={primaryButtonClass}>
+          Go to On Deck
+        </button>
+        <button type="button" onClick={() => onFinish('/admin?tab=services')} className={buttonClass}>
+          Open Services
+        </button>
+      </div>
+    </div>
+  )
+}
+
+/** "Finish setting up (3 of 8)" on Admin, while a service is neither set up nor skipped on purpose. */
+export function SetupBanner() {
+  const { data } = useServices()
+  const [progress] = useState(readSetupProgress)
+  if (!data) return null
+  const byId = new Map(data.services.map((s) => [s.id, s]))
+  const done = SETUP_STEPS.filter((s) => isSetUp(byId.get(s.id))).length
+  const pending = SETUP_STEPS.find((s) => !isSetUp(byId.get(s.id)) && !progress.skipped.includes(s.id))
+  if (!pending) return null
+  const started = done > 0 || progress.skipped.length > 0 || !!progress.finishedAt
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-surface px-4 py-3">
+      <p className="text-sm text-fg">
+        {started ? 'Finish setting up' : 'Set up On Deck'}{' '}
+        <span className="text-muted">
+          ({done} of {SETUP_STEPS.length})
+        </span>
+      </p>
+      <Link to={started ? `/admin/setup?step=${pending.id}` : '/admin/setup'} className={primaryButtonClass}>
+        {started ? 'Continue' : 'Start the guide'}
+      </Link>
+    </div>
+  )
+}

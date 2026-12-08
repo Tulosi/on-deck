@@ -1,11 +1,12 @@
 // Admin: running this On Deck, apart from your own Settings. Only for the roles that can use it; each tab shows only
 // for the roles allowed it. Stage 1 of docs/ADMIN-BUILD-PLAN.md: the area and its tabs; their contents come next.
-import { Navigate, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import clsx from 'clsx'
 import { usePageTitle } from '../lib/usePageTitle'
 import { arrowKeys } from '../lib/arrowKeys'
 import { adminTabsFor, ROLE_NAMES, useRole, type AdminTab } from '../lib/roles'
 import { AdminServices } from '../components/AdminServices'
+import { SetupBanner } from './AdminSetup'
 
 const LABEL: Record<AdminTab, string> = { services: 'Services', people: 'People', email: 'Email' }
 
@@ -53,6 +54,7 @@ export function Admin() {
         </div>
         <p className="text-xs text-faint">You’re the {ROLE_NAMES[role]}</p>
       </div>
+      {tabs.includes('services') && <SetupBanner />}
       {tabs.length > 1 && (
         <div
           role="tablist"
@@ -89,7 +91,17 @@ export function Admin() {
       >
         <div className="space-y-1">
           <p className="text-sm text-muted">{about.lead}</p>
-          <p className="text-sm text-faint">{about.detail}</p>
+          <p className="text-sm text-faint">
+            {about.detail}
+            {tab === 'services' && (
+              <>
+                {' '}
+                <Link to="/admin/setup" className="text-accent-ink hover:underline">
+                  Open the setup guide
+                </Link>
+              </>
+            )}
+          </p>
         </div>
         {tab === 'services' && <AdminServices />}
       </section>

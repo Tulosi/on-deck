@@ -94,6 +94,11 @@ same time (sign-up pages change).
 **Done when:** a fresh run of the guide on a test install sets up every service, and skipping leaves the right
 "not set up" states.
 
+**As built (Dec 8, 2026):** `/admin/setup` with Welcome, the eight services and Done. A step counts as done when its
+service has a key (so nothing extra is stored on the server); skipped steps and "finished" are kept on the device,
+since there's no `app_settings` table yet. **Who can join** joins the guide with stage 4. No pictures yet: they need
+throwaway accounts at TMDB, Twitch and Hardcover, and the guide shows a picture as soon as a step lists one.
+
 ## Stage 4: People
 
 **Database:**

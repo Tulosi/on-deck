@@ -35,8 +35,8 @@ export function AppShell() {
   useRouteFocus()
   useLibraryCache()
   const { pathname } = useLocation()
-  // The sign-in page stands alone: no sidebar or tab bar to pull you away mid-sign-in.
-  const bare = pathname === '/login'
+  // The sign-in page and the setup guide stand alone: no sidebar or tab bar to pull you away midway.
+  const bare = pathname === '/login' || pathname === '/admin/setup'
   return (
     <div className="flex min-h-dvh">
       {/* First stop for Tab: past the sidebar and search, to the page's heading (or the page itself). */}

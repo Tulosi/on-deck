@@ -85,7 +85,7 @@ export const SERVICES: ServiceDef[] = [
     powers: 'Key-shop prices for games',
     need: 'optional',
     fields: [{ name: 'GGDEALS_API_KEY', label: 'API key' }],
-    keyPage: 'https://gg.deals/settings/',
+    keyPage: 'https://gg.deals/api/',
     note: 'gg.deals doesn’t answer this site’s server, so a separate job fetches key-shop prices with its own copy of the key. A key saved here can’t be tested.',
   },
   {

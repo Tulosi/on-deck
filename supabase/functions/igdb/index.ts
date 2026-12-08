@@ -3,8 +3,8 @@
 //   POST { action: 'add', igdbId }     → full details, upserted into `titles`; also used to refresh a cached game
 //   POST { action: 'extras', igdbId }  → trailers (YouTube ids) and similar PC games: { videos, similar } (nothing stored)
 //   POST { action: 'add', steamAppId } → the same for a game only Steam knows (source 'steam'), from Steam's store
-//   POST { action: 'popular' }         → 12 PC games most visited on IGDB lately, for the setup guide and the empty
-//                                        Home; kept for a day
+//   POST { action: 'popular' }         → the 12 PC games most wanted on IGDB, for the setup guide and the empty Home;
+//                                        kept for a day
 // Search also asks Steam's store, and adds the games IGDB doesn't have yet (new and Early Access releases often
 // reach Steam well before IGDB).
 // Sources: IGDB (details, cover, genres, modes, developer, Steam app id) · IsThereAnyDeal game info (Steam
@@ -394,18 +394,29 @@ async function extras(igdbId: number) {
 // ─── Popular (the setup guide and the empty Home) ──────────────────────────
 
 const DAY = 86_400_000
-/** IGDB popularity type 1: page visits on IGDB, which IGDB recalculates often (so it follows what's new). */
-const VISITS = 1
+/**
+ * IGDB popularity type 2: how many people marked a game Want to Play on IGDB. Compared live (Dec 8, 2026) with
+ * type 1 (visits: DLC, novelty and adult games), 3 (playing) and 5 (Steam's 24-hour peak players: mostly old
+ * free-to-play shooters), it's the list of games people want to get to, which is what On Deck is for.
+ */
+const WANT_TO_PLAY = 2
 let popularCache: { at: number; results: Json[] } | null = null
+/** IGDB game types that are a whole game: main game, standalone expansion, remake, remaster, expanded game (not DLC). */
+const MAIN_GAMES = '0,4,8,9,10'
+/** IGDB's Erotic theme: left out of popular picks. */
+const EROTIC = 42
 
 async function popular() {
   if (popularCache && Date.now() - popularCache.at < DAY) return json({ results: popularCache.results })
-  const ranked = await igdb('popularity_primitives', `fields game_id,value; where popularity_type = ${VISITS}; sort value desc; limit 60;`)
+  const ranked = await igdb(
+    'popularity_primitives',
+    `fields game_id,value; where popularity_type = ${WANT_TO_PLAY}; sort value desc; limit 100;`,
+  )
   const ids = ranked.map((r) => Number(r.game_id)).filter((n) => Number.isInteger(n) && n > 0)
   if (!ids.length) return json({ results: [] })
   const games = await igdb(
     'games',
-    `fields name,first_release_date,cover.image_id; where id = (${ids.join(',')}) & platforms = (${PC}) & cover != null & version_parent = null; limit 60;`,
+    `fields name,first_release_date,cover.image_id; where id = (${ids.join(',')}) & platforms = (${PC}) & cover != null & version_parent = null & game_type = (${MAIN_GAMES}) & themes != (${EROTIC}); limit 100;`,
   )
   const byId = new Map(games.map((g) => [Number(g.id), g]))
   const results = ids

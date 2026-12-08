@@ -88,7 +88,7 @@ export function Home() {
           </div>
           <section aria-labelledby="popular-heading" className="space-y-3">
             <h2 id="popular-heading" className="text-lg font-semibold tracking-tight text-fg">
-              Popular this week
+              Popular picks
             </h2>
             <PopularPicks types={tracked} limit={8} />
           </section>

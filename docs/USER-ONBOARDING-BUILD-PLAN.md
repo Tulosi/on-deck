@@ -51,7 +51,8 @@ account never sees it.
   to add as Want to watch / play / read.
 - The empty Home: **Search**, **Bring your library**, and the same popular row.
 - **Built:** `popular` on the `tmdb` function (`/trending/{movie|tv}/week`) and the `igdb` function (IGDB popularity
-  type 1, page visits, PC games with a cover), 12 each, kept for a day in the function and in the app. Books are
+  type 2, Want to Play, whole PC games with a cover, no erotic theme; picked over visits, playing and Steam peak
+  players after comparing them live), 12 each, kept for a day in the function and in the app. Books are
   search only: Hardcover's API documents no trending query. The guide's step shows while the library is empty (and
   stays once seen); **Bring your library** on the empty Home opens `/welcome?step=library`.
 

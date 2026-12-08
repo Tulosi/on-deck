@@ -306,7 +306,7 @@ function PicksStep({ heading, types }: { heading: RefObject<HTMLHeadingElement |
       <SearchButton className={clsx(buttonClass, 'w-fit gap-2')} />
       {popular.length > 0 && (
         <div className="space-y-3">
-          <h2 className="text-sm font-semibold text-muted">Popular this week</h2>
+          <h2 className="text-sm font-semibold text-muted">Popular picks</h2>
           <PopularPicks types={popular} count />
         </div>
       )}

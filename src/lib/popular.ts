@@ -1,5 +1,5 @@
-// What's popular this week, for the setup guide's Add a few things and the empty Home: TMDB's weekly trending movies
-// and shows, and IGDB's most visited PC games. A type whose service isn't set up (or fails) is just left out. Books
+// Popular picks, for the setup guide's Add a few things and the empty Home: TMDB's weekly trending movies and shows,
+// and the PC games most marked Want to Play on IGDB. A type whose service isn't set up (or fails) is just left out. Books
 // have no popular list: Hardcover's API documents no trending query (Dec 2026), so books are search only.
 import { useQueries } from '@tanstack/react-query'
 import { useAuth } from './auth'

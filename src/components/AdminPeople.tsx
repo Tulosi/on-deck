@@ -23,7 +23,7 @@ import { ConfirmDialog } from './ConfirmDialog'
 import { Bone, Loading } from './Skeleton'
 
 const SIGNUP: { mode: SignupMode; label: string; about: string }[] = [
-  { mode: 'invite_only', label: 'Invite only', about: 'You make invite links here and send them however you like.' },
+  { mode: 'invite_only', label: 'Invite only', about: 'You make invite links in Admin → Users and send them however you like.' },
   { mode: 'open', label: 'Open', about: 'Anyone who can reach this On Deck can make an account. Only for a private network.' },
   { mode: 'closed', label: 'Closed', about: 'No new accounts, not even with an invite.' },
 ]
@@ -141,7 +141,8 @@ export function AdminPeople() {
   )
 }
 
-function WhoCanJoin({ mode, canChange }: { mode: SignupMode; canChange: boolean }) {
+/** The sign-up choice; also the setup guide's Who can join step, where `bare` drops the legend (the page has a heading). */
+export function WhoCanJoin({ mode, canChange, bare }: { mode: SignupMode; canChange: boolean; bare?: boolean }) {
   const refresh = useRefreshPeople()
   const [busy, setBusy] = useState<SignupMode | null>(null)
   const [failed, setFailed] = useState<string | null>(null)
@@ -168,7 +169,7 @@ function WhoCanJoin({ mode, canChange }: { mode: SignupMode; canChange: boolean 
     )
   return (
     <fieldset className="space-y-2">
-      <legend className="mb-2 text-sm font-medium text-fg">Who can join</legend>
+      <legend className={bare ? 'sr-only' : 'mb-2 text-sm font-medium text-fg'}>Who can join</legend>
       <div className="grid gap-2 sm:grid-cols-3">
         {SIGNUP.map((s) => (
           <label

@@ -8,7 +8,7 @@ import clsx from 'clsx'
 import { Check, ExternalLink } from 'lucide-react'
 import { usePageTitle } from '../lib/usePageTitle'
 import { adminTabsFor, useRole } from '../lib/roles'
-import { useRefreshServices, useServices, type AdminService, type CheckReply } from '../lib/adminApi'
+import { usePeople, useRefreshServices, useServices, type AdminService, type CheckReply } from '../lib/adminApi'
 import { plainError } from '../lib/errors'
 import {
   readSetupProgress,
@@ -20,10 +20,14 @@ import {
   type SetupStep,
 } from '../lib/setupSteps'
 import { KeyForm, STATE } from '../components/AdminServices'
+import { WhoCanJoin } from '../components/AdminPeople'
 import { buttonClass, primaryButtonClass } from './settingsParts'
 import { Bone, Loading } from '../components/Skeleton'
 
 const isSetUp = (s: AdminService | undefined) => !!s && s.source !== 'none'
+
+/** Where the guide is: Welcome, a service, Who can join, or Done. */
+type Place = 'welcome' | 'join' | 'done' | SetupServiceId
 
 export function AdminSetup() {
   usePageTitle('Set up On Deck')
@@ -37,7 +41,7 @@ export function AdminSetup() {
   const asked = params.get('step')
   const fromServices = params.get('from') === 'services'
   const step = setupStepById(asked)
-  const at: 'welcome' | 'done' | SetupServiceId = step ? step.id : asked === 'done' ? 'done' : 'welcome'
+  const at: Place = step ? step.id : asked === 'done' || asked === 'join' ? asked : 'welcome'
 
   // A new step: back to the top, and focus on its heading so it's read out and Tab starts there.
   const first = useRef(true)
@@ -58,12 +62,12 @@ export function AdminSetup() {
     setProgress(p)
     writeSetupProgress(p)
   }
-  const go = (to: 'welcome' | 'done' | SetupServiceId) => setParams(to === 'welcome' ? {} : { step: to })
+  const go = (to: Place) => setParams(to === 'welcome' ? {} : { step: to })
   const backToServices = () => navigate('/admin?tab=services')
   const index = step ? SETUP_STEPS.indexOf(step) : -1
   const next = () => {
     if (fromServices) return backToServices()
-    go(index + 1 < SETUP_STEPS.length ? SETUP_STEPS[index + 1].id : 'done')
+    go(index + 1 < SETUP_STEPS.length ? SETUP_STEPS[index + 1].id : 'join')
   }
   const back = () => go(index > 0 ? SETUP_STEPS[index - 1].id : 'welcome')
   const skip = (id: SetupServiceId) => {
@@ -105,8 +109,10 @@ export function AdminSetup() {
               heading={heading}
               done={SETUP_STEPS.filter((s) => isSetUp(byId.get(s.id))).length}
               onStart={() => go(SETUP_STEPS[0].id)}
-              onLater={() => go('done')}
+              onLater={() => go('join')}
             />
+          ) : at === 'join' ? (
+            <JoinStep heading={heading} onBack={() => go(SETUP_STEPS[SETUP_STEPS.length - 1].id)} onNext={() => go('done')} />
           ) : at === 'done' ? (
             <Done heading={heading} byId={byId} onFinish={finish} />
           ) : (
@@ -139,9 +145,9 @@ function Rail({
   at: string
   byId: Map<string, AdminService>
   progress: SetupProgress
-  onPick: (to: 'welcome' | 'done' | SetupServiceId) => void
+  onPick: (to: Place) => void
 }) {
-  const item = (id: 'welcome' | 'done' | SetupServiceId, label: string, mark?: 'done' | 'skipped') => (
+  const item = (id: Place, label: string, mark?: 'done' | 'skipped') => (
     <li key={id}>
       <button
         type="button"
@@ -167,6 +173,7 @@ function Rail({
         {SETUP_STEPS.map((s) =>
           item(s.id, s.title, isSetUp(byId.get(s.id)) ? 'done' : progress.skipped.includes(s.id) ? 'skipped' : undefined),
         )}
+        {item('join', 'Who can join')}
         {item('done', 'Done')}
       </ol>
     </nav>
@@ -451,6 +458,41 @@ export function SetupBanner() {
       <Link to={started ? `/admin/setup?step=${pending.id}` : '/admin/setup'} className={primaryButtonClass}>
         {started ? 'Continue' : 'Start the guide'}
       </Link>
+    </div>
+  )
+}
+
+/** Who can join: the same choice as in Admin → Users. */
+function JoinStep({ heading, onBack, onNext }: { heading: RefObject<HTMLHeadingElement | null>; onBack: () => void; onNext: () => void }) {
+  const { data, isPending, error } = usePeople()
+  return (
+    <div className="space-y-6">
+      <div className="space-y-2">
+        <h1 ref={heading} tabIndex={-1} className="text-2xl font-semibold tracking-tight text-fg outline-none">
+          Who can join
+        </h1>
+        <p className="text-pretty text-muted">
+          Whether other people can make an account here. Invite only suits most installs: you make a link in Admin → Users and send it
+          however you like. You can change this any time there.
+        </p>
+      </div>
+      {isPending ? (
+        <Loading label="Loading">
+          <Bone className="h-24 rounded-lg" />
+        </Loading>
+      ) : error ? (
+        <p className="text-sm text-bad">{plainError(error, 'Couldn’t load this. Try again.')}</p>
+      ) : (
+        <WhoCanJoin mode={data.signup} canChange={data.canChangeSignup} bare />
+      )}
+      <div className="flex flex-wrap items-center gap-2 border-t border-line pt-4">
+        <button type="button" onClick={onBack} className={buttonClass}>
+          Back
+        </button>
+        <button type="button" onClick={onNext} className={clsx(primaryButtonClass, 'ml-auto')}>
+          Next
+        </button>
+      </div>
     </div>
   )
 }

@@ -169,7 +169,7 @@ serve(async (req) => {
       return json(await people.list(actor))
     case 'people.invite':
       need(role, 'people.invite')
-      return json(await people.invite(actor, b))
+      return json(await people.invite(actor))
     case 'people.inviteLink':
       need(role, 'people.invite')
       return json(await people.inviteLink(b.id))

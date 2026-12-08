@@ -49,6 +49,23 @@ function tempPassword(): string {
 export function AdminPeople() {
   const { data, isPending, error } = usePeople()
   const [open, setOpen] = useState<'invite' | 'add' | null>(null)
+  const refresh = useRefreshPeople()
+  const [made, setMade] = useState<{ token: string; expiresAt: string } | null>(null)
+  const [inviting, setInviting] = useState(false)
+  const [inviteProblem, setInviteProblem] = useState<string | null>(null)
+  const makeInvite = async () => {
+    setInviting(true)
+    setInviteProblem(null)
+    try {
+      setMade(await adminCall<{ token: string; expiresAt: string }>('people.invite'))
+      setOpen('invite')
+      await refresh()
+    } catch (err) {
+      setInviteProblem(plainError(err, 'Couldn’t make the invite. Try again.'))
+    } finally {
+      setInviting(false)
+    }
+  }
   if (isPending)
     return (
       <Loading label="Loading people" className="space-y-2">
@@ -66,13 +83,8 @@ export function AdminPeople() {
       {data.canInvite && (
         <section className="space-y-3">
           <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => setOpen(open === 'invite' ? null : 'invite')}
-              aria-expanded={open === 'invite'}
-              className={primaryButtonClass}
-            >
-              Invite someone
+            <button type="button" onClick={() => void makeInvite()} disabled={inviting} className={primaryButtonClass}>
+              {inviting && <Loader2 className="size-4 animate-spin" aria-hidden="true" />} Make an invite link
             </button>
             <button
               type="button"
@@ -83,11 +95,23 @@ export function AdminPeople() {
               Add an account directly
             </button>
           </div>
-          {data.signup === 'closed' && open && (
+          {data.signup === 'closed' && (open || made) && (
             <p className="text-sm text-warn">Joining is closed, so invite links won’t work until you choose Invite only or Open.</p>
           )}
-          {open === 'invite' &&
-            (data.canCopyLinks ? <InviteForm roles={data.inviteRoles} onClose={() => setOpen(null)} /> : <NoInstallKey />)}
+          {inviteProblem && (
+            <p role="alert" className="text-sm text-bad">
+              {inviteProblem}
+            </p>
+          )}
+          {open === 'invite' && made && (
+            <InviteLink
+              made={made}
+              onClose={() => {
+                setOpen(null)
+                setMade(null)
+              }}
+            />
+          )}
           {open === 'add' && <AddForm roles={data.inviteRoles} onClose={() => setOpen(null)} />}
         </section>
       )}
@@ -114,14 +138,6 @@ export function AdminPeople() {
         </ul>
       </section>
     </div>
-  )
-}
-
-function NoInstallKey() {
-  return (
-    <p className="rounded-lg border border-warn/40 bg-warn/10 px-4 py-3 text-sm text-fg">
-      Invites need the server’s install key (APP_SECRET), which isn’t set.
-    </p>
   )
 }
 
@@ -242,91 +258,19 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
   )
 }
 
-function InviteForm({ roles, onClose }: { roles: PersonRole[]; onClose: () => void }) {
-  const refresh = useRefreshPeople()
-  const [name, setName] = useState('')
-  const [email, setEmail] = useState('')
-  const [note, setNote] = useState('')
-  const [role, setRole] = useState<PersonRole>('member')
-  const [busy, setBusy] = useState(false)
-  const [problem, setProblem] = useState<string | null>(null)
-  const [made, setMade] = useState<{ token: string; expiresAt: string } | null>(null)
-
-  const submit = async (e: FormEvent) => {
-    e.preventDefault()
-    setBusy(true)
-    setProblem(null)
-    try {
-      const r = await adminCall<{ token: string; expiresAt: string }>('people.invite', { name, email, note, role })
-      setMade(r)
-      await refresh()
-    } catch (err) {
-      setProblem(plainError(err, 'Couldn’t make the invite. Try again.'))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  if (made)
-    return (
-      <div className="space-y-3 rounded-lg border border-line bg-surface p-4">
-        <p className="text-sm text-fg">Invite ready{name.trim() && ` for ${name.trim()}`}. Send this link however you like.</p>
-        <LinkBox link={inviteUrl(made.token)}>
-          Works for one account, until {shortDate(made.expiresAt)}. It’s also under Invites not used yet, to copy again.
-        </LinkBox>
-        <button type="button" onClick={onClose} className={buttonClass}>
-          Done
-        </button>
-      </div>
-    )
-
+/** An invite is just a link: one account, a Member, for 7 days. Change the role afterwards from their row. */
+function InviteLink({ made, onClose }: { made: { token: string; expiresAt: string }; onClose: () => void }) {
   return (
-    <form onSubmit={(e) => void submit(e)} className="space-y-3 rounded-lg border border-line bg-surface p-4">
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Their name" hint="optional">
-          <input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            maxLength={80}
-            autoComplete="off"
-            className={clsx(inputClass, 'w-full')}
-          />
-        </Field>
-        <Field label="Their email" hint="optional: the link then only works for it">
-          <input
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            autoComplete="off"
-            autoCapitalize="none"
-            spellCheck={false}
-            className={clsx(inputClass, 'w-full')}
-          />
-        </Field>
-      </div>
-      <Field label="A note for them" hint={`optional, shown with your name · ${200 - note.length} left`}>
-        <textarea
-          value={note}
-          onChange={(e) => setNote(e.target.value.slice(0, 200))}
-          rows={2}
-          className="w-full rounded-md border border-field bg-bg px-3 py-2 text-base text-fg outline-none placeholder:text-faint focus:border-accent sm:text-sm"
-        />
-      </Field>
-      <RolePicker roles={roles} value={role} onChange={setRole} />
-      {problem && (
-        <p role="alert" className="text-sm text-bad">
-          {problem}
-        </p>
-      )}
-      <div className="flex flex-wrap gap-2">
-        <button type="submit" disabled={busy} className={primaryButtonClass}>
-          {busy && <Loader2 className="size-4 animate-spin" aria-hidden="true" />} Make invite link
-        </button>
-        <button type="button" onClick={onClose} className={buttonClass}>
-          Cancel
-        </button>
-      </div>
-    </form>
+    <div className="space-y-3 rounded-lg border border-line bg-surface p-4">
+      <p className="text-sm text-fg">Invite link ready. Send it however you like.</p>
+      <LinkBox link={inviteUrl(made.token)}>
+        Makes one Member account, until {shortDate(made.expiresAt)}. You can change their role afterwards. It’s also under Invites not used
+        yet, to copy again.
+      </LinkBox>
+      <button type="button" onClick={onClose} className={buttonClass}>
+        Done
+      </button>
+    </div>
   )
 }
 
@@ -427,7 +371,7 @@ function InviteRow({ invite: i, canCopy, canManage }: { invite: PendingInvite; c
   const [busy, setBusy] = useState<'copy' | 'cancel' | null>(null)
   const [copied, setCopied] = useState(false)
   const [failed, setFailed] = useState<string | null>(null)
-  const who = i.name ? `Invite for ${i.name}` : i.email ? `Invite for ${i.email}` : 'Invite for anyone with the link'
+  const who = i.name ? `Invite for ${i.name}` : i.email ? `Invite for ${i.email}` : 'Invite link'
 
   const copy = async () => {
     setBusy('copy')

@@ -13,7 +13,8 @@ where the two meet.
   gets the admin onboarding first, on Supabase, ahead of the move to self-hosting.
 - **The guide also sets who can sign up**: open, invite-only or closed.
 - **Keys are encrypted with one install key** (`APP_SECRET`), not Supabase Vault, so the same code moves to SQLite.
-- **Invite links**: one per person, good for 7 days and one account.
+- **Invite links**: just a link, good for 7 days and one account, always for a Member (changed Dec 8, 2026: no name,
+  email or note).
 - **Hosted site sign-up**: invite-only from the start.
 - **Roles**: four fixed roles, Owner, Admin, People manager and Member (see Roles below).
 - **Email**: On Deck can send email through an SMTP server the admin sets up (see Email below).
@@ -122,8 +123,9 @@ library ("212 titles"). The admin's own row is marked "You" and can't be removed
 
 **Above the list:**
 - **Who can join**: open, invite-only or closed (the same choice as in the setup guide).
-- **Invite someone**: makes an invite link to copy and send. Optional name, so the list can show "Invite for Alex,
-  expires Dec 15", and an optional note (up to 200 characters) shown to them with your name when they open it. Pending invites are listed under the people, with **Copy link** and **Cancel invite**.
+- **Make an invite link**: one click makes a link to copy and send, good for 7 days and one account. No name,
+  email or note: it always makes a Member, and the role can be changed afterwards from their row. Pending invites
+  are listed under the people, with **Copy link** and **Cancel invite**.
 - **Add account directly** (for people who won't do it themselves, e.g. family on a home server): name, email and
   a temporary password the admin passes on; they're asked to choose a new one at first sign-in.
 

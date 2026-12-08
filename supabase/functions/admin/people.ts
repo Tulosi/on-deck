@@ -12,7 +12,6 @@ import {
   isSignupMode,
   NAME_MAX,
   newToken,
-  NOTE_MAX,
   passwordProblem,
 } from '../_shared/admin/invites.ts'
 import { createAccount, setSignupMode, signupMode } from '../_shared/people.ts'
@@ -136,15 +135,9 @@ function roleToGive(actor: Actor, raw: unknown): Role {
   return role
 }
 
-export async function invite(actor: Actor, body: Json) {
+/** An invite is just a link: one account, a Member, for 7 days. Roles are changed afterwards from the person's row. */
+export async function invite(actor: Actor) {
   if (!(await canEncrypt())) throw new HttpError(500, 'app_secret_missing')
-  const email = body.email ? cleanEmail(body.email) : null
-  if (body.email && !email) throw new HttpError(400, 'That email doesn’t look right.')
-  const name = cleanText(body.name, NAME_MAX)
-  if (name === false) throw new HttpError(400, `Keep the name under ${NAME_MAX} characters.`)
-  const note = cleanText(body.note, NOTE_MAX)
-  if (note === false) throw new HttpError(400, `Keep the note under ${NOTE_MAX} characters.`)
-  const role = roleToGive(actor, body.role)
   const token = newToken()
   const sealed = await encrypt(token)
   const { data, error } = await admin()
@@ -153,10 +146,7 @@ export async function invite(actor: Actor, body: Json) {
       token_hash: await hashToken(token),
       token_cipher: sealed.ciphertext,
       token_iv: sealed.iv,
-      email,
-      name,
-      note,
-      role,
+      role: 'member',
       created_by: actor.id,
       expires_at: inviteExpiry(),
     })

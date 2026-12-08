@@ -26,6 +26,7 @@ const Settings = lazyPage(() => import('./pages/Settings'), 'Settings')
 const Admin = lazyPage(() => import('./pages/Admin'), 'Admin')
 const AdminSetup = lazyPage(() => import('./pages/AdminSetup'), 'AdminSetup')
 const Join = lazyPage(() => import('./pages/Join'), 'Join')
+const Welcome = lazyPage(() => import('./pages/Welcome'), 'Welcome')
 const Waitlist = lazyPage(() => import('./pages/Waitlist'), 'Waitlist')
 const SearchPage = lazyPage(() => import('./pages/Search'), 'SearchPage')
 const ImportPage = lazyPage(() => import('./pages/Import'), 'ImportPage')
@@ -99,6 +100,7 @@ createRoot(document.getElementById('root')!).render(
               <Route path="admin/setup" element={<AdminSetup />} />
               <Route path="login" element={<Login />} />
               <Route path="join/:token" element={<Join />} />
+              <Route path="welcome" element={<Welcome />} />
               <Route path="reset-password" element={<ResetPassword />} />
               <Route path="*" element={<NotFound />} />
             </Route>

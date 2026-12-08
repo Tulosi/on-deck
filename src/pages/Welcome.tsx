@@ -1,0 +1,289 @@
+// The user setup guide (docs/ONBOARDING-USER.md, stage 1 of docs/USER-ONBOARDING-BUILD-PLAN.md): a few short steps,
+// each skippable, saved on the account after each one so it resumes on any device. Full page, outside the normal
+// layout, like the admin guide.
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { Link, Navigate, useNavigate } from 'react-router-dom'
+import clsx from 'clsx'
+import { BookOpen, Check, Film, Gamepad2, Tv } from 'lucide-react'
+import type { MediaType } from '../types'
+import { usePageTitle } from '../lib/usePageTitle'
+import { useAuth } from '../lib/auth'
+import { useProfile } from '../lib/integrations'
+import { usePush } from '../lib/push'
+import { freshOnboarding, stepsFor, useOnboarding, useSaveOnboarding, type GuideStep, type Onboarding } from '../lib/onboarding'
+import { plainError } from '../lib/errors'
+import { RegionSection, StreamingSection } from './Settings'
+import { PushControls } from './SettingsNotifications'
+import { buttonClass, primaryButtonClass } from './settingsParts'
+import { Bone, Loading } from '../components/Skeleton'
+
+const LABEL: Record<GuideStep, string> = {
+  types: 'What you track',
+  watch: 'Where you watch',
+  notify: 'Stay in the loop',
+  done: 'Done',
+}
+
+const TYPES: { type: MediaType; label: string; icon: typeof Film }[] = [
+  { type: 'movie', label: 'Movies', icon: Film },
+  { type: 'tv', label: 'TV shows', icon: Tv },
+  { type: 'game', label: 'Games', icon: Gamepad2 },
+  { type: 'book', label: 'Books', icon: BookOpen },
+]
+
+export function Welcome() {
+  usePageTitle('Welcome')
+  const { user, loading } = useAuth()
+  const { data: progress, isPending } = useOnboarding()
+  const save = useSaveOnboarding()
+  const navigate = useNavigate()
+  const heading = useRef<HTMLHeadingElement>(null)
+  const [failed, setFailed] = useState<string | null>(null)
+
+  const o: Onboarding = progress?.data ?? freshOnboarding()
+  const steps = stepsFor(o.types)
+  const at = steps.includes(o.step) ? o.step : steps[0]
+  const index = steps.indexOf(at)
+
+  // Opening the guide starts it (so a new account isn't sent here again), and a finished guide starts over.
+  const started = useRef(false)
+  useEffect(() => {
+    if (started.current || !progress?.available) return
+    started.current = true
+    if (!progress.data || progress.data.finishedAt || progress.data.dismissedAt) void save(freshOnboarding()).catch(() => undefined)
+  }, [progress, save])
+
+  // A new step: back to the top, with focus on its heading.
+  const first = useRef(true)
+  useEffect(() => {
+    if (first.current) {
+      first.current = false
+      return
+    }
+    window.scrollTo({ top: 0 })
+    heading.current?.focus({ preventScroll: true })
+  }, [at])
+
+  if (loading || (user && isPending)) return null
+  if (!user) return <Navigate to="/login" replace />
+
+  const go = async (patch: Partial<Onboarding>) => {
+    setFailed(null)
+    try {
+      await save(patch)
+    } catch (err) {
+      setFailed(plainError(err, 'Couldn’t save that. Try again.'))
+    }
+  }
+  const next = (skip = false) => {
+    const nextStep = steps[Math.min(index + 1, steps.length - 1)]
+    void go({ step: nextStep, skipped: skip ? [...new Set([...o.skipped, at])] : o.skipped.filter((s) => s !== at) })
+  }
+  const back = () => void go({ step: steps[Math.max(index - 1, 0)] })
+  const finish = async () => {
+    await go({ finishedAt: new Date().toISOString() })
+    navigate('/', { replace: true })
+  }
+
+  return (
+    <div className="mx-auto w-full max-w-4xl md:mt-6">
+      <div className="mb-6 flex items-center justify-between gap-4">
+        <p className="text-sm text-muted">Setting up your On Deck</p>
+        {at !== 'done' && (
+          <Link to="/" className="hit text-sm text-muted hover:text-fg">
+            Finish later
+          </Link>
+        )}
+      </div>
+
+      <div className="grid gap-8 md:grid-cols-[13rem_minmax(0,1fr)]">
+        <nav aria-label="Setup steps" className="hidden md:block">
+          <ol className="space-y-0.5">
+            {steps.map((s, i) => (
+              <li key={s}>
+                <button
+                  type="button"
+                  onClick={() => void go({ step: s })}
+                  aria-current={at === s ? 'step' : undefined}
+                  className={clsx(
+                    'flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left text-sm',
+                    at === s ? 'bg-raised text-fg' : 'text-muted hover:text-fg',
+                  )}
+                >
+                  <span className="mt-0.5 flex size-4 shrink-0 items-center justify-center">
+                    {i < index && !o.skipped.includes(s) && <Check className="size-4 text-good" aria-label="Done" />}
+                  </span>
+                  <span className="min-w-0 flex-1">{LABEL[s]}</span>
+                  {i < index && o.skipped.includes(s) && <span className="text-xs text-faint">Skipped</span>}
+                </button>
+              </li>
+            ))}
+          </ol>
+        </nav>
+
+        <div className="max-w-xl min-w-0 space-y-6">
+          {at !== 'done' && (
+            <p className="text-xs text-faint md:hidden">
+              Step {index + 1} of {steps.length - 1}
+            </p>
+          )}
+          {at === 'types' && <TypesStep heading={heading} types={o.types} onChange={(types) => void go({ types })} />}
+          {at === 'watch' && <WatchStep heading={heading} />}
+          {at === 'notify' && <NotifyStep heading={heading} />}
+          {at === 'done' && <DoneStep heading={heading} o={o} />}
+
+          {failed && (
+            <p role="alert" className="text-sm text-bad">
+              {failed}
+            </p>
+          )}
+
+          <div className="flex flex-wrap items-center gap-2 border-t border-line pt-4">
+            {index > 0 && (
+              <button type="button" onClick={back} className={buttonClass}>
+                Back
+              </button>
+            )}
+            <div className="ml-auto flex flex-wrap gap-2">
+              {at === 'done' ? (
+                <button type="button" onClick={() => void finish()} className={primaryButtonClass}>
+                  Go to Home
+                </button>
+              ) : (
+                <>
+                  {at !== 'types' && (
+                    <button type="button" onClick={() => next(true)} className={buttonClass}>
+                      Skip
+                    </button>
+                  )}
+                  <button type="button" onClick={() => next()} disabled={!o.types.length} className={primaryButtonClass}>
+                    Continue
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function Heading({ heading, title, children }: { heading: RefObject<HTMLHeadingElement | null>; title: string; children: ReactNode }) {
+  return (
+    <div className="space-y-2">
+      <h1 ref={heading} tabIndex={-1} className="text-2xl font-semibold tracking-tight text-fg outline-none">
+        {title}
+      </h1>
+      <p className="text-pretty text-muted">{children}</p>
+    </div>
+  )
+}
+
+function TypesStep({
+  heading,
+  types,
+  onChange,
+}: {
+  heading: RefObject<HTMLHeadingElement | null>
+  types: MediaType[]
+  onChange: (types: MediaType[]) => void
+}) {
+  const toggle = (t: MediaType) => onChange(types.includes(t) ? types.filter((x) => x !== t) : [...types, t])
+  return (
+    <>
+      <Heading heading={heading} title="What do you track?">
+        Pick any. This only decides what the next steps ask about; everything stays in On Deck.
+      </Heading>
+      <div className="grid grid-cols-2 gap-3">
+        {TYPES.map(({ type, label, icon: Icon }) => {
+          const on = types.includes(type)
+          return (
+            <button
+              key={type}
+              type="button"
+              aria-pressed={on}
+              onClick={() => toggle(type)}
+              className={clsx(
+                'flex h-24 flex-col items-start justify-between rounded-lg border p-4 text-left transition-colors active:scale-[0.98]',
+                on ? 'border-accent bg-raised text-fg' : 'border-line text-muted hover:border-faint hover:text-fg',
+              )}
+            >
+              <span className="flex w-full items-center justify-between">
+                <Icon className="size-5" aria-hidden="true" />
+                {on && <Check className="size-4 text-accent-ink" aria-hidden="true" />}
+              </span>
+              <span className="text-sm font-medium">{label}</span>
+            </button>
+          )
+        })}
+      </div>
+      {!types.length && <p className="text-sm text-muted">Pick at least one to carry on.</p>}
+    </>
+  )
+}
+
+function WatchStep({ heading }: { heading: RefObject<HTMLHeadingElement | null> }) {
+  return (
+    <>
+      <Heading heading={heading} title="Where you watch">
+        Where to watch then lists your services first, and Home can tell you when something you want lands on one.
+      </Heading>
+      <div className="space-y-6">
+        <RegionSection />
+        <StreamingSection />
+      </div>
+    </>
+  )
+}
+
+function NotifyStep({ heading }: { heading: RefObject<HTMLHeadingElement | null> }) {
+  return (
+    <>
+      <Heading heading={heading} title="Stay in the loop">
+        On Deck can tell you when a new episode of something you watch is out, when something you want gets a release date, and when a game
+        on your list drops in price.
+      </Heading>
+      <PushControls />
+      <p className="text-sm text-faint">Other phones and computers are turned on from Settings on each one.</p>
+    </>
+  )
+}
+
+function DoneStep({ heading, o }: { heading: RefObject<HTMLHeadingElement | null>; o: Onboarding }) {
+  const profile = useProfile()
+  const push = usePush()
+  const services = profile.data?.streaming_services?.length ?? 0
+  const watch = o.types.includes('movie') || o.types.includes('tv')
+  const summary = [
+    watch && services > 0 && `${services} streaming ${services === 1 ? 'service' : 'services'}`,
+    push.enabled && 'notifications on this device',
+  ].filter(Boolean) as string[]
+
+  if (profile.isLoading)
+    return (
+      <Loading label="Loading">
+        <Bone className="h-32 rounded-lg" />
+      </Loading>
+    )
+  return (
+    <>
+      <Heading heading={heading} title="You’re set">
+        {summary.length ? `Set up: ${summary.join(' and ')}.` : 'Nothing extra set up, and that’s fine.'} Add what you’re watching, playing
+        and reading from the search bar.
+      </Heading>
+      <ul className="space-y-3 text-sm">
+        <li>
+          <span className="text-fg">Up next</span> <span className="text-muted">on Home is what to watch, play or read next.</span>
+        </li>
+        <li>
+          <kbd className="rounded border border-line px-1.5 py-0.5 font-mono text-xs text-fg">/</kbd>{' '}
+          <span className="text-muted">searches from anywhere.</span>
+        </li>
+        <li>
+          <span className="text-fg">Settings</span> <span className="text-muted">changes any of this, and runs this guide again.</span>
+        </li>
+      </ul>
+    </>
+  )
+}

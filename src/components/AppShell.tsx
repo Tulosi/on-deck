@@ -18,6 +18,7 @@ import { Sidebar } from './Sidebar'
 import { Toolbar } from './Toolbar'
 import { TopBar } from './TopBar'
 import { NewPasswordGate } from './NewPasswordGate'
+import { useOnboardingRedirect } from '../lib/onboarding'
 
 /** Browsing pages get the toolbar row (display options now; filters and sorting later). */
 // (Not Collections: its list doesn't filter by type, so the pills there did nothing.)
@@ -35,9 +36,10 @@ export function AppShell() {
   useScrollMemory()
   useRouteFocus()
   useLibraryCache()
+  useOnboardingRedirect()
   const { pathname } = useLocation()
   // The sign-in page and the setup guide stand alone: no sidebar or tab bar to pull you away midway.
-  const bare = pathname === '/login' || pathname === '/admin/setup' || pathname.startsWith('/join/')
+  const bare = pathname === '/login' || pathname === '/admin/setup' || pathname === '/welcome' || pathname.startsWith('/join/')
   return (
     <div className="flex min-h-dvh">
       {/* First stop for Tab: past the sidebar and search, to the page's heading (or the page itself). */}

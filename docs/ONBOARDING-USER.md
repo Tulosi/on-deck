@@ -1,6 +1,6 @@
 # Standard-user onboarding (draft)
 
-Status: draft for review, nothing built. The admin side is in [ONBOARDING-ADMIN.md](ONBOARDING-ADMIN.md); this is
+Status: being built (see the build plan). The admin side is in [ONBOARDING-ADMIN.md](ONBOARDING-ADMIN.md); this is
 what everyone sees once they have an account, the admin included (for their own library).
 
 ## What exists today
@@ -29,9 +29,8 @@ way back into the guide after each import.
 
 ## How people arrive
 
-1. **From an invite link** (the usual way): the link opens **Create your account** with the email filled in (from the
-   invite, if the admin gave one), the inviter's name ("Sam invited you to On Deck") and their note, if any. Name,
-   email, password.
+1. **From an invite link** (the usual way): the link opens **Join On Deck** with the inviter's name ("Sam invited
+   you"). Name, email, password.
 2. **Open sign-up**: the same screen, from **Create an account** on the sign-in page.
 3. **Added by an admin** with a temporary password: first sign-in asks for a new password, then the guide.
 4. **The admin**: the admin setup guide's last screen hands over: "Now set up your own library".
@@ -129,6 +128,6 @@ People who skip everything land on an empty Home. It becomes a real starting poi
   key); IGDB's popularity data for games (the admin's Twitch key; check how fresh and reliable it is first); books
   only if Hardcover's API offers trending, otherwise search only for books. Cached on the server once a day; a
   type whose service isn't set up is left out of the grid.
-- Invites show who sent them and an optional note (Dec 8, 2026): "Sam invited you to On Deck", then the note in
-  quotes if there is one ("Our shared server for shows. Add what you're watching!"), up to 200 characters, written
-  when the invite is made in Admin → Users.
+- Invites are just a link (Dec 8, 2026): no name, email or note, always for a Member; the join page shows who sent
+  it.
+- Build order: [USER-ONBOARDING-BUILD-PLAN.md](USER-ONBOARDING-BUILD-PLAN.md).

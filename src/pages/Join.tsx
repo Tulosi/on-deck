@@ -103,7 +103,7 @@ function JoinForm({ token, invite }: { token: string; invite: Extract<Check, { s
       }
       const { error } = await supabase!.auth.signInWithPassword({ email: address, password })
       if (error) throw error
-      navigate('/', { replace: true })
+      navigate('/welcome', { replace: true })
     } catch (err) {
       setProblem({
         text: plainError(

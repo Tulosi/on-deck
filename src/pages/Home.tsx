@@ -18,6 +18,7 @@ import { useSnoozed } from '../lib/snooze'
 import { useFlipChildren } from '../lib/useFlipChildren'
 import { useScrollRoom } from '../lib/useScrollRoom'
 import { SampleWelcome } from '../components/SampleWelcome'
+import { FinishSetupCard } from '../components/FinishSetupCard'
 import { useSampleCardOpen } from '../lib/sampleCard'
 import { progressSig, useHomeDismissed, type HomeRow } from '../lib/homeDismiss'
 import { cheapest } from '../lib/prices'
@@ -62,9 +63,12 @@ export function Home() {
 
   if (!isSample && allItems.length === 0) {
     return (
-      <div className="mx-auto max-w-md py-20 text-center">
-        <h1 className="text-2xl font-semibold tracking-tight text-fg">What do you want to get to?</h1>
-        <p className="mt-2 text-sm text-muted">Your library is empty. Use the search bar above to add a movie, show, game or book.</p>
+      <div className="space-y-6">
+        <FinishSetupCard />
+        <div className="mx-auto max-w-md py-20 text-center">
+          <h1 className="text-2xl font-semibold tracking-tight text-fg">What do you want to get to?</h1>
+          <p className="mt-2 text-sm text-muted">Your library is empty. Use the search bar above to add a movie, show, game or book.</p>
+        </div>
       </div>
     )
   }
@@ -107,6 +111,7 @@ export function Home() {
   return (
     <div ref={rootRef} className="space-y-10">
       {isSample && <SampleWelcome />}
+      {!isSample && <FinishSetupCard />}
       {nothingGoingOn && (
         <div className="rounded-xl border border-line bg-surface px-5 py-4">
           <p className="text-sm font-medium text-fg">You’re all caught up.</p>

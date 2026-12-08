@@ -58,7 +58,7 @@ const regionName = (() => {
 })()
 
 /** Region: streaming services listed, and the stores and currency game prices come from. */
-function RegionSection() {
+export function RegionSection() {
   const profile = useProfile()
   const update = useUpdateProfile()
   const [saved, setSaved] = useState(false)
@@ -115,7 +115,7 @@ function RegionSection() {
   )
 }
 
-function StreamingSection() {
+export function StreamingSection() {
   const profile = useProfile()
   const update = useUpdateProfile()
   const country = profile.data?.country_code
@@ -433,6 +433,11 @@ export function Settings() {
             v{__APP_VERSION__.build}
             {__APP_VERSION__.date && `, ${versionDate(__APP_VERSION__.date)}`}
           </p>
+          {user && (
+            <Link to="/welcome" className="mt-1 inline-block text-xs text-accent-ink hover:underline">
+              Run the setup guide again
+            </Link>
+          )}
         </div>
         <ThemeToggle />
       </div>

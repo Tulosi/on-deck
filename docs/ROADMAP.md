@@ -60,6 +60,8 @@ Agreed 2026-11-23. Built in groups, in this order. Decisions from the planning Q
 
 ## Future (not scheduled)
 - **Self-hosted edition (1.0):** Docker-compatible; an admin account separate from user accounts with an admin
-  panel (inaccessible to users) that guides the host through getting and entering every API key.
+  panel (inaccessible to users) that guides the host through getting and entering every API key. Keeps the
+  update notices (users' reload prompt, and the admin told about new releases) and upgrades in place with no data
+  lost; see `docs/ADMIN-BUILD-PLAN.md` → At 1.0.
 - **Onboarding:** new-user onboarding through the features and account links (Plex, Steam, Seerr…, including
   Group F's import); a separate admin onboarding for self-hosting.

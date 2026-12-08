@@ -156,6 +156,27 @@ Built with the SQLite move, reusing the `_shared/admin/` modules:
 - **Email**: SMTP settings, presets (Gmail, iCloud, domain services, other), test email, invite and reset emails.
 - **Jobs** tab.
 - LAN addresses allowed for connections (already noted in the self-host plan).
+- **Updates (requested Dec 8, 2026):** On Deck must keep telling people when there's something newer, and
+  upgrading must keep everything in place.
+  - **Users:** the "A new version of On Deck is ready / Reload" toast (`src/lib/pwaUpdate.ts`) keeps working. The
+    container serves the service worker the same way, so after the admin upgrades, everyone's open app offers to
+    reload.
+  - **The admin:** the server checks once a day for a newer release (GitHub releases for the image), and Admin shows
+    "On Deck 1.3 is available" with the release notes and how to upgrade. It can be turned off, and it sends nothing
+    about the install, just a plain request for the latest version number.
+  - **In-place upgrades:** pulling the new image and recreating the container keeps every account, library, setting
+    and key. All data lives in the one mounted volume (the SQLite file and the generated secrets). On start, the
+    server backs up the database file, then runs any pending migrations itself; if a migration fails, it restores
+    the backup and keeps running the old schema, with the error shown in Admin. Downgrades refuse a newer database
+    rather than damage it. Works the same with Watchtower and similar auto-updaters.
+  - **How a release goes out:** nothing is pushed to anyone's server; each install pulls. A version tag on `main`
+    (`v1.3.0`; semantic versioning: patch = fixes, minor = features, major = something the admin must act on)
+    starts a GitHub Actions workflow that builds the one image for amd64 and arm64, publishes it to GitHub's
+    registry as `1.3.0`, `1.3` and `latest`, and creates the GitHub Release with its notes. That release is what the
+    daily check reads. The hosted site can deploy from the same tag, so both run the same code.
+  - **Open question:** an "Update now" button in Admin. It would need the container to control Docker (mounting the
+    Docker socket), which gives it full control of the host, so most media-stack apps (Seerr, Radarr in Docker) only
+    notify. Decide at 1.0: notify plus copy-paste commands, or an opt-in button for people who mount the socket.
 
 ## Order and size
 

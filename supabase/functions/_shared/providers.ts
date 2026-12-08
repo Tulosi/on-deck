@@ -1,6 +1,7 @@
 // TMDB watch providers (data by JustWatch), shared by the `tmdb` and `availability` functions.
 // Subscription ("stream") and free/ad-supported only — rent/buy is deliberately left out.
-import { HttpError, secret } from './http.ts'
+import { HttpError } from './http.ts'
+import { key } from './keys.ts'
 
 // deno-lint-ignore no-explicit-any
 type Json = Record<string, any>
@@ -24,7 +25,7 @@ export async function tmdbGet(path: string, params: Record<string, string> = {})
   const url = new URL('https://api.themoviedb.org/3' + path)
   for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v)
   const res = await fetch(url, {
-    headers: { Authorization: `Bearer ${secret('TMDB_READ_TOKEN')}`, accept: 'application/json' },
+    headers: { Authorization: `Bearer ${await key('TMDB_READ_TOKEN')}`, accept: 'application/json' },
   })
   if (res.status === 404) throw new HttpError(404, 'tmdb_not_found')
   if (!res.ok) throw new HttpError(502, `tmdb_error_${res.status}`)

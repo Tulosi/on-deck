@@ -11,6 +11,7 @@
 import { admin, HttpError, json, requireUser, serve } from '../_shared/http.ts'
 import { igdb, igdbImage, PC, type Json } from '../_shared/igdb.ts'
 import { steamItem, steamRow, steamSearch } from '../_shared/steamStore.ts'
+import { keyOrNull } from '../_shared/keys.ts'
 
 const STEAM_SOURCE = 1 // IGDB external_game_source for Steam
 const GOG_SOURCE = 5 // … and for GOG
@@ -111,7 +112,7 @@ async function getJson(url: string, timeoutMs = 6000): Promise<Json | null> {
 
 /** IsThereAnyDeal: Steam review %, Metacritic, Early Access, Steam user tags. */
 async function itadInfo(steamAppId: string) {
-  const key = Deno.env.get('ITAD_API_KEY')
+  const key = await keyOrNull('ITAD_API_KEY')
   if (!key) return null
   const lookup = await getJson(`https://api.isthereanydeal.com/games/lookup/v1?key=${key}&appid=${steamAppId}`)
   const id = lookup?.game?.id

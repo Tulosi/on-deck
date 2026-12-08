@@ -1,8 +1,16 @@
 // The Admin area's server side (docs/ADMIN-BUILD-PLAN.md). Every action checks the caller's role here; the app only
-// hides what a role can't use. Caller must be signed in; the scheduled job can't call it.
-//   POST { action: 'me' } → { role, permissions }
+// hides what a role can't use. Caller must be signed in; the scheduled job can't call it. Keys never leave the server:
+// the app only ever sees their last four characters.
+//   { action: 'me' } → { role, permissions }
+//   { action: 'services.list' } → { canSave, services: [...] }
+//   { action: 'services.test', service } → { state, message }
+//   { action: 'services.save', service, values: { KEY_NAME: value } } → { saved, state, message }
+//   { action: 'services.clear', service } → { cleared }
 import { admin, HttpError, isJob, json, requireUser, serve } from '../_shared/http.ts'
-import { isRole, permissionsOf, type Role } from '../_shared/admin/roles.ts'
+import { can, isRole, permissionsOf, type Permission, type Role } from '../_shared/admin/roles.ts'
+import { canEncrypt, encrypt } from '../_shared/admin/crypto.ts'
+import { checkService, formatProblem, saveable, serviceById, SERVICES, type ServiceDef } from '../_shared/admin/services.ts'
+import { forgetKeys, keyOrNull, keySource, type KeyName } from '../_shared/keys.ts'
 
 // deno-lint-ignore no-explicit-any
 type Json = Record<string, any>
@@ -11,6 +19,118 @@ async function roleOf(userId: string): Promise<Role> {
   const { data, error } = await admin().from('profiles').select('role').eq('user_id', userId).maybeSingle()
   if (error) throw error
   return isRole(data?.role) ? data.role : 'member'
+}
+
+function need(role: Role, permission: Permission) {
+  if (!can(role, permission)) throw new HttpError(403, 'not_allowed')
+}
+
+function serviceOf(body: Json | null): ServiceDef {
+  const def = serviceById(body?.service)
+  if (!def) throw new HttpError(400, 'unknown_service')
+  return def
+}
+
+async function saveStatus(service: string, r: { state: string; message: string; expiresAt?: string | null }) {
+  const { error } = await admin()
+    .from('app_service_status')
+    .upsert({ service, state: r.state, message: r.message, checked_at: new Date().toISOString(), expires_at: r.expiresAt ?? null })
+  if (error) throw error
+}
+
+async function list() {
+  const [{ data: secrets, error: e1 }, { data: statuses, error: e2 }] = await Promise.all([
+    admin().from('app_secrets').select('name, last4, saved_at'),
+    admin().from('app_service_status').select('service, state, message, checked_at, expires_at'),
+  ])
+  if (e1 || e2) throw e1 ?? e2
+  const services = await Promise.all(
+    SERVICES.map(async (def) => {
+      const sources = await Promise.all(def.fields.map((f) => keySource(f.name)))
+      const saved = def.fields.map((f) => secrets?.find((s) => s.name === f.name)).filter(Boolean)
+      const source = sources.every((s) => s === 'none')
+        ? 'none'
+        : sources.some((s) => s === 'saved')
+          ? 'saved'
+          : def.need === 'built_in'
+            ? 'built_in'
+            : 'server'
+      const status = statuses?.find((s) => s.service === def.id) ?? null
+      // The last field is the secret one where there are two (Twitch's Client Secret).
+      const shown = saved[saved.length - 1]
+      return {
+        ...def,
+        fields: def.fields.map(({ name, label, placeholder }) => ({ name, label, placeholder })),
+        source,
+        last4: shown?.last4 ?? null,
+        savedAt: shown?.saved_at ?? null,
+        status: status && {
+          state: status.state,
+          message: status.message,
+          checkedAt: status.checked_at,
+          expiresAt: status.expires_at,
+        },
+      }
+    }),
+  )
+  return { canSave: await canEncrypt(), services }
+}
+
+async function test(def: ServiceDef) {
+  forgetKeys()
+  const values: Partial<Record<KeyName, string>> = {}
+  for (const f of def.fields) {
+    const v = await keyOrNull(f.name)
+    if (!v) return { state: 'off', message: 'Not set up.' }
+    values[f.name] = v
+  }
+  const r = await checkService(def.id, values)
+  await saveStatus(def.id, r)
+  return r
+}
+
+async function save(def: ServiceDef, raw: unknown, userId: string) {
+  if (!(await canEncrypt())) throw new HttpError(500, 'app_secret_missing')
+  const given = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+  const values: Partial<Record<KeyName, string>> = {}
+  for (const f of def.fields) {
+    const v = typeof given[f.name] === 'string' ? (given[f.name] as string).trim() : ''
+    if (!v) return { saved: false, state: 'refused', message: `Paste the ${f.label}.` }
+    if (v.length > 4000) return { saved: false, state: 'refused', message: `That ${f.label} is far too long. Check what was pasted.` }
+    values[f.name] = f.name === 'HARDCOVER_TOKEN' ? v.replace(/^Bearer\s+/i, '') : v
+  }
+  const problem = formatProblem(def.id, values)
+  if (problem) return { saved: false, state: 'refused', message: problem }
+  const r = await checkService(def.id, values)
+  if (!saveable(r.state)) return { saved: false, ...r }
+  const rows = await Promise.all(
+    def.fields.map(async (f) => ({
+      name: f.name,
+      ...(await encrypt(values[f.name]!)),
+      last4: values[f.name]!.slice(-4),
+      saved_at: new Date().toISOString(),
+      saved_by: userId,
+    })),
+  )
+  const { error } = await admin().from('app_secrets').upsert(rows)
+  if (error) throw error
+  await saveStatus(def.id, r)
+  forgetKeys()
+  return { saved: true, ...r }
+}
+
+async function clear(def: ServiceDef) {
+  const { error } = await admin()
+    .from('app_secrets')
+    .delete()
+    .in(
+      'name',
+      def.fields.map((f) => f.name),
+    )
+  if (error) throw error
+  await admin().from('app_service_status').delete().eq('service', def.id)
+  forgetKeys()
+  return { cleared: true }
 }
 
 serve(async (req) => {
@@ -23,6 +143,18 @@ serve(async (req) => {
   switch (body?.action) {
     case 'me':
       return json({ role, permissions: permissionsOf(role) })
+    case 'services.list':
+      need(role, 'services')
+      return json(await list())
+    case 'services.test':
+      need(role, 'services')
+      return json(await test(serviceOf(body)))
+    case 'services.save':
+      need(role, 'services')
+      return json(await save(serviceOf(body), body?.values, user.id))
+    case 'services.clear':
+      need(role, 'services')
+      return json(await clear(serviceOf(body)))
     default:
       throw new HttpError(400, 'unknown_action')
   }

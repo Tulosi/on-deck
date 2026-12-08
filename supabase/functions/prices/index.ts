@@ -8,6 +8,7 @@
 //             (Epic, Microsoft, GOG …) are excluded. The app shows it only when cheaper than Steam.
 //   Key shop: cheapest key-shop offer (gg.deals), with its historical low — also shown only when cheaper.
 import { admin, HttpError, json, requireUser, serve } from '../_shared/http.ts'
+import { keyOrNull } from '../_shared/keys.ts'
 
 // deno-lint-ignore no-explicit-any
 type Json = Record<string, any>
@@ -116,7 +117,7 @@ serve(async (req) => {
   const paid = batch.filter((g) => !g.isFree)
 
   // ── IsThereAnyDeal: official stores (Steam + Steam-key resellers) ──
-  const itadKey = Deno.env.get('ITAD_API_KEY')
+  const itadKey = await keyOrNull('ITAD_API_KEY')
   const official = new Map<string, { shop: string; price: number; url: string; low: number | null; currency: string } | null>()
   const steamLow = new Map<string, number | null>()
   if (itadKey && paid.length) {
@@ -169,7 +170,7 @@ serve(async (req) => {
   }
 
   // ── gg.deals: key shops ──
-  const ggKey = Deno.env.get('GGDEALS_API_KEY')
+  const ggKey = await keyOrNull('GGDEALS_API_KEY')
   const keyshop = new Map<string, { price: number | null; low: number | null; url: string | null; currency: string | null }>()
   // gg.deals currently doesn't answer requests from Supabase's servers (they time out), so this is best-effort:
   // when it doesn't answer, existing key-shop values are kept rather than wiped.

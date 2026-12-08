@@ -8,6 +8,7 @@ import { igdb } from '../_shared/igdb.ts'
 import { loadIntegration, plexHeaders } from '../_shared/plex.ts'
 import { vapidKeys } from '../_shared/push.ts'
 import { login } from '../_shared/seerr.ts'
+import { KEY_NAMES, keyOrNull } from '../_shared/keys.ts'
 
 // deno-lint-ignore no-explicit-any
 type Json = Record<string, any>
@@ -67,13 +68,16 @@ const off = (service: string, label: string, message = MESSAGE.off): Check => ({
   ms: null,
   message,
 })
-const env = (name: string) => Deno.env.get(name) ?? ''
+// Service keys as the rest of the app sees them (saved in Admin → Services, else the server secret); read per request.
+let keyValues: Record<string, string> = {}
+const env = (name: string) => keyValues[name] ?? ''
 
 serve(async (req) => {
   if (req.method !== 'POST') throw new HttpError(405, 'method_not_allowed')
   const user = await requireUser(req)
   const body = (await req.json().catch(() => null)) as Json | null
   if (body?.action !== 'check') throw new HttpError(400, 'unknown_action')
+  keyValues = Object.fromEntries(await Promise.all(KEY_NAMES.map(async (n) => [n, (await keyOrNull(n)) ?? ''])))
 
   const [integ, { data: profile }, { count: devices }] = await Promise.all([
     loadIntegration(user.id),
@@ -104,7 +108,9 @@ serve(async (req) => {
         signal: AbortSignal.timeout(8000),
       }).catch(() => null)
       const b = (await res?.json().catch(() => null)) as Json | null
-      return b?.errors ? { ...c, state: 'refused' as State, message: 'Token refused (it may have expired) — see docs/API-KEYS.md' } : c
+      return b?.errors
+        ? { ...c, state: 'refused' as State, message: 'Token refused (it may have expired). Replace it in Admin → Services' }
+        : c
     }),
     http('itad', 'IsThereAnyDeal (prices)', `https://api.isthereanydeal.com/games/lookup/v1?key=${env('ITAD_API_KEY')}&appid=367520`),
     http(
@@ -151,7 +157,7 @@ serve(async (req) => {
   }
   for (const c of checks) {
     const name = missing[c.service]
-    if (name && !env(name)) Object.assign(c, off(c.service, c.label, `Server key ${name} missing`))
+    if (name && !env(name)) Object.assign(c, off(c.service, c.label, 'Not set up (Admin → Services)'))
   }
   return json({ checks, checkedAt: new Date().toISOString() })
 })

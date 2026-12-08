@@ -19,6 +19,14 @@ export function friendlyError(err: unknown, server: string = jfName()): string {
   const code = err instanceof Error ? err.message : String(err)
   const J = server
   const messages: Record<string, string> = {
+    not_set_up_movies: 'Movie and TV search isn’t set up on this server yet.',
+    not_set_up_games: 'Game search isn’t set up on this server yet.',
+    not_set_up_books: 'Book search isn’t set up on this server yet.',
+    not_set_up_scores: 'Review scores aren’t set up on this server yet.',
+    not_set_up_prices: 'Game prices aren’t set up on this server yet.',
+    not_set_up_steam: 'Steam isn’t set up on this server yet.',
+    app_secret_missing: 'Keys can’t be saved yet: the server’s install key isn’t set.',
+    not_allowed: 'Your account can’t do that.',
     seerr_unreachable: 'Couldn’t reach Seerr. Check the address and that it’s online.',
     seerr_login_denied: 'Seerr refused your Plex sign-in. Check your Plex account can sign in to that Seerr.',
     seerr_no_session: 'That address didn’t answer like Seerr.',

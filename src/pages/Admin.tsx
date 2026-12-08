@@ -5,13 +5,14 @@ import clsx from 'clsx'
 import { usePageTitle } from '../lib/usePageTitle'
 import { arrowKeys } from '../lib/arrowKeys'
 import { adminTabsFor, ROLE_NAMES, useRole, type AdminTab } from '../lib/roles'
+import { AdminServices } from '../components/AdminServices'
 
 const LABEL: Record<AdminTab, string> = { services: 'Services', people: 'People', email: 'Email' }
 
 const ABOUT: Record<AdminTab, { lead: string; detail: string }> = {
   services: {
     lead: 'The outside services On Deck gets its titles, scores and prices from, and whether each one is working.',
-    detail: 'Setting up and replacing their keys from here is coming next. For now they’re set on the server.',
+    detail: 'Each key is tested before it’s saved, and only its last four characters are ever shown again.',
   },
   people: {
     lead: 'Who has an account, invites, password resets, and who can join.',
@@ -84,11 +85,13 @@ export function Admin() {
         role={tabs.length > 1 ? 'tabpanel' : undefined}
         aria-labelledby={tabs.length > 1 ? `admin-tab-${tab}` : undefined}
         aria-label={tabs.length > 1 ? undefined : LABEL[tab]}
-        className="space-y-1 rounded-lg border border-line bg-surface p-4"
+        className="space-y-4"
       >
-        <h2 className="text-base font-semibold tracking-tight text-fg">{LABEL[tab]}</h2>
-        <p className="text-sm text-muted">{about.lead}</p>
-        <p className="text-sm text-faint">{about.detail}</p>
+        <div className="space-y-1">
+          <p className="text-sm text-muted">{about.lead}</p>
+          <p className="text-sm text-faint">{about.detail}</p>
+        </div>
+        {tab === 'services' && <AdminServices />}
       </section>
     </div>
   )

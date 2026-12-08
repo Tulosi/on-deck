@@ -8,8 +8,9 @@
 //                                          → { checked, newlyOwned, newlyStarted, private }
 // The Steam Web API key stays server-side. Library visibility depends on the user's Steam privacy setting
 // ("Game details" must be Public).
-import { admin, HttpError, json, requireUser, secret, serve } from '../_shared/http.ts'
+import { admin, HttpError, json, requireUser, serve } from '../_shared/http.ts'
 import { stampSynced } from '../_shared/activity.ts'
+import { key } from '../_shared/keys.ts'
 
 // deno-lint-ignore no-explicit-any
 type Json = Record<string, any>
@@ -40,7 +41,7 @@ async function verifyOpenId(params: Record<string, string>): Promise<string> {
 async function playerName(steamId: string): Promise<string | null> {
   try {
     const res = await fetch(
-      `https://api.steampowered.com/ISteamUser/GetPlayerSummaries/v2/?key=${secret('STEAM_API_KEY')}&steamids=${steamId}`,
+      `https://api.steampowered.com/ISteamUser/GetPlayerSummaries/v2/?key=${await key('STEAM_API_KEY')}&steamids=${steamId}`,
       { signal: AbortSignal.timeout(6000) },
     )
     const d = await res.json()
@@ -58,7 +59,7 @@ interface OwnedGame {
 /** The user's Steam library (app id → playtime), or null if their game details are private. */
 async function ownedGames(steamId: string): Promise<Map<string, OwnedGame> | null> {
   const url =
-    `https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/?key=${secret('STEAM_API_KEY')}` +
+    `https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/?key=${await key('STEAM_API_KEY')}` +
     `&steamid=${steamId}&include_played_free_games=1&include_appinfo=0`
   const res = await fetch(url, { signal: AbortSignal.timeout(8000) })
   if (!res.ok) throw new HttpError(502, `steam_error_${res.status}`)

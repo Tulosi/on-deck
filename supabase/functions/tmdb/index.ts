@@ -15,9 +15,10 @@
 //                                                               (nothing is stored)
 // The caller then creates their own user_items row (RLS-protected) pointing at that title.
 // Requires secret: TMDB_READ_TOKEN. Caller must be signed in.
-import { admin, HttpError, json, requireUser, secret, serve } from '../_shared/http.ts'
+import { admin, HttpError, json, requireUser, serve } from '../_shared/http.ts'
 import { cachedScores, fetchScores, scoresAreFresh } from '../_shared/scores.ts'
 import { toProviders, watchProviders } from '../_shared/providers.ts'
+import { key } from '../_shared/keys.ts'
 
 const API = 'https://api.themoviedb.org/3'
 const IMG = 'https://image.tmdb.org/t/p'
@@ -30,7 +31,7 @@ async function tmdb(path: string, params: Record<string, string> = {}): Promise<
   const url = new URL(API + path)
   for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v)
   const res = await fetch(url, {
-    headers: { Authorization: `Bearer ${secret('TMDB_READ_TOKEN')}`, accept: 'application/json' },
+    headers: { Authorization: `Bearer ${await key('TMDB_READ_TOKEN')}`, accept: 'application/json' },
   })
   if (res.status === 404) throw new HttpError(404, 'tmdb_not_found')
   if (!res.ok) throw new HttpError(502, `tmdb_error_${res.status}`)

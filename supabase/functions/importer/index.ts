@@ -17,13 +17,14 @@
 //   TV:    top 20 shows watched within 2 years (by episodes watched)
 //   Movies: top 20 watched within 2 years, by rating: Plex's IMDb rating when the server stores it, else TMDB's
 //           audience score (many Plex setups don't store IMDb ratings)
-import { admin, HttpError, json, requireUser, secret, serve } from '../_shared/http.ts'
+import { admin, HttpError, json, requireUser, serve } from '../_shared/http.ts'
 import { GOG_SOURCE, igdbForStore, STEAM_SOURCE } from '../_shared/igdb.ts'
 import { gogLibrary } from '../_shared/gog.ts'
 import { readIntegration } from '../_shared/integrations.ts'
 import { JellyfinError, productName, watchedHistory } from '../_shared/jellyfinApi.ts'
 import { loadIntegration } from '../_shared/plex.ts'
 import { plexGet, servers } from '../_shared/plexServers.ts'
+import { key } from '../_shared/keys.ts'
 
 // deno-lint-ignore no-explicit-any
 type Json = Record<string, any>
@@ -78,12 +79,12 @@ async function skippedKeys(userId: string): Promise<Set<string>> {
 const igdbForSteam = (appIds: string[]) => igdbForStore(STEAM_SOURCE, appIds)
 
 async function steamCandidates(steamId: string) {
-  const key = secret('STEAM_API_KEY')
+  const steamKey = await key('STEAM_API_KEY')
   const [owned, wish] = await Promise.all([
     getJson(
-      `https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/?key=${key}&steamid=${steamId}&include_played_free_games=1&include_appinfo=1`,
+      `https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/?key=${steamKey}&steamid=${steamId}&include_played_free_games=1&include_appinfo=1`,
     ),
-    getJson(`https://api.steampowered.com/IWishlistService/GetWishlist/v1/?key=${key}&steamid=${steamId}`),
+    getJson(`https://api.steampowered.com/IWishlistService/GetWishlist/v1/?key=${steamKey}&steamid=${steamId}`),
   ])
   if (!Array.isArray(owned?.response?.games)) return { candidates: [], note: 'private' as const }
 
@@ -168,7 +169,7 @@ async function steamNew(userId: string) {
   const { data: p } = await db.from('profiles').select('steam_id, steam_sync, steam_seen_appids').eq('user_id', userId).maybeSingle()
   if (!p?.steam_id || !p.steam_sync) return { candidates: [] }
   const owned = await getJson(
-    `https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/?key=${secret('STEAM_API_KEY')}&steamid=${p.steam_id}&include_played_free_games=1&include_appinfo=0`,
+    `https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/?key=${await key('STEAM_API_KEY')}&steamid=${p.steam_id}&include_played_free_games=1&include_appinfo=0`,
   )
   if (!Array.isArray(owned?.response?.games)) return { candidates: [], note: 'private' as const }
   const games = (owned.response.games as Json[]).map((g) => ({
@@ -346,7 +347,7 @@ async function tmdbBasics(mediaType: 'movie' | 'tv', id: number): Promise<{ post
   let d: Json | null = null
   try {
     const res = await fetch(`https://api.themoviedb.org/3/${mediaType}/${id}?language=en-US`, {
-      headers: { Authorization: `Bearer ${secret('TMDB_READ_TOKEN')}`, accept: 'application/json' },
+      headers: { Authorization: `Bearer ${await key('TMDB_READ_TOKEN')}`, accept: 'application/json' },
       signal: AbortSignal.timeout(8000),
     })
     d = res.ok ? await res.json() : null

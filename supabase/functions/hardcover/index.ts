@@ -5,9 +5,10 @@
 //                                             10): each item's likely books, best first, and whether the first is sure
 //   POST { action: 'extras', hardcoverId }  → "More like this" for a book: the rest of its series, then more by its
 //                                             author: { videos: [], similar } (nothing stored)
-// Hardcover's terms: server-side only, so the token never reaches the browser. Required secret: HARDCOVER_TOKEN
+// Hardcover's terms: server-side only, so the token never reaches the browser. Its token: HARDCOVER_TOKEN (Admin → Services, or the server secret)
 // (personal tokens expire — see docs/API-KEYS.md).
-import { admin, HttpError, json, requireUser, secret, serve } from '../_shared/http.ts'
+import { admin, HttpError, json, requireUser, serve } from '../_shared/http.ts'
+import { key } from '../_shared/keys.ts'
 
 // deno-lint-ignore no-explicit-any
 type Json = Record<string, any>
@@ -15,7 +16,7 @@ type Json = Record<string, any>
 const API = 'https://api.hardcover.app/v1/graphql'
 
 async function gql(query: string, variables: Json = {}): Promise<Json> {
-  const token = secret('HARDCOVER_TOKEN').replace(/^Bearer\s+/i, '')
+  const token = (await key('HARDCOVER_TOKEN')).replace(/^Bearer\s+/i, '')
   let res: Response
   try {
     res = await fetch(API, {

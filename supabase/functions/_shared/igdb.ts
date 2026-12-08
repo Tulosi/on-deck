@@ -1,21 +1,23 @@
 // IGDB (via Twitch app credentials). Server-side only: the client secret never leaves Supabase.
-import { HttpError, secret } from './http.ts'
+import { HttpError } from './http.ts'
+import { key } from './keys.ts'
 
 // deno-lint-ignore no-explicit-any
 export type Json = Record<string, any>
 
-let token: { value: string; expires: number } | null = null
+// The Twitch access token, for the client id it was made with (a new id saved in Admin gets a new token).
+let token: { clientId: string; value: string; expires: number } | null = null
 
-async function accessToken(): Promise<string> {
-  if (token && Date.now() < token.expires - 60_000) return token.value
+async function accessToken(clientId: string): Promise<string> {
+  if (token && token.clientId === clientId && Date.now() < token.expires - 60_000) return token.value
   const url = new URL('https://id.twitch.tv/oauth2/token')
-  url.searchParams.set('client_id', secret('TWITCH_CLIENT_ID'))
-  url.searchParams.set('client_secret', secret('TWITCH_CLIENT_SECRET'))
+  url.searchParams.set('client_id', clientId)
+  url.searchParams.set('client_secret', await key('TWITCH_CLIENT_SECRET'))
   url.searchParams.set('grant_type', 'client_credentials')
   const res = await fetch(url, { method: 'POST' })
   if (!res.ok) throw new HttpError(502, `twitch_auth_${res.status}`)
   const d = await res.json()
-  token = { value: d.access_token, expires: Date.now() + d.expires_in * 1000 }
+  token = { clientId, value: d.access_token, expires: Date.now() + d.expires_in * 1000 }
   return token.value
 }
 
@@ -27,13 +29,14 @@ const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms))
  * (backing off, with jitter so parallel calls don't retry in lockstep) instead of failing the title.
  */
 export async function igdb(endpoint: string, query: string): Promise<Json[]> {
+  const clientId = await key('TWITCH_CLIENT_ID')
   let res: Response
   for (let attempt = 0; ; attempt++) {
     res = await fetch(`https://api.igdb.com/v4/${endpoint}`, {
       method: 'POST',
       headers: {
-        'Client-ID': secret('TWITCH_CLIENT_ID'),
-        Authorization: `Bearer ${await accessToken()}`,
+        'Client-ID': clientId,
+        Authorization: `Bearer ${await accessToken(clientId)}`,
         Accept: 'application/json',
         'Content-Type': 'text/plain',
       },

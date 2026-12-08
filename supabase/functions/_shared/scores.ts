@@ -5,6 +5,8 @@
 // Both free tiers allow ~1,000 requests/day. Everything fails soft: a problem here never stops a title
 // from being added; it just comes back without scores and is retried later.
 
+import { keyOrNull } from './keys.ts'
+
 export interface Scores {
   imdb?: string | null // "7.9"
   imdb_votes?: number | null
@@ -45,7 +47,7 @@ interface MdbRating {
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null)
 
 async function fromMdblist(tmdbId: number, mediaType: 'movie' | 'tv'): Promise<Scores | null> {
-  const key = Deno.env.get('MDBLIST_API_KEY')
+  const key = await keyOrNull('MDBLIST_API_KEY')
   if (!key) return null
   try {
     const kind = mediaType === 'tv' ? 'show' : 'movie'
@@ -79,7 +81,7 @@ async function fromMdblist(tmdbId: number, mediaType: 'movie' | 'tv'): Promise<S
 const clean = (v: unknown) => (typeof v === 'string' && v !== 'N/A' && v.trim() ? v.trim() : null)
 
 async function fromOmdb(imdbId: string | null): Promise<Scores | null> {
-  const key = Deno.env.get('OMDB_API_KEY')
+  const key = await keyOrNull('OMDB_API_KEY')
   if (!key) return null
   const checkedAt = new Date().toISOString()
   if (!imdbId) return { scores_source: 'omdb', scores_checked_at: checkedAt }

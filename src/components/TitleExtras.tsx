@@ -273,8 +273,12 @@ function SimilarRow({ list }: { list: Similar[] }) {
               <div className="aspect-[2/3] overflow-hidden rounded-lg border border-line bg-raised brightness-[.45] grayscale transition-[filter,border-color] duration-200 group-focus-within/poster:brightness-100 group-focus-within/poster:grayscale-0 group-hover/poster:brightness-100 group-hover/poster:grayscale-0 group-hover:border-fg/40 group-data-lit/poster:brightness-100 group-data-lit/poster:grayscale-0">
                 <img src={s.posterUrl} alt="" loading="lazy" decoding="async" className="size-full object-cover" />
               </div>
-              <p className="mt-1 truncate text-xs text-fg group-hover:underline">{s.title}</p>
-              <p className="truncate font-mono text-xs text-muted">{s.note ?? s.year ?? ''}</p>
+              <p className="mt-1 truncate text-xs text-faint transition-colors duration-200 group-hover:underline group-focus-within/poster:text-fg group-hover/poster:text-fg group-data-lit/poster:text-fg">
+                {s.title}
+              </p>
+              <p className="truncate font-mono text-xs text-faint/70 transition-colors duration-200 group-focus-within/poster:text-muted group-hover/poster:text-muted group-data-lit/poster:text-muted">
+                {s.note ?? s.year ?? ''}
+              </p>
             </Link>
             {own ? (
               <span className="pointer-events-none absolute top-1.5 left-1.5 max-w-[calc(100%-0.75rem)] truncate rounded bg-black/75 px-1.5 py-0.5 text-xs text-white opacity-50 transition-opacity group-focus-within/poster:opacity-100 group-hover/poster:opacity-100 group-data-lit/poster:opacity-100">

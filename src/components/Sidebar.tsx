@@ -3,7 +3,8 @@ import { openShortcuts } from './ShortcutsSheet'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import clsx from 'clsx'
 import { collectionIcon } from './collectionIcon'
-import { NotebookText, Archive, ChevronDown, GripVertical, Layers, Settings } from 'lucide-react'
+import { adminTabsFor, useRole } from '../lib/roles'
+import { NotebookText, Archive, ChevronDown, GripVertical, Layers, Settings, ShieldCheck } from 'lucide-react'
 import { useCollectionList } from '../lib/collections'
 import { DEFAULT_MAIN, DEFAULT_TYPES, moveTo, nudge, ordered, useNavFolds, useNavLayout, type Section } from '../lib/navLayout'
 import { primaryNav, type NavItem } from './nav'
@@ -183,6 +184,7 @@ export function Sidebar() {
   const [layout, save] = useNavLayout()
   const { list: collections } = useCollectionList()
   const [folded, fold] = useNavFolds()
+  const showAdmin = adminTabsFor(useRole().role).length > 0
 
   const byKey = new Map<string, NavItem>([
     ['home', primaryNav.find((i) => i.to === '/')!],
@@ -329,6 +331,11 @@ export function Sidebar() {
         </div>
       </nav>
       <div className="border-t border-line px-2 py-2">
+        {showAdmin && (
+          <div className="flex">
+            <SideLink to="/admin" label="Admin" icon={ShieldCheck} active={pathname.startsWith('/admin')} />
+          </div>
+        )}
         <div className="flex">
           <SideLink to="/settings" label="Settings" icon={Settings} active={pathname.startsWith('/settings')} />
         </div>

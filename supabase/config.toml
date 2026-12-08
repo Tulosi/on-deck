@@ -479,3 +479,6 @@ verify_jwt = false
 
 [functions.importer]
 verify_jwt = false
+
+[functions.admin]
+verify_jwt = false

@@ -4,7 +4,8 @@ import { createPortal } from 'react-dom'
 import { Link, useLocation } from 'react-router-dom'
 import clsx from 'clsx'
 import { collectionIcon } from './collectionIcon'
-import { NotebookText, Archive, Layers, MoreHorizontal, Settings, SlidersHorizontal, X } from 'lucide-react'
+import { NotebookText, Archive, Layers, MoreHorizontal, Settings, ShieldCheck, SlidersHorizontal, X } from 'lucide-react'
+import { adminTabsFor, useRole } from '../lib/roles'
 import { useCollectionList } from '../lib/collections'
 import { ordered, useNavFolds, useNavLayout } from '../lib/navLayout'
 import { FoldButton } from './Sidebar'
@@ -73,6 +74,7 @@ function MoreSheet({ keys, logbook, onClose }: { keys: NavKey[]; logbook: boolea
   const [layout] = useNavLayout()
   const [folded, fold] = useNavFolds()
   const colsOpen = !folded('collections')
+  const showAdmin = adminTabsFor(useRole().role).length > 0
   const { list: collections } = useCollectionList()
   const colOrder = ordered(
     collections.map((c) => c.id),
@@ -167,6 +169,11 @@ function MoreSheet({ keys, logbook, onClose }: { keys: NavKey[]; logbook: boolea
           </Link>
         </div>
         <div className="space-y-0.5 border-t border-line p-2">
+          {showAdmin && (
+            <Link to="/admin" onClick={onClose} className={clsx(row, pathname.startsWith('/admin') ? 'bg-raised text-fg' : 'text-muted')}>
+              <ShieldCheck className="size-[18px]" strokeWidth={1.75} /> Admin
+            </Link>
+          )}
           <Link to="/settings" onClick={onClose} className={clsx(row, 'text-muted')}>
             <Settings className="size-[18px]" strokeWidth={1.75} /> Settings
           </Link>

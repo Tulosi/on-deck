@@ -146,6 +146,9 @@ Decided: the hosted site keeps Supabase's built-in email until 1.0. So now:
 - The SMTP settings form, presets, test email and `sendEmail()` are built with the 1.0 server, where On Deck sends
   its own mail.
 
+**As built (Dec 8, 2026):** the Email tab says copy-a-link is in use (with a link to Users), that "Forgot password?"
+emails come from Supabase, and that On Deck's own email comes with the self-hosted version.
+
 ## At 1.0 (self-hosted server)
 
 Built with the SQLite move, reusing the `_shared/admin/` modules:

@@ -7,6 +7,7 @@ import { arrowKeys } from '../lib/arrowKeys'
 import { adminTabsFor, ROLE_NAMES, useRole, type AdminTab } from '../lib/roles'
 import { AdminServices } from '../components/AdminServices'
 import { AdminPeople } from '../components/AdminPeople'
+import { AdminEmail } from '../components/AdminEmail'
 import { SetupBanner } from './AdminSetup'
 
 const LABEL: Record<AdminTab, string> = { services: 'Services', users: 'Users', email: 'Email' }
@@ -22,7 +23,7 @@ const ABOUT: Record<AdminTab, { lead: string; detail: string }> = {
   },
   email: {
     lead: 'How On Deck sends invites and password resets.',
-    detail: 'On this site, account emails come from the hosting service, and invites and resets will give you a link to copy and pass on.',
+    detail: 'Email is optional: everything works without it.',
   },
 }
 
@@ -106,6 +107,7 @@ export function Admin() {
         </div>
         {tab === 'services' && <AdminServices />}
         {tab === 'users' && <AdminPeople />}
+        {tab === 'email' && <AdminEmail />}
       </section>
     </div>
   )

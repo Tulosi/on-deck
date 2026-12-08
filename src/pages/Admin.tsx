@@ -2,6 +2,7 @@
 // for the roles allowed it. Stage 1 of docs/ADMIN-BUILD-PLAN.md: the area and its tabs; their contents come next.
 import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import clsx from 'clsx'
+import { Bone, Loading } from '../components/Skeleton'
 import { usePageTitle } from '../lib/usePageTitle'
 import { arrowKeys } from '../lib/arrowKeys'
 import { adminTabsFor, ROLE_NAMES, useRole, type AdminTab } from '../lib/roles'
@@ -32,7 +33,14 @@ export function Admin() {
   const { role, loading } = useRole()
   const [params, setParams] = useSearchParams()
   const tabs = adminTabsFor(role)
-  if (loading) return null
+  if (loading)
+    return (
+      <Loading label="Loading Admin" className="max-w-2xl space-y-6">
+        <Bone className="h-8 w-32 rounded-md" />
+        <Bone className="h-9 w-64 rounded-lg" />
+        <Bone className="h-40 rounded-lg" />
+      </Loading>
+    )
   if (!tabs.length) return <Navigate to="/" replace />
   const asked = params.get('tab') as AdminTab | null
   const tab = asked && tabs.includes(asked) ? asked : tabs[0]
@@ -49,12 +57,9 @@ export function Admin() {
 
   return (
     <div className="max-w-2xl space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-fg">Admin</h1>
-          <p className="mt-1 text-sm text-muted">Running this On Deck. Your own account is in Settings.</p>
-        </div>
-        <p className="text-xs text-faint">You’re the {ROLE_NAMES[role]}</p>
+      <div>
+        <h1 className="text-2xl font-semibold tracking-tight text-fg">Admin</h1>
+        <p className="mt-1 text-sm text-muted">Running this On Deck, as its {ROLE_NAMES[role]}. Your own account is in Settings.</p>
       </div>
       {tabs.includes('services') && <SetupBanner />}
       {tabs.length > 1 && (

@@ -27,6 +27,9 @@ import { Bone, Loading } from '../components/Skeleton'
 const isSetUp = (s: AdminService | undefined) => !!s && s.source !== 'none'
 
 /** Where the guide is: Welcome, a service, Who can join, or Done. */
+/** A stable ref callback (so it runs once, when the element appears): focus it. */
+const focusSelf = (el: HTMLElement | null) => el?.focus({ preventScroll: true })
+
 type Place = 'welcome' | 'join' | 'done' | SetupServiceId
 
 export function AdminSetup() {
@@ -92,9 +95,10 @@ export function AdminSetup() {
         {!fromServices && <Rail at={at} byId={byId} progress={progress} onPick={go} />}
 
         <div className="max-w-xl min-w-0">
-          {!fromServices && step && (
+          {/* Phones have no rail: where you are, on every step after the welcome. */}
+          {!fromServices && at !== 'welcome' && (
             <p className="mb-2 text-xs text-faint md:hidden">
-              Step {index + 1} of {SETUP_STEPS.length}
+              Step {at === 'join' ? SETUP_STEPS.length + 1 : at === 'done' ? SETUP_STEPS.length + 2 : index + 1} of {SETUP_STEPS.length + 2}
             </p>
           )}
           {isPending ? (
@@ -103,13 +107,15 @@ export function AdminSetup() {
               <Bone className="h-40 rounded-lg" />
             </Loading>
           ) : error ? (
-            <p className="text-sm text-bad">{plainError(error, 'Couldn’t load the services. Try again.')}</p>
+            <p role="alert" className="text-sm text-bad">
+              {plainError(error, 'Couldn’t load the services. Try again.')}
+            </p>
           ) : at === 'welcome' ? (
             <Welcome
               heading={heading}
               done={SETUP_STEPS.filter((s) => isSetUp(byId.get(s.id))).length}
               onStart={() => go(SETUP_STEPS[0].id)}
-              onLater={() => go('join')}
+              onLater={() => navigate('/admin')}
             />
           ) : at === 'join' ? (
             <JoinStep heading={heading} onBack={() => go(SETUP_STEPS[SETUP_STEPS.length - 1].id)} onNext={() => go('done')} />
@@ -191,27 +197,38 @@ function Welcome({
   onStart: () => void
   onLater: () => void
 }) {
+  const all = done === SETUP_STEPS.length
   return (
     <div className="space-y-6">
       <div className="space-y-3">
         <h1 ref={heading} tabIndex={-1} className="text-2xl font-semibold tracking-tight text-fg outline-none">
-          Set up On Deck
+          {all ? 'Everything’s set up' : 'Set up On Deck'}
         </h1>
-        <p className="text-pretty text-muted">
-          Movies and TV work already. Games, books, scores and prices come from free outside services, and each needs a key from that
-          service. About 20 minutes for all of them, and you can stop at any point.
-        </p>
-        <p className="text-sm text-faint">
-          {done === 0 ? 'Nothing is set up yet.' : `${done} of ${SETUP_STEPS.length} are set up already; the guide shows each as done.`}{' '}
-          Everything here can be changed later in Admin → Services.
-        </p>
+        {all ? (
+          <p className="text-pretty text-muted">
+            All {SETUP_STEPS.length} services have a key and work. The guide can still walk through each one, to replace a key or use your
+            own in place of a built-in one.
+          </p>
+        ) : (
+          <>
+            <p className="text-pretty text-muted">
+              Movies and TV work already. Games, books, scores and prices come from free outside services, and each needs a key from that
+              service. About {Math.max(5, Math.round(((SETUP_STEPS.length - done) / SETUP_STEPS.length) * 20))} minutes for the rest, and
+              you can stop at any point.
+            </p>
+            <p className="text-sm text-faint">
+              {done === 0 ? 'Nothing is set up yet.' : `${done} of ${SETUP_STEPS.length} are set up already; the guide shows each as done.`}{' '}
+              Everything here can be changed later in Admin → Services.
+            </p>
+          </>
+        )}
       </div>
       <div className="flex flex-wrap gap-2">
         <button type="button" onClick={onStart} className={primaryButtonClass}>
-          Set up everything
+          {all ? 'Review them' : done === 0 ? 'Set up everything' : 'Set up the rest'}
         </button>
         <button type="button" onClick={onLater} className={buttonClass}>
-          Do it later
+          {all ? 'Back to Admin' : 'Do it later'}
         </button>
       </div>
     </div>
@@ -241,7 +258,13 @@ function ServiceStep({
   const [reply, setReply] = useState<CheckReply | null>(null)
   // TMDB with the built-in key, or a service already set up: the steps and fields wait behind a button.
   const [open, setOpen] = useState(fromServices || !isSetUp(service))
-  if (!service) return <p className="text-sm text-bad">This service isn’t on the server’s list. Reload the page.</p>
+  const opener = useRef<HTMLButtonElement>(null)
+  if (!service)
+    return (
+      <p role="alert" className="text-sm text-bad">
+        This service isn’t on the server’s list. Reload the page.
+      </p>
+    )
 
   const builtIn = service.source === 'built_in'
   const saved = !!reply?.saved
@@ -281,9 +304,13 @@ function ServiceStep({
               Your own key is only worth it if the built-in one stops working, or you’d rather not share one.
             </p>
           )}
-          <button type="button" onClick={() => setOpen(true)} disabled={!canSave} className={buttonClass}>
-            {builtIn ? 'Use my own key instead' : 'Replace key'}
-          </button>
+          {canSave ? (
+            <button ref={opener} type="button" onClick={() => setOpen(true)} className={buttonClass}>
+              {builtIn ? 'Use my own key instead' : 'Replace key'}
+            </button>
+          ) : (
+            <p className="text-sm text-faint">Keys can’t be changed here until the server’s install key (APP_SECRET) is set.</p>
+          )}
         </div>
       )}
 
@@ -326,7 +353,14 @@ function ServiceStep({
                 setReply(r)
                 void refresh()
               }}
-              onCancel={isSetUp(service) && !fromServices ? () => setOpen(false) : undefined}
+              onCancel={
+                isSetUp(service) && !fromServices
+                  ? () => {
+                      setOpen(false)
+                      requestAnimationFrame(() => opener.current?.focus())
+                    }
+                  : undefined
+              }
             />
           ) : (
             <p className="rounded-lg border border-warn/40 bg-warn/10 px-4 py-3 text-sm text-fg">
@@ -339,8 +373,11 @@ function ServiceStep({
       {saved && reply && (
         <p
           role="status"
+          // The form it replaces had focus: the result takes it, so the next Tab is Next.
+          tabIndex={-1}
+          ref={focusSelf}
           className={clsx(
-            'rounded-lg border border-line bg-surface p-4 text-sm',
+            'rounded-lg border border-line bg-surface p-4 text-sm outline-none',
             reply.state === 'ok' ? 'text-good' : STATE[reply.state].tone,
           )}
         >
@@ -474,7 +511,9 @@ function JoinStep({ heading, onBack, onNext }: { heading: RefObject<HTMLHeadingE
           <Bone className="h-24 rounded-lg" />
         </Loading>
       ) : error ? (
-        <p className="text-sm text-bad">{plainError(error, 'Couldn’t load this. Try again.')}</p>
+        <p role="alert" className="text-sm text-bad">
+          {plainError(error, 'Couldn’t load this. Try again.')}
+        </p>
       ) : (
         <WhoCanJoin mode={data.signup} canChange={data.canChangeSignup} bare />
       )}

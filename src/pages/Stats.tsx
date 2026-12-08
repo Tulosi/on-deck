@@ -1631,7 +1631,7 @@ export function Stats({ embedded = false }: { embedded?: boolean } = {}) {
             {!sources.some((s) => s.label !== 'Not available') && (
               <p className="text-xs text-faint">
                 Connect your media server or streaming services in{' '}
-                <Link to="/settings#accounts" className="underline underline-offset-2 hover:text-fg">
+                <Link to="/settings#connections" className="underline underline-offset-2 hover:text-fg">
                   Settings
                 </Link>{' '}
                 to see where things are.

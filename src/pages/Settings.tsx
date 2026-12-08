@@ -343,7 +343,7 @@ function PhoneTabsSection({ open }: { open: boolean }) {
 
 const JUMPS: [id: string, label: string][] = [
   ['account', 'Account'],
-  ['accounts', 'Connections'],
+  ['connections', 'Connections'],
   ['region', 'Region'],
   ['streaming', 'Streaming'],
   ['notifications', 'Notifications'],
@@ -420,14 +420,15 @@ export function Settings() {
   useEffect(() => {
     if (!hash || loading || fetching > 0 || jumped.current === hash) return
     jumped.current = hash
-    const t = setTimeout(() => jumpTo(hash.slice(1)), 50)
+    // #accounts was Connections' old name, still in links people have saved.
+    const t = setTimeout(() => jumpTo(hash === '#accounts' ? 'connections' : hash.slice(1)), 50)
     return () => clearTimeout(t)
   }, [hash, loading, fetching])
 
   return (
     // Settings reads as one 42rem column. Connections alone widens from 1024px (up to 64rem), where its items are a
     // row of three cards that would be cramped at a third of 42rem.
-    <div className="max-w-5xl space-y-6 [&>*]:max-w-2xl lg:[&>#accounts]:max-w-none">
+    <div className="max-w-5xl space-y-6 [&>*]:max-w-2xl lg:[&>#connections]:max-w-none">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-fg">Settings</h1>
@@ -435,11 +436,6 @@ export function Settings() {
             v{__APP_VERSION__.build}
             {__APP_VERSION__.date && `, ${versionDate(__APP_VERSION__.date)}`}
           </p>
-          {user && (
-            <Link to="/welcome" className="mt-1 inline-block text-xs text-accent-ink hover:underline">
-              Run the setup guide again
-            </Link>
-          )}
         </div>
         <ThemeToggle />
       </div>
@@ -472,7 +468,7 @@ export function Settings() {
             </ul>
           </nav>
           <AccountSection />
-          <Section bare id="accounts" title="Connections" description="Link your media servers, Steam and GOG. Each one is optional.">
+          <Section bare id="connections" title="Connections" description="Link your media servers, Steam and GOG. Each one is optional.">
             <Connections />
           </Section>
           <RegionSection />
@@ -490,7 +486,7 @@ export function Settings() {
               title="Backup and restore"
               description="Save your library, collections and settings to a file, or restore from one. Connections aren’t included."
             >
-              <BackupPanel onSetUpAccounts={() => jumpTo('accounts')} />
+              <BackupPanel onSetUpAccounts={() => jumpTo('connections')} />
             </Section>
             <StatusSection open={hash === '#status'} />
           </Section>

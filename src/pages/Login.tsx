@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { usePageTitle } from '../lib/usePageTitle'
 import { Link, Navigate, useSearchParams } from 'react-router-dom'
@@ -7,7 +7,7 @@ import { Eye, EyeOff, Loader2 } from 'lucide-react'
 import { resetRedirectUrl, useAuth } from '../lib/auth'
 import { requestPasswordReset, supabase } from '../lib/supabase'
 import { plainError } from '../lib/errors'
-import { lengthProblem, passwordProblem } from '../lib/password'
+import { lengthProblem, markCheckedOnSignIn, passwordProblem, shouldCheckOnSignIn } from '../lib/password'
 import { PasswordStrength } from '../components/PasswordStrength'
 import { flagWeakPassword } from '../components/NewPasswordGate'
 import { joinCall, useSignupMode } from '../lib/adminApi'
@@ -23,8 +23,7 @@ export function Login() {
   const { user, loading } = useAuth()
   // ?mode=sign-up opens on Create account (the sample library's welcome card links there).
   const [params] = useSearchParams()
-  const [mode, setMode] = useState<Mode>(params.get('mode') === 'sign-up' ? 'sign-up' : 'sign-in')
-  usePageTitle(mode === 'sign-up' ? 'Create account' : 'Sign in')
+  const [chosen, setMode] = useState<Mode>(params.get('mode') === 'sign-up' ? 'sign-up' : 'sign-in')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   // Create account asks for the new password twice, so a typo can't lock you out of an account you just made.
@@ -37,18 +36,23 @@ export function Login() {
   // Field problems, shown under each field in the app's words (instead of the browser's popups).
   const [fieldErrors, setFieldErrors] = useState<Problems>({})
 
-  // Create account only shows while this On Deck takes new accounts without an invite (Admin → Users).
+  // Create account only shows while this On Deck takes new accounts without an invite (Admin → Users). Until that's
+  // known the form waits (no Sign in header that turns into the switch); if it can't be found out, sign-in still works.
   const signup = useSignupMode()
   const canCreate = signup.data === 'open'
-  useEffect(() => {
-    if (mode !== 'sign-up' || signup.isPending || canCreate) return
-    setMode('sign-in')
-    setNotice(
-      signup.data === 'closed'
+  const modeKnown = !signup.isPending
+  const mode: Mode = chosen === 'sign-up' && !canCreate ? 'sign-in' : chosen
+  const signUpRefused =
+    chosen === 'sign-up' && modeKnown && !canCreate
+      ? signup.data === 'closed'
         ? 'This On Deck isn’t taking new accounts.'
-        : 'New accounts here are by invite only. Ask the person who runs this On Deck for an invite link.',
-    )
-  }, [mode, signup.isPending, signup.data, canCreate])
+        : signup.data === 'invite_only'
+          ? 'New accounts here are by invite only. Ask the person who runs this On Deck for an invite link.'
+          : null
+      : null
+  usePageTitle(mode === 'sign-up' ? 'Create account' : 'Sign in')
+  // The account was made but signing in afterwards failed: don't make it again, just sign in.
+  const [made, setMade] = useState(false)
 
   if (!loading && user) return <Navigate to="/" replace />
 
@@ -103,25 +107,37 @@ export function Login() {
         const { data, error } = await supabase.auth.signInWithPassword({ email, password })
         if (error) throw error
         // A password from before today's rules: ask for a new one (in the background; signing in carries on).
+        // The full check (strength and breach list) once per device per version of the rules; Supabase's own report
+        // and the length rule every time.
         const userId = data.user.id
         void (async () => {
+          const full = shouldCheckOnSignIn(userId)
           const problem =
             (data.weakPassword?.reasons.includes('pwned') && 'It has appeared in a data breach.') ||
             lengthProblem(password) ||
-            (await passwordProblem(password, [email]).catch(() => null))
+            (full ? await passwordProblem(password, [email]).catch(() => null) : null)
+          if (full) markCheckedOnSignIn(userId)
           if (!problem) return
           await flagWeakPassword(userId, problem)
           await queryClient.invalidateQueries({ queryKey: ['must-change-password'] })
-        })()
+        })().catch(() => undefined)
       } else if (mode === 'forgot') {
         await requestPasswordReset(email, resetRedirectUrl())
         // Same message whether or not the address has an account, so it can't be used to probe for users.
         setNotice(`If ${email} has an On Deck account, a reset link is on its way.`)
       } else {
         // Accounts are made on the server, which checks sign-up is still open.
-        await joinCall('signup.create', { email, password })
+        if (!made) {
+          await joinCall('signup.create', { email, password })
+          setMade(true)
+        }
         const { error } = await supabase.auth.signInWithPassword({ email, password })
-        if (error) throw error
+        if (error) {
+          // The account exists now: carry on as a sign-in with the same details.
+          setMode('sign-in')
+          setNotice('Your account is made. Signing in didn’t work just now; press Sign in to try again.')
+          return
+        }
       }
     } catch (err) {
       setError(plainError(err))
@@ -146,15 +162,18 @@ export function Login() {
           <p className="text-sm text-muted">Sign-in needs Supabase. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to .env.local.</p>
         ) : (
           <>
-            {mode === 'forgot' || !canCreate ? (
-              mode === 'forgot' ? (
-                <div className="space-y-1">
-                  <h1 className="text-lg font-semibold tracking-tight text-fg">Reset your password</h1>
-                  <p className="text-sm text-muted">We’ll email you a link to set a new one.</p>
-                </div>
-              ) : (
-                <h2 className="text-lg font-semibold tracking-tight text-fg">Sign in</h2>
-              )
+            {mode === 'forgot' ? (
+              <div className="space-y-1">
+                <h1 className="text-lg font-semibold tracking-tight text-fg">Reset your password</h1>
+                <p className="text-sm text-muted">We’ll email you a link to set a new one.</p>
+              </div>
+            ) : !modeKnown ? (
+              // The switch's height, held while sign-up is looked up, so nothing jumps when it arrives.
+              <div className="h-11 sm:h-[2.375rem]" aria-hidden="true" />
+            ) : !canCreate ? (
+              <p className="text-lg font-semibold tracking-tight text-fg" aria-hidden="true">
+                Sign in
+              </p>
             ) : (
               // A two-way switch: screen readers hear which one is picked, not just see the shading.
               <div
@@ -178,6 +197,12 @@ export function Login() {
                   </button>
                 ))}
               </div>
+            )}
+
+            {signUpRefused && !notice && (
+              <p role="status" className="text-sm text-muted">
+                {signUpRefused}
+              </p>
             )}
 
             <form onSubmit={submit} noValidate className="space-y-3">
@@ -223,7 +248,6 @@ export function Login() {
                       id="password"
                       type={showPassword ? 'text' : 'password'}
                       required
-                      minLength={mode === 'sign-up' ? 8 : undefined}
                       autoComplete={mode === 'sign-in' ? 'current-password' : 'new-password'}
                       value={password}
                       aria-invalid={!!fieldErrors.password}
@@ -302,9 +326,9 @@ export function Login() {
               <button
                 type="submit"
                 disabled={busy}
-                className="flex h-11 w-full items-center justify-center gap-2 rounded-md bg-accent sm:h-10 text-sm font-medium text-accent-fg hover:brightness-95 disabled:opacity-60"
+                className="flex h-11 w-full items-center justify-center gap-2 rounded-md bg-accent text-sm font-medium text-accent-fg transition-transform duration-150 hover:brightness-95 active:scale-[0.97] disabled:opacity-60 sm:h-10"
               >
-                {busy && <Loader2 className="size-4 animate-spin" />}
+                {busy && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
                 {mode === 'sign-in' ? 'Sign in' : mode === 'sign-up' ? 'Create account' : 'Send reset link'}
               </button>
             </form>

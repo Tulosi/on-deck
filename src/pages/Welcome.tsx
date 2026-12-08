@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import clsx from 'clsx'
-import { BookOpen, Check, Film, Gamepad2, Tv } from 'lucide-react'
+import { BookOpen, Check, Film, Gamepad2, Loader2, Tv } from 'lucide-react'
 import type { MediaType } from '../types'
 import { usePageTitle } from '../lib/usePageTitle'
 import { useAuth } from '../lib/auth'
@@ -17,6 +17,7 @@ import { PushControls } from './SettingsNotifications'
 import { GuideConnections } from './SettingsConnections'
 import { PopularPicks, SearchButton } from '../components/PopularPicks'
 import { useItems } from '../lib/library'
+import { adminTabsFor, useRole } from '../lib/roles'
 import { buttonClass, primaryButtonClass } from './settingsParts'
 import { Bone, Loading } from '../components/Skeleton'
 
@@ -45,28 +46,35 @@ export function Welcome() {
   const [searchParams, setSearchParams] = useSearchParams()
   const heading = useRef<HTMLHeadingElement>(null)
   const [failed, setFailed] = useState<string | null>(null)
+  // A save on its way: the buttons wait (and say so) rather than seeming to do nothing.
+  const [saving, setSaving] = useState<'back' | 'next' | 'skip' | 'finish' | null>(null)
+  const profile = useProfile()
+  const push = usePush()
+  const { role } = useRole()
 
   const o: Onboarding = progress?.data ?? freshOnboarding()
   // Add a few things is there while the library is empty, and stays once it's been seen here (adding things on it
   // mustn't make it vanish).
   const { allItems, isLoading: itemsLoading } = useItems()
-  const picksSeen = useRef(false)
-  if (!itemsLoading && (allItems.length === 0 || o.step === 'picks')) picksSeen.current = true
-  const steps = stepsFor(o.types, picksSeen.current)
+  const [picksSeen, setPicksSeen] = useState(false)
+  if (!picksSeen && !itemsLoading && (allItems.length === 0 || o.step === 'picks')) setPicksSeen(true)
+  const steps = stepsFor(o.types, picksSeen)
   const at = steps.includes(o.step) ? o.step : steps[0]
   const index = steps.indexOf(at)
 
-  // Opening the guide starts it (so a new account isn't sent here again), and a finished guide starts over.
+  // Opening the guide starts it (so a new account isn't sent here again). It only starts over when asked to
+  // (Settings → Account's ?restart=1), keeping what you track; a stray visit to a finished guide changes nothing.
+  // The empty Home's Bring your library opens that step (?step=library), picking the guide up again if needed.
   const started = useRef(false)
   useEffect(() => {
     if (started.current || !progress?.available) return
     started.current = true
-    // The empty Home's Bring your library opens that step (?step=library).
-    const jump = searchParams.get('step') === 'library' ? ({ step: 'library' } as const) : null
-    if (jump) setSearchParams({}, { replace: true })
-    if (!progress.data || progress.data.finishedAt || progress.data.dismissedAt)
-      void save({ ...freshOnboarding(), ...jump }).catch(() => undefined)
-    else if (jump) void save(jump).catch(() => undefined)
+    const restart = searchParams.get('restart') === '1'
+    const jump = searchParams.get('step') === 'library'
+    if (restart || jump) setSearchParams({}, { replace: true })
+    const kept = { types: progress.data?.types ?? freshOnboarding().types }
+    if (!progress.data || restart) void save({ ...freshOnboarding(), ...kept, ...(jump ? { step: 'library' } : {}) }).catch(() => undefined)
+    else if (jump) void save({ step: 'library', finishedAt: null, dismissedAt: null }).catch(() => undefined)
   }, [progress, save, searchParams, setSearchParams])
 
   // A new step: back to the top, with focus on its heading.
@@ -83,23 +91,46 @@ export function Welcome() {
   if (loading || (user && isPending)) return null
   if (!user) return <Navigate to="/login" replace />
 
-  const go = async (patch: Partial<Onboarding>) => {
+  /** Saves; true when it worked. */
+  const go = async (patch: Partial<Onboarding>, by?: NonNullable<typeof saving>) => {
     setFailed(null)
+    if (by) setSaving(by)
     try {
       await save(patch)
+      return true
     } catch (err) {
       setFailed(plainError(err, 'Couldn’t save that. Try again.'))
+      return false
+    } finally {
+      if (by) setSaving(null)
     }
   }
   const next = (skip = false) => {
+    if (saving) return
     const nextStep = steps[Math.min(index + 1, steps.length - 1)]
-    void go({ step: nextStep, skipped: skip ? [...new Set([...o.skipped, at])] : o.skipped.filter((s) => s !== at) })
+    void go(
+      { step: nextStep, skipped: skip ? [...new Set([...o.skipped, at])] : o.skipped.filter((s) => s !== at) },
+      skip ? 'skip' : 'next',
+    )
   }
-  const back = () => void go({ step: steps[Math.max(index - 1, 0)] })
+  const back = () => !saving && void go({ step: steps[Math.max(index - 1, 0)] }, 'back')
+  // Home only once it's saved, or the guide would come back.
   const finish = async () => {
-    await go({ finishedAt: new Date().toISOString() })
-    navigate('/', { replace: true })
+    if (saving) return
+    if (await go({ finishedAt: new Date().toISOString() }, 'finish')) navigate('/', { replace: true })
   }
+  // A tick on the rail only where a step left something behind (skipping, or Continue on its own, isn't "done").
+  const services = profile.data?.streaming_services?.length ?? 0
+  const brought = Object.values(o.imported).reduce((a, n) => a + n, 0)
+  const result: Record<GuideStep, boolean> = {
+    types: true,
+    watch: services > 0,
+    library: brought > 0,
+    picks: allItems.length > 0,
+    notify: push.enabled,
+    done: false,
+  }
+  const spin = (by: NonNullable<typeof saving>) => saving === by && <Loader2 className="size-4 animate-spin" aria-hidden="true" />
 
   return (
     <div className="mx-auto w-full max-w-4xl md:mt-6">
@@ -127,7 +158,7 @@ export function Welcome() {
                   )}
                 >
                   <span className="mt-0.5 flex size-4 shrink-0 items-center justify-center">
-                    {i < index && !o.skipped.includes(s) && <Check className="size-4 text-good" aria-label="Done" />}
+                    {i < index && !o.skipped.includes(s) && result[s] && <Check className="size-4 text-good" aria-label="Done" />}
                   </span>
                   <span className="min-w-0 flex-1">{LABEL[s]}</span>
                   {i < index && o.skipped.includes(s) && <span className="text-xs text-faint">Skipped</span>}
@@ -149,7 +180,7 @@ export function Welcome() {
           {at === 'library' && <LibraryStep heading={heading} o={o} />}
           {at === 'picks' && <PicksStep heading={heading} types={o.types} />}
           {at === 'notify' && <NotifyStep heading={heading} />}
-          {at === 'done' && <DoneStep heading={heading} o={o} />}
+          {at === 'done' && <DoneStep heading={heading} o={o} admin={adminTabsFor(role).includes('services')} />}
 
           {failed && (
             <p role="alert" className="text-sm text-bad">
@@ -159,24 +190,30 @@ export function Welcome() {
 
           <div className="flex flex-wrap items-center gap-2 border-t border-line pt-4">
             {index > 0 && (
-              <button type="button" onClick={back} className={buttonClass}>
-                Back
+              <button type="button" onClick={back} aria-disabled={!!saving || undefined} className={buttonClass}>
+                {spin('back')} Back
               </button>
             )}
             <div className="ml-auto flex flex-wrap gap-2">
               {at === 'done' ? (
-                <button type="button" onClick={() => void finish()} className={primaryButtonClass}>
-                  Go to Home
+                <button type="button" onClick={() => void finish()} aria-disabled={!!saving || undefined} className={primaryButtonClass}>
+                  {spin('finish')} Go to Home
                 </button>
               ) : (
                 <>
                   {at !== 'types' && (
-                    <button type="button" onClick={() => next(true)} className={buttonClass}>
-                      Skip
+                    <button type="button" onClick={() => next(true)} aria-disabled={!!saving || undefined} className={buttonClass}>
+                      {spin('skip')} Skip
                     </button>
                   )}
-                  <button type="button" onClick={() => next()} disabled={!o.types.length} className={primaryButtonClass}>
-                    Continue
+                  <button
+                    type="button"
+                    onClick={() => next()}
+                    disabled={!o.types.length}
+                    aria-disabled={!!saving || undefined}
+                    className={primaryButtonClass}
+                  >
+                    {spin('next')} Continue
                   </button>
                 </>
               )}
@@ -224,7 +261,7 @@ function TypesStep({
               aria-pressed={on}
               onClick={() => toggle(type)}
               className={clsx(
-                'flex h-24 flex-col items-start justify-between rounded-lg border p-4 text-left transition-colors active:scale-[0.98]',
+                'flex h-24 flex-col items-start justify-between rounded-lg border p-4 text-left transition-[border-color,color,background-color,transform] duration-150 active:scale-[0.97]',
                 on ? 'border-accent bg-raised text-fg' : 'border-line text-muted hover:border-faint hover:text-fg',
               )}
             >
@@ -305,10 +342,7 @@ function PicksStep({ heading, types }: { heading: RefObject<HTMLHeadingElement |
       </Heading>
       <SearchButton className={clsx(buttonClass, 'w-fit gap-2')} />
       {popular.length > 0 && (
-        <div className="space-y-3">
-          <h2 className="text-sm font-semibold text-muted">Popular picks</h2>
-          <PopularPicks types={popular} count />
-        </div>
+        <PopularPicks types={popular} count heading={<h2 className="text-sm font-semibold text-muted">Popular picks</h2>} />
       )}
     </>
   )
@@ -333,7 +367,9 @@ function NotifyStep({ heading }: { heading: RefObject<HTMLHeadingElement | null>
   )
 }
 
-function DoneStep({ heading, o }: { heading: RefObject<HTMLHeadingElement | null>; o: Onboarding }) {
+const listOf = (parts: string[]) => new Intl.ListFormat(undefined, { type: 'conjunction' }).format(parts)
+
+function DoneStep({ heading, o, admin }: { heading: RefObject<HTMLHeadingElement | null>; o: Onboarding; admin: boolean }) {
   const profile = useProfile()
   const push = usePush()
   const services = profile.data?.streaming_services?.length ?? 0
@@ -354,14 +390,15 @@ function DoneStep({ heading, o }: { heading: RefObject<HTMLHeadingElement | null
   return (
     <>
       <Heading heading={heading} title="You’re set">
-        {summary.length ? `Set up: ${summary.join(' and ')}.` : 'Nothing extra set up, and that’s fine.'} Add what you’re watching, playing
-        and reading from the search bar.
+        {summary.length ? `Set up: ${listOf(summary)}.` : 'Nothing extra set up, and that’s fine.'} Add what you’re watching, playing and
+        reading from the search bar.
       </Heading>
       <ul className="space-y-3 text-sm">
         <li>
           <span className="text-fg">Up next</span> <span className="text-muted">on Home is what to watch, play or read next.</span>
         </li>
-        <li>
+        {/* A keyboard tip: not for phones. */}
+        <li className="[@media(pointer:coarse)]:hidden">
           <kbd className="rounded border border-line px-1.5 py-0.5 font-mono text-xs text-fg">/</kbd>{' '}
           <span className="text-muted">searches from anywhere.</span>
         </li>
@@ -369,6 +406,17 @@ function DoneStep({ heading, o }: { heading: RefObject<HTMLHeadingElement | null
           <span className="text-fg">Settings</span> <span className="text-muted">changes any of this, and runs this guide again.</span>
         </li>
       </ul>
+      {/* Whoever runs this On Deck has a second guide: the keys that make games, books and prices work for everyone. */}
+      {admin && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-surface px-4 py-3">
+          <p className="text-sm text-fg">
+            Next: set up games, books and prices <span className="text-muted">for everyone here, in Admin.</span>
+          </p>
+          <Link to="/admin/setup" className={buttonClass}>
+            Open the admin guide
+          </Link>
+        </div>
+      )}
     </>
   )
 }

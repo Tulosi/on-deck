@@ -4,18 +4,17 @@ import { useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { Eye, EyeOff, Loader2 } from 'lucide-react'
+import { Loader2 } from 'lucide-react'
 import { usePageTitle } from '../lib/usePageTitle'
 import { useAuth } from '../lib/auth'
 import { supabase } from '../lib/supabase'
 import { joinCall } from '../lib/adminApi'
 import { plainError } from '../lib/errors'
 import { passwordProblem } from '../lib/password'
-import { PasswordStrength } from '../components/PasswordStrength'
+import { PasswordField, fieldInputClass } from '../components/PasswordField'
+import { buttonClass } from './settingsParts'
+import { useSignOut } from '../lib/signOut'
 import { Bone, Loading } from '../components/Skeleton'
-
-const inputClass =
-  'h-11 w-full rounded-md border border-line bg-bg px-3 text-base text-fg outline-none placeholder:text-faint focus:border-accent aria-invalid:border-bad sm:h-10 sm:text-sm'
 
 type Check =
   | { state: 'pending'; inviter: string | null; note: string | null; email: string | null; name: string | null }
@@ -32,6 +31,9 @@ export function Join() {
   usePageTitle('Join On Deck')
   const { token = '' } = useParams()
   const { user, loading } = useAuth()
+  const signOut = useSignOut()
+  // Set once this page has made the account and is signing in: the "signed in already" view isn't for this.
+  const [joining, setJoining] = useState(false)
   const check = useQuery({
     queryKey: ['invite', token],
     enabled: !!supabase && !!token,
@@ -45,13 +47,20 @@ export function Join() {
       <div className="space-y-6 rounded-lg border border-line bg-surface p-6">
         {!supabase ? (
           <p className="text-sm text-muted">Joining needs this On Deck’s server, which isn’t connected.</p>
-        ) : loading || check.isPending ? (
+        ) : loading || check.isPending || (joining && user) ? (
           <Loading label="Checking the invite" className="space-y-3">
             <Bone className="h-6 w-40 rounded-md" />
             <Bone className="h-24 rounded-md" />
           </Loading>
         ) : check.error ? (
-          <p className="text-sm text-bad">{plainError(check.error, 'Couldn’t check the invite. Reload the page to try again.')}</p>
+          <div className="space-y-3">
+            <p role="alert" className="text-sm text-bad">
+              {plainError(check.error, 'Couldn’t check the invite.')}
+            </p>
+            <button type="button" onClick={() => void check.refetch()} disabled={check.isFetching} className={buttonClass}>
+              {check.isFetching && <Loader2 className="size-4 animate-spin" aria-hidden="true" />} Try again
+            </button>
+          </div>
         ) : check.data.state !== 'pending' ? (
           <div className="space-y-3">
             <h1 className="text-lg font-semibold tracking-tight text-fg">Can’t use this invite</h1>
@@ -63,23 +72,28 @@ export function Join() {
         ) : user ? (
           <div className="space-y-3">
             <h1 className="text-lg font-semibold tracking-tight text-fg">You’re signed in already</h1>
-            <p className="text-sm text-muted">
-              You’re signed in as {user.email}. This invite is for a new account: sign out first to use it, or keep it for whoever it was
+            <p className="text-sm break-words text-muted">
+              You’re signed in as {user.email}. This invite is for a new account: sign out to use it here, or keep it for whoever it was
               meant for.
             </p>
-            <Link to="/" className="inline-block text-sm text-accent-ink hover:underline">
-              Go to On Deck
-            </Link>
+            <div className="flex flex-wrap items-center gap-3">
+              <button type="button" onClick={() => void signOut()} className={buttonClass}>
+                Sign out and use this invite
+              </button>
+              <Link to="/" className="hit text-sm text-accent-ink hover:underline">
+                Go to On Deck
+              </Link>
+            </div>
           </div>
         ) : (
-          <JoinForm token={token} invite={check.data} />
+          <JoinForm token={token} invite={check.data} onJoining={() => setJoining(true)} />
         )}
       </div>
     </div>
   )
 }
 
-function JoinForm({ token, invite }: { token: string; invite: Extract<Check, { state: 'pending' }> }) {
+function JoinForm({ token, invite, onJoining }: { token: string; invite: Extract<Check, { state: 'pending' }>; onJoining: () => void }) {
   const navigate = useNavigate()
   const [name, setName] = useState(invite.name ?? '')
   const [email, setEmail] = useState(invite.email ?? '')
@@ -93,20 +107,28 @@ function JoinForm({ token, invite }: { token: string; invite: Extract<Check, { s
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     const address = (invite.email ?? email).trim()
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) return setProblem({ field: 'email', text: 'That doesn’t look like an email address.' })
-    if (confirm !== password) return setProblem({ field: 'confirm', text: 'The two passwords don’t match.' })
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) {
+      setProblem({ field: 'email', text: 'That doesn’t look like an email address.' })
+      return document.getElementById('join-email')?.focus()
+    }
+    if (confirm !== password) {
+      setProblem({ field: 'confirm', text: 'The two passwords don’t match.' })
+      return document.getElementById('join-confirm')?.focus()
+    }
     setBusy(true)
     setProblem(null)
     const weak = made ? null : await passwordProblem(password, [address, name])
     if (weak) {
       setBusy(false)
-      return setProblem({ field: 'password', text: weak })
+      setProblem({ field: 'password', text: weak })
+      return document.getElementById('join-password')?.focus()
     }
     try {
       if (!made) {
         await joinCall('invite.accept', { token, name, email: address, password })
         setMade(true)
       }
+      onJoining()
       const { error } = await supabase!.auth.signInWithPassword({ email: address, password })
       if (error) throw error
       navigate('/welcome', { replace: true })
@@ -140,17 +162,23 @@ function JoinForm({ token, invite }: { token: string; invite: Extract<Check, { s
 
       <label className="block space-y-1.5">
         <span className="text-xs text-muted">Your name</span>
-        <input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} autoComplete="name" className={inputClass} />
+        <input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} autoComplete="name" className={fieldInputClass} />
       </label>
 
-      <label className="block space-y-1.5">
-        <span className="text-xs text-muted">Email</span>
-        {invite.email ? (
-          <p className="text-sm text-fg">
+      {invite.email ? (
+        <div className="space-y-1.5">
+          <p className="text-xs text-muted">Email</p>
+          <p className="text-sm break-words text-fg">
             {invite.email} <span className="text-xs text-faint">(this invite is for this address)</span>
           </p>
-        ) : (
+        </div>
+      ) : (
+        <div className="space-y-1.5">
+          <label htmlFor="join-email" className="block text-xs text-muted">
+            Email
+          </label>
           <input
+            id="join-email"
             type="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
@@ -158,48 +186,46 @@ function JoinForm({ token, invite }: { token: string; invite: Extract<Check, { s
             autoCapitalize="none"
             spellCheck={false}
             aria-invalid={problem?.field === 'email' || undefined}
-            className={inputClass}
+            aria-describedby={problem?.field === 'email' ? 'join-email-error' : undefined}
+            className={fieldInputClass}
           />
-        )}
-      </label>
+          {problem?.field === 'email' && (
+            <p id="join-email-error" className="text-xs text-bad">
+              {problem.text}
+            </p>
+          )}
+        </div>
+      )}
+      {invite.email && <input type="email" name="username" autoComplete="username" value={invite.email} readOnly hidden />}
 
-      <label className="block space-y-1.5">
-        <span className="flex items-center justify-between text-xs text-muted">
-          Choose a password
-          <button
-            type="button"
-            onClick={() => setShow((v) => !v)}
-            aria-pressed={show}
-            className="hit flex items-center gap-1 text-muted hover:text-fg"
-          >
-            {show ? <EyeOff className="size-4" aria-hidden="true" /> : <Eye className="size-4" aria-hidden="true" />}
-            {show ? 'Hide' : 'Show'}
-          </button>
-        </span>
-        <input
-          type={show ? 'text' : 'password'}
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          autoComplete="new-password"
-          aria-invalid={problem?.field === 'password' || undefined}
-          className={inputClass}
-        />
-        <PasswordStrength password={password} userInputs={[invite.email ?? email, name]} />
-      </label>
+      <PasswordField
+        id="join-password"
+        label="Choose a password"
+        autoComplete="new-password"
+        value={password}
+        onChange={(v) => {
+          setPassword(v)
+          if (problem?.field === 'password') setProblem(null)
+        }}
+        strength={[invite.email ?? email, name]}
+        error={problem?.field === 'password' ? problem.text : null}
+        show={show}
+        onShow={() => setShow((v) => !v)}
+      />
+      <PasswordField
+        id="join-confirm"
+        label="Password again"
+        autoComplete="new-password"
+        value={confirm}
+        onChange={(v) => {
+          setConfirm(v)
+          if (problem?.field === 'confirm') setProblem(null)
+        }}
+        error={problem?.field === 'confirm' ? problem.text : null}
+        show={show}
+      />
 
-      <label className="block space-y-1.5">
-        <span className="text-xs text-muted">Password again</span>
-        <input
-          type={show ? 'text' : 'password'}
-          value={confirm}
-          onChange={(e) => setConfirm(e.target.value)}
-          autoComplete="new-password"
-          aria-invalid={problem?.field === 'confirm' || undefined}
-          className={inputClass}
-        />
-      </label>
-
-      {problem && (
+      {problem && !problem.field && (
         <p role="alert" className="text-sm text-bad">
           {problem.text}
         </p>
@@ -209,7 +235,7 @@ function JoinForm({ token, invite }: { token: string; invite: Extract<Check, { s
         type="submit"
         disabled={busy}
         className={clsx(
-          'flex h-11 w-full items-center justify-center gap-2 rounded-md bg-accent px-4 text-sm font-semibold text-accent-fg hover:brightness-105 disabled:opacity-60 sm:h-10',
+          'flex h-11 w-full items-center justify-center gap-2 rounded-md bg-accent px-4 text-sm font-semibold text-accent-fg transition-transform duration-150 hover:brightness-105 active:scale-[0.97] disabled:opacity-60 sm:h-10',
         )}
       >
         {busy && <Loader2 className="size-4 animate-spin" aria-hidden="true" />} {made ? 'Sign in' : 'Create account'}

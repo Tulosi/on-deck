@@ -1,6 +1,6 @@
 // Admin → Services: every outside service On Deck uses, whether it's working, and its key. Keys are entered here and
 // tested before they're saved; the browser never sees a saved key, only its last four characters.
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import clsx from 'clsx'
 import { Link } from 'react-router-dom'
 import { ExternalLink, Eye, EyeOff, Loader2 } from 'lucide-react'
@@ -8,6 +8,8 @@ import { adminCall, useRefreshServices, useServices, type AdminService, type Che
 import { plainError } from '../lib/errors'
 import { buttonClass, inputClass, primaryButtonClass, quietButtonClass } from '../pages/settingsParts'
 import { Bone, Loading } from './Skeleton'
+import { ConfirmDialog } from './ConfirmDialog'
+import { ago } from '../lib/relativeTime'
 
 export const STATE: Record<ServiceState, { text: string; tone: string }> = {
   ok: { text: 'Working', tone: 'text-good' },
@@ -26,16 +28,6 @@ const NEED: Record<AdminService['need'], string> = {
 
 const DAY = 86_400_000
 
-function ago(iso: string): string {
-  const mins = Math.round((Date.now() - Date.parse(iso)) / 60_000)
-  if (mins < 1) return 'just now'
-  if (mins < 60) return `${mins} min ago`
-  const hours = Math.round(mins / 60)
-  if (hours < 24) return `${hours} h ago`
-  const days = Math.round(hours / 24)
-  return days === 1 ? 'yesterday' : `${days} days ago`
-}
-
 const shortDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
 
 const host = (url: string) => new URL(url).host.replace(/^www\./, '')
@@ -50,7 +42,12 @@ export function AdminServices() {
         ))}
       </Loading>
     )
-  if (error) return <p className="text-sm text-bad">{plainError(error, 'Couldn’t load the services. Try again.')}</p>
+  if (error)
+    return (
+      <p role="alert" className="text-sm text-bad">
+        {plainError(error, 'Couldn’t load the services. Try again.')}
+      </p>
+    )
   return (
     <div className="space-y-3">
       {!data.canSave && (
@@ -73,6 +70,8 @@ function ServiceRow({ service: s, canSave }: { service: AdminService; canSave: b
   const [busy, setBusy] = useState<'test' | 'clear' | null>(null)
   const [reply, setReply] = useState<CheckReply | null>(null)
   const [failed, setFailed] = useState<string | null>(null)
+  const [confirmClear, setConfirmClear] = useState(false)
+  const keyButton = useRef<HTMLButtonElement>(null)
 
   const state: ServiceState = s.source === 'none' ? 'off' : (s.status?.state ?? 'unchecked')
   const shown = s.source !== 'none' && !s.status ? { text: 'Not tested yet', tone: 'text-muted' } : STATE[state]
@@ -87,11 +86,18 @@ function ServiceRow({ service: s, canSave }: { service: AdminService; canSave: b
       if (kind === 'test') setReply(await adminCall<CheckReply>('services.test', { service: s.id }))
       else await adminCall('services.clear', { service: s.id })
       await refresh()
+      if (kind === 'clear') setConfirmClear(false)
     } catch (err) {
       setFailed(plainError(err, kind === 'test' ? 'Couldn’t run the test. Try again.' : 'Couldn’t remove the key. Try again.'))
     } finally {
       setBusy(null)
     }
+  }
+
+  // The form closes: back to the button that opened it.
+  const closeForm = () => {
+    setEditing(false)
+    requestAnimationFrame(() => keyButton.current?.focus())
   }
 
   const sourceText =
@@ -102,6 +108,10 @@ function ServiceRow({ service: s, canSave }: { service: AdminService; canSave: b
         : s.source === 'server'
           ? 'Set on the server'
           : null
+  // One way to enter a key everywhere: the form opens here, with the guide's numbered steps a link away.
+  const keyLabel = s.source === 'none' ? 'Set up' : s.source === 'built_in' ? 'Use my own key' : 'Replace key'
+  const clearLabel = s.need === 'built_in' ? 'Use the built-in key again' : 'Remove saved key'
+  const name = <span className="sr-only"> ({s.name})</span>
 
   return (
     <li className="space-y-2 px-4 py-3">
@@ -132,47 +142,65 @@ function ServiceRow({ service: s, canSave }: { service: AdminService; canSave: b
           {reply.message}
         </p>
       )}
-      {failed && <p className="text-xs text-bad">{failed}</p>}
+      {failed && !confirmClear && (
+        <p role="alert" className="text-xs text-bad">
+          {failed}
+        </p>
+      )}
       {s.note && editing && <p className="text-xs text-muted">{s.note}</p>}
 
       {editing ? (
         <KeyForm
           service={s}
+          guideLink
           onDone={async (r) => {
-            setEditing(false)
+            closeForm()
             setReply(r)
             await refresh()
           }}
-          onCancel={() => setEditing(false)}
+          onCancel={closeForm}
         />
       ) : (
         <div className="flex flex-wrap items-center gap-2 pt-1">
-          {s.source === 'none' || s.source === 'built_in' ? (
-            <Link
-              to={`/admin/setup?step=${s.id}&from=services`}
-              aria-disabled={!canSave || undefined}
-              onClick={(e) => !canSave && e.preventDefault()}
-              className={clsx(buttonClass, !canSave && 'pointer-events-none opacity-60')}
-            >
-              {s.source === 'none' ? 'Set up' : 'Use my own key'}
-            </Link>
-          ) : (
-            <button type="button" onClick={() => setEditing(true)} disabled={!canSave} className={buttonClass}>
-              Replace key
+          {/* Without the install key nothing can be saved here (the banner above says why), so there's no button. */}
+          {canSave && (
+            <button ref={keyButton} type="button" onClick={() => setEditing(true)} className={buttonClass}>
+              {keyLabel}
+              {name}
             </button>
           )}
           {s.source !== 'none' && (
             <button type="button" onClick={() => void run('test')} disabled={!!busy} className={buttonClass}>
-              {busy === 'test' && <Loader2 className="size-4 animate-spin" aria-hidden="true" />} Test
+              {busy === 'test' && <Loader2 className="size-4 animate-spin" aria-hidden="true" />} {busy === 'test' ? 'Testing…' : 'Test'}
+              {name}
             </button>
           )}
           {s.source === 'saved' && (
-            <button type="button" onClick={() => void run('clear')} disabled={!!busy} className={quietButtonClass}>
-              {busy === 'clear' && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
-              {s.need === 'built_in' ? 'Use the built-in key again' : 'Remove saved key'}
+            <button type="button" onClick={() => setConfirmClear(true)} disabled={!!busy} className={quietButtonClass}>
+              {clearLabel}
+              {name}
             </button>
           )}
         </div>
+      )}
+      {confirmClear && (
+        <ConfirmDialog
+          title={s.need === 'built_in' ? `Go back to the built-in ${s.name} key?` : `Remove the saved ${s.name} key?`}
+          confirmLabel={clearLabel}
+          busy={busy === 'clear'}
+          error={failed}
+          onConfirm={() => void run('clear')}
+          onClose={() => {
+            setConfirmClear(false)
+            setFailed(null)
+          }}
+        >
+          {s.need === 'built_in'
+            ? 'Your own key is forgotten and On Deck’s shared one is used again.'
+            : s.need === 'needed'
+              ? `Search and details for ${s.powers.split(':')[0].toLowerCase()} stop working until a key is saved again, and getting one means another trip to ${host(s.keyPage)}.`
+              : `What it adds stops until a key is saved again, and getting one means another trip to ${host(s.keyPage)}.`}
+        </ConfirmDialog>
       )}
     </li>
   )
@@ -185,12 +213,17 @@ export function KeyForm({
   onDone,
   onCancel,
   keyLink = true,
+  guideLink = false,
 }: {
   service: AdminService
   onDone: (r: CheckReply) => void
   onCancel?: () => void
   keyLink?: boolean
+  /** A link to this service's step in the setup guide, for the numbered how-to. */
+  guideLink?: boolean
 }) {
+  // Straight into the first field, but not on phones, where it would throw up the keyboard over the instructions.
+  const [focusFirst] = useState(() => typeof matchMedia === 'function' && matchMedia('(pointer: fine)').matches)
   const [values, setValues] = useState<Record<string, string>>({})
   const [show, setShow] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -213,15 +246,20 @@ export function KeyForm({
 
   return (
     <form onSubmit={(e) => void submit(e)} className="space-y-3 rounded-md border border-line bg-bg p-3">
-      {keyLink && (
-        <a
-          href={s.keyPage}
-          target="_blank"
-          rel="noreferrer"
-          className="inline-flex items-center gap-1 text-xs text-accent-ink hover:underline"
-        >
-          Get a key at {host(s.keyPage)} <ExternalLink className="size-3" aria-hidden="true" />
-        </a>
+      {(keyLink || guideLink) && (
+        <p className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
+          {keyLink && (
+            <a href={s.keyPage} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-accent-ink hover:underline">
+              Get a key at {host(s.keyPage)} <ExternalLink className="size-3" aria-hidden="true" />
+              <span className="sr-only">(opens in a new tab)</span>
+            </a>
+          )}
+          {guideLink && (
+            <Link to={`/admin/setup?step=${s.id}&from=services`} className="text-accent-ink hover:underline">
+              Step-by-step help
+            </Link>
+          )}
+        </p>
       )}
       {s.fields.map((f, i) => (
         <label key={f.name} className="block space-y-1">
@@ -232,10 +270,15 @@ export function KeyForm({
             onChange={(e) => setValues((v) => ({ ...v, [f.name]: e.target.value }))}
             placeholder={f.placeholder}
             autoComplete="off"
+            // An API key, not a sign-in: password managers shouldn't offer to save it.
+            data-1p-ignore
+            data-lpignore="true"
+            data-bwignore
+            data-form-type="other"
             autoCapitalize="none"
             autoCorrect="off"
             spellCheck={false}
-            autoFocus={i === 0}
+            autoFocus={i === 0 && focusFirst}
             className={clsx(inputClass, 'w-full font-mono')}
           />
         </label>
@@ -247,7 +290,7 @@ export function KeyForm({
       )}
       <div className="flex flex-wrap items-center gap-2">
         <button type="submit" disabled={saving} className={primaryButtonClass}>
-          {saving && <Loader2 className="size-4 animate-spin" aria-hidden="true" />} {saving ? 'Testing' : 'Test and save'}
+          {saving && <Loader2 className="size-4 animate-spin" aria-hidden="true" />} {saving ? 'Testing…' : 'Test and save'}
         </button>
         {onCancel && (
           <button type="button" onClick={onCancel} className={buttonClass}>

@@ -27,6 +27,7 @@ import { collectionItems, useCollectionActions, useCollectionList, type Collecti
 import { DEFAULT_DEAL_PCT } from '../lib/home'
 import { useProfile } from '../lib/integrations'
 import { useHomePins, useNavLayout } from '../lib/navLayout'
+import { toast } from '../lib/toast'
 import { activeCount, parseFilters, sortLabel, typesLabel } from '../lib/filters'
 import { useItems } from '../lib/library'
 import { fullRelease } from '../lib/release'
@@ -352,12 +353,22 @@ export function CollectionDetail() {
               {c.id !== 'default-deals' && (
                 <button
                   type="button"
-                  onClick={() => togglePin(c.id)}
-                  aria-pressed={pins.includes(c.id)}
+                  onClick={() => {
+                    const pinning = !pins.includes(c.id)
+                    togglePin(c.id)
+                    toast({
+                      message: pinning
+                        ? list.length
+                          ? 'Pinned. It shows on Home.'
+                          : 'Pinned. It shows on Home once it has titles.'
+                        : 'Unpinned from Home.',
+                      key: `pin-${c.id}`,
+                    })
+                  }}
                   className={button}
                   title={pins.includes(c.id) ? 'Take this row off Home' : 'Show this collection as a row on Home'}
                 >
-                  {pins.includes(c.id) ? <PinOff className="size-4" /> : <Pin className="size-4" />}
+                  {pins.includes(c.id) ? <PinOff className="size-4" aria-hidden="true" /> : <Pin className="size-4" aria-hidden="true" />}
                   {pins.includes(c.id) ? 'Unpin from Home' : 'Pin to Home'}
                 </button>
               )}

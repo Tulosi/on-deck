@@ -1,5 +1,6 @@
 // A grid of what's popular this week (lib/popular), each poster a one-tap Add: the setup guide's Add a few things,
 // and the empty Home. Titles already in the library show a tick.
+import type { ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import clsx from 'clsx'
 import { Check, Loader2, Plus, Search } from 'lucide-react'
@@ -20,8 +21,19 @@ export function SearchButton({ className }: { className: string }) {
   )
 }
 
-/** `count`: say how many of them are in the library (the guide's "Add 3 or so to get started"). */
-export function PopularPicks({ types, limit = 12, count = false }: { types: MediaType[]; limit?: number; count?: boolean }) {
+/** `count`: say how many of them are in the library (the guide's "Add 3 or so to get started"). `heading` shows above
+ *  the grid only when there's something in it, so an empty list leaves no orphaned title behind. */
+export function PopularPicks({
+  types,
+  limit = 12,
+  count = false,
+  heading,
+}: {
+  types: MediaType[]
+  limit?: number
+  count?: boolean
+  heading?: ReactNode
+}) {
   const { list, isLoading } = usePopular(types, limit)
   const { add, adding, mine } = useAddSimilar()
 
@@ -40,6 +52,7 @@ export function PopularPicks({ types, limit = 12, count = false }: { types: Medi
 
   return (
     <div className="space-y-3">
+      {heading}
       {count && (
         <p role="status" className="text-sm text-muted">
           {inLibrary ? (
@@ -59,8 +72,9 @@ export function PopularPicks({ types, limit = 12, count = false }: { types: Medi
             <li key={k} className="min-w-0">
               <button
                 type="button"
-                disabled={!!state}
-                onClick={() => void add(s)}
+                // Stays focusable once added, so the tick (and its label) can still be reached.
+                aria-disabled={!!state || undefined}
+                onClick={() => !state && void add(s)}
                 aria-label={state === 'added' ? `${s.title}, in your library` : `Add ${s.title} to your library`}
                 className="group block w-full text-left"
               >

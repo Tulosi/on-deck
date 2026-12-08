@@ -215,7 +215,7 @@ export function ImportPage() {
       ) : cands.data?.note === 'not_linked' ? (
         <p className="py-12 text-sm text-muted">
           Link your {sourceName(source)} account first in{' '}
-          <Link to="/settings#accounts" className="text-accent-ink hover:underline">
+          <Link to="/settings#connections" className="text-accent-ink hover:underline">
             Settings
           </Link>
           .

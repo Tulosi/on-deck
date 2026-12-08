@@ -25,9 +25,9 @@ export type AdminTab = 'services' | 'users' | 'email'
 
 export const adminTabsFor = (role: Role): readonly AdminTab[] => TABS[role]
 
-/** The signed-in person's role; 'member' when signed out, while loading, or if it can't be read. */
+/** The signed-in person's role; 'member' when signed out, while loading (check `loading`), or if it can't be read. */
 export function useRole(): { role: Role; loading: boolean } {
-  const { user } = useAuth()
+  const { user, loading: authLoading } = useAuth()
   const q = useQuery({
     queryKey: ['role', user?.id],
     enabled: !!user && !!supabase,
@@ -38,5 +38,6 @@ export function useRole(): { role: Role; loading: boolean } {
       return ((data?.role as Role | undefined) ?? 'member') as Role
     },
   })
-  return { role: q.data ?? 'member', loading: !!user && q.isPending }
+  // Still loading while the session is being restored, or a deep link to /admin would be turned away as a member.
+  return { role: q.data ?? 'member', loading: authLoading || (!!user && q.isPending) }
 }

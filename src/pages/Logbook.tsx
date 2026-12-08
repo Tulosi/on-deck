@@ -141,7 +141,7 @@ function Timeline() {
         ) : (
           <>
             {' '}
-            <Link to="/settings#accounts" className="text-fg underline underline-offset-2 hover:text-accent">
+            <Link to="/settings#connections" className="text-fg underline underline-offset-2 hover:text-accent">
               Bring in history from Letterboxd, IMDb, Goodreads or StoryGraph
             </Link>
             .
@@ -182,7 +182,7 @@ function Timeline() {
             <>
               Nothing logged yet. When you finish something it’s written here. Times from before you used On Deck can be added on each
               title’s page, or{' '}
-              <Link to="/settings#accounts" className="text-fg underline underline-offset-2 hover:text-accent">
+              <Link to="/settings#connections" className="text-fg underline underline-offset-2 hover:text-accent">
                 brought in from another tracker
               </Link>
               .

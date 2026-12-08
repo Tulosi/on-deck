@@ -32,7 +32,10 @@ export function useCountForGuide() {
 
 export function BackToGuide() {
   return (
-    <Link to={GUIDE} className="flex h-8 items-center gap-1.5 rounded-md border border-line px-3 text-xs text-fg hover:border-accent">
+    <Link
+      to={GUIDE}
+      className="hit flex h-11 items-center gap-1.5 rounded-md border border-line px-3 text-sm text-fg transition-[border-color,transform] duration-150 hover:border-accent active:scale-[0.97] sm:h-8 sm:text-xs"
+    >
       <ArrowLeft className="size-3.5" aria-hidden="true" /> Back to setup
     </Link>
   )

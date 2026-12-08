@@ -6,9 +6,9 @@ import { Bone, Loading } from '../components/Skeleton'
 export const inputClass =
   'h-11 rounded-md border border-field bg-bg px-3 text-base text-fg outline-none placeholder:text-faint focus:border-accent sm:h-9 sm:text-sm'
 export const buttonClass =
-  'flex h-11 items-center gap-2 rounded-md border border-line px-3 text-sm text-fg hover:border-accent disabled:opacity-60 sm:h-9'
+  'flex h-11 items-center gap-2 rounded-md border border-line px-3 text-sm text-fg transition-[border-color,transform] duration-150 ease-out hover:border-accent active:scale-[0.97] disabled:opacity-60 disabled:active:scale-100 sm:h-9'
 export const primaryButtonClass =
-  'flex h-11 items-center gap-2 rounded-md bg-accent px-3 text-sm font-medium text-accent-fg hover:brightness-95 disabled:opacity-60 sm:h-9'
+  'flex h-11 items-center gap-2 rounded-md bg-accent px-3 text-sm font-medium text-accent-fg transition-[filter,transform] duration-150 ease-out hover:brightness-95 active:scale-[0.97] disabled:opacity-60 disabled:active:scale-100 sm:h-9'
 /** Disconnect and the like: quieter than Change, so the two don't look like equals. */
 export const quietButtonClass = 'flex h-11 items-center gap-2 rounded-md px-2 text-sm text-muted hover:text-bad disabled:opacity-60 sm:h-9'
 /** Typing hints for address fields (no capitals, autocorrect or spellcheck on host names). */

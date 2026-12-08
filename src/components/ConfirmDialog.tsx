@@ -1,7 +1,7 @@
 // A small "are you sure?" box: a title, a line saying what will happen, the main answer, and optionally a second
 // one. Close (X), Esc and a click outside all cancel. Mount it to ask; unmount it (onClose / an answer) to dismiss.
 import { useEffect, useId, useRef, type ReactNode } from 'react'
-import { X } from 'lucide-react'
+import { Loader2, X } from 'lucide-react'
 
 export function ConfirmDialog({
   title,
@@ -10,6 +10,8 @@ export function ConfirmDialog({
   onConfirm,
   other,
   onClose,
+  busy = false,
+  error = null,
 }: {
   title: string
   children: ReactNode
@@ -18,6 +20,10 @@ export function ConfirmDialog({
   /** A second answer, shown under the main one. */
   other?: { label: string; onClick: () => void }
   onClose: () => void
+  /** While the answer is being carried out: the button shows a spinner and can't be pressed twice. */
+  busy?: boolean
+  /** Why it didn't work, shown in the dialog (anything behind a modal can't be seen). */
+  error?: string | null
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   const titleId = useId()
@@ -59,23 +65,30 @@ export function ConfirmDialog({
             {title}
           </h2>
           <button type="button" aria-label="Close" onClick={onClose} className="hit -mt-0.5 text-muted hover:text-fg">
-            <X className="size-4" />
+            <X className="size-4" aria-hidden="true" />
           </button>
         </div>
-        <p className="mt-1 text-sm text-muted">{children}</p>
+        <p className="mt-1 text-sm break-words text-muted">{children}</p>
+        {error && (
+          <p role="alert" className="mt-3 text-sm text-bad">
+            {error}
+          </p>
+        )}
         <button
           type="button"
           data-confirm
-          onClick={onConfirm}
-          className="mt-4 h-10 w-full rounded-md bg-accent px-4 text-sm font-semibold text-accent-fg hover:brightness-105 active:scale-[0.98]"
+          onClick={() => !busy && onConfirm()}
+          aria-disabled={busy || undefined}
+          className="mt-4 flex h-10 w-full items-center justify-center gap-2 rounded-md bg-accent px-4 text-sm font-semibold text-accent-fg transition-transform duration-150 hover:brightness-105 active:scale-[0.97] aria-disabled:opacity-60"
         >
+          {busy && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
           {confirmLabel}
         </button>
         {other && (
           <button
             type="button"
             onClick={other.onClick}
-            className="mt-2 h-10 w-full rounded-md border border-line px-4 text-sm text-fg hover:bg-raised active:scale-[0.98]"
+            className="mt-2 h-10 w-full rounded-md border border-line px-4 text-sm text-fg transition-transform duration-150 hover:bg-raised active:scale-[0.97]"
           >
             {other.label}
           </button>

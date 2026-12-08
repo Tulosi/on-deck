@@ -468,10 +468,16 @@ details[open]::details-content {
 .slide-in-prev {
   --month-dx: -24px;
 }
+/* Reduced motion: no movement, just a short fade so the change still registers. */
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .slide-in-next,
   .slide-in-prev {
-    animation: none;
+    animation: fade-in 150ms ease-out backwards;
   }
 }
 

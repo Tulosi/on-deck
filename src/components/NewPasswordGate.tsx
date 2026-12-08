@@ -1,83 +1,92 @@
 // Accounts an admin added come with a temporary password: until its owner chooses their own, every page shows this
-// instead. The flag is cleared by the person themselves (their own profile row). Signing in with a password that no
-// longer meets the rules (lib/password) sets the same flag, with the reason kept for this session (flagWeakPassword).
+// instead. Signing in with a password that no longer meets the rules (lib/password) raises the same flag, with the
+// reason saved beside it (so every device says why). Only a real password change clears it: the database does that
+// when the password changes (migration 20270117000000), and nobody can clear it through the API.
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Loader2 } from 'lucide-react'
 import { useAuth } from '../lib/auth'
+import { useSignOut } from '../lib/signOut'
 import { supabase } from '../lib/supabase'
 import { plainError } from '../lib/errors'
 import { passwordProblem } from '../lib/password'
-import { PasswordStrength } from './PasswordStrength'
+import { PasswordField } from './PasswordField'
 
-const inputClass =
-  'h-11 w-full rounded-md border border-line bg-bg px-3 text-base text-fg outline-none placeholder:text-faint focus:border-accent sm:h-10 sm:text-sm'
+type Flag = { must: boolean; problem: string | null }
+
+const KEY = 'must-change-password'
 
 export function useMustChangePassword() {
   const { user } = useAuth()
-  return useQuery({
-    queryKey: ['must-change-password', user?.id],
+  const q = useQuery({
+    queryKey: [KEY, user?.id],
     enabled: !!user && !!supabase,
-    staleTime: Infinity,
-    queryFn: async () => {
-      const { data, error } = await supabase!.from('profiles').select('must_change_password').eq('user_id', user!.id).maybeSingle()
-      // Before the People migration (no such column) or offline: don't block anyone.
-      if (error) return false
-      return !!data?.must_change_password
+    queryFn: async (): Promise<Flag> => {
+      const { data, error } = await supabase!
+        .from('profiles')
+        .select('must_change_password, password_problem')
+        .eq('user_id', user!.id)
+        .maybeSingle()
+      // Before the migrations (no such columns) or offline: don't block anyone.
+      if (error) return { must: false, problem: null }
+      return { must: !!data?.must_change_password, problem: (data?.password_problem as string | null) ?? null }
     },
   })
+  return { ...q, data: q.data?.must }
 }
 
-/** Clears the flag after a new password is saved (here or on the reset page). */
-export async function passwordChosen(userId: string) {
-  sessionStorage.removeItem(WEAK_KEY)
-  await supabase?.from('profiles').update({ must_change_password: false }).eq('user_id', userId)
-}
-
-/** Why the current password has to change, when it's not a temporary one (shown on the screen). */
-const WEAK_KEY = 'ondeck.weakPassword'
+/** After a new password is saved anywhere: the database has cleared the flag, so read it again. */
+export const passwordChosen = (queryClient: ReturnType<typeof useQueryClient>) => queryClient.invalidateQueries({ queryKey: [KEY] })
 
 /**
  * After signing in: if the password doesn't meet today's rules (shorter than the minimum, easy to guess, or in a
  * breach), ask for a new one before carrying on. Runs in the background so signing in isn't held up.
  */
 export async function flagWeakPassword(userId: string, problem: string) {
-  sessionStorage.setItem(WEAK_KEY, problem)
-  await supabase?.from('profiles').update({ must_change_password: true }).eq('user_id', userId)
+  const { error } = await supabase!.from('profiles').update({ must_change_password: true, password_problem: problem }).eq('user_id', userId)
+  if (error) throw error
 }
 
 export function NewPasswordGate({ children }: { children: ReactNode }) {
-  const { data: must } = useMustChangePassword()
-  return must ? <ChooseNewPassword /> : children
+  const { user } = useAuth()
+  const flag = useMustChangePassword()
+  // Signed in and not known yet: wait, rather than showing the page and then swapping it for this screen.
+  if (user && flag.isPending) return null
+  return flag.data ? <ChooseNewPassword /> : children
 }
 
 function ChooseNewPassword() {
   const { user } = useAuth()
+  const signOut = useSignOut()
   const queryClient = useQueryClient()
+  const flag = queryClient.getQueryData<Flag>([KEY, user?.id])
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
+  const [show, setShow] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [weak] = useState(() => sessionStorage.getItem(WEAK_KEY))
+  const [errors, setErrors] = useState<{ password?: string; confirm?: string; form?: string }>({})
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     if (!supabase || !user) return
-    if (password !== confirm) return setError('The two passwords don’t match.')
+    if (password !== confirm) {
+      setErrors({ confirm: 'The two passwords don’t match.' })
+      return document.getElementById('gate-confirm')?.focus()
+    }
     setBusy(true)
-    setError(null)
+    setErrors({})
     const problem = await passwordProblem(password, [user.email ?? ''])
     if (problem) {
       setBusy(false)
-      return setError(problem)
+      setErrors({ password: problem })
+      return document.getElementById('gate-password')?.focus()
     }
     const { error } = await supabase.auth.updateUser({ password })
     if (error) {
       setBusy(false)
-      return setError(plainError(error))
+      return setErrors({ form: plainError(error) })
     }
-    await passwordChosen(user.id)
-    await queryClient.invalidateQueries({ queryKey: ['must-change-password'] })
+    await passwordChosen(queryClient)
     setBusy(false)
   }
 
@@ -85,10 +94,10 @@ function ChooseNewPassword() {
     <div className="mx-auto mt-6 max-w-sm space-y-4 rounded-lg border border-line bg-surface p-6 md:mt-12">
       <div className="space-y-1">
         <h1 className="text-lg font-semibold tracking-tight text-fg">Choose a new password</h1>
-        <p className="text-sm text-muted">
-          {weak ? (
+        <p className="text-sm break-words text-muted">
+          {flag?.problem ? (
             <>
-              Your password doesn’t meet On Deck’s rules any more. {weak} Choose a new one for{' '}
+              Your password doesn’t meet On Deck’s rules any more. {flag.problem} Choose a new one for{' '}
               <span className="text-fg">{user?.email}</span> to carry on.
             </>
           ) : (
@@ -99,40 +108,53 @@ function ChooseNewPassword() {
         </p>
       </div>
       <form onSubmit={(e) => void submit(e)} noValidate className="space-y-3">
-        <label className="block space-y-1.5">
-          <span className="text-xs text-muted">New password</span>
-          <input
-            type="password"
-            autoComplete="new-password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            className={inputClass}
-          />
-          <PasswordStrength password={password} userInputs={[user?.email ?? '']} />
-        </label>
-        <label className="block space-y-1.5">
-          <span className="text-xs text-muted">New password again</span>
-          <input
-            type="password"
-            autoComplete="new-password"
-            value={confirm}
-            onChange={(e) => setConfirm(e.target.value)}
-            className={inputClass}
-          />
-        </label>
-        {error && (
+        {/* For password managers: which account this is. */}
+        <input type="email" name="username" autoComplete="username" value={user?.email ?? ''} readOnly hidden />
+        <PasswordField
+          id="gate-password"
+          label="New password"
+          autoComplete="new-password"
+          value={password}
+          onChange={(v) => {
+            setPassword(v)
+            setErrors({})
+          }}
+          strength={[user?.email ?? '']}
+          error={errors.password}
+          show={show}
+          onShow={() => setShow((v) => !v)}
+        />
+        <PasswordField
+          id="gate-confirm"
+          label="New password again"
+          autoComplete="new-password"
+          value={confirm}
+          onChange={(v) => {
+            setConfirm(v)
+            setErrors((x) => ({ ...x, confirm: undefined }))
+          }}
+          error={errors.confirm}
+          show={show}
+        />
+        {errors.form && (
           <p role="alert" className="text-sm text-bad">
-            {error}
+            {errors.form}
           </p>
         )}
         <button
           type="submit"
           disabled={busy}
-          className="flex h-11 w-full items-center justify-center gap-2 rounded-md bg-accent text-sm font-medium text-accent-fg hover:brightness-95 disabled:opacity-60 sm:h-10"
+          className="flex h-11 w-full items-center justify-center gap-2 rounded-md bg-accent text-sm font-medium text-accent-fg transition-transform duration-150 hover:brightness-95 active:scale-[0.97] disabled:opacity-60 sm:h-10"
         >
           {busy && <Loader2 className="size-4 animate-spin" aria-hidden="true" />} Save and carry on
         </button>
       </form>
+      <p className="text-center text-xs text-muted">
+        Not you?{' '}
+        <button type="button" onClick={() => void signOut()} className="hit text-accent-ink hover:underline">
+          Sign out
+        </button>
+      </p>
     </div>
   )
 }

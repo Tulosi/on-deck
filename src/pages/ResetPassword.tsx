@@ -7,12 +7,9 @@ import { useAuth } from '../lib/auth'
 import { recoveryTokens, supabase } from '../lib/supabase'
 import { plainError } from '../lib/errors'
 import { passwordProblem } from '../lib/password'
-import { PasswordStrength } from '../components/PasswordStrength'
+import { PasswordField } from '../components/PasswordField'
 import { passwordChosen } from '../components/NewPasswordGate'
 import { useQueryClient } from '@tanstack/react-query'
-
-const inputClass =
-  'h-10 w-full rounded-md border border-line bg-bg px-3 text-sm text-fg outline-none placeholder:text-faint focus:border-accent'
 
 /** Reads Supabase's error from the link (?error_description=… or #error_description=…). */
 function linkError(): string | null {
@@ -38,6 +35,7 @@ export function ResetPassword() {
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
   const [busy, setBusy] = useState(false)
+  const [show, setShow] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [done, setDone] = useState(false)
   const started = useRef(false)
@@ -91,11 +89,8 @@ export function ResetPassword() {
       setError(plainError(error))
       return
     }
-    // A reset also ends a temporary password an admin set.
-    if (user) {
-      await passwordChosen(user.id)
-      await queryClient.invalidateQueries({ queryKey: ['must-change-password'] })
-    }
+    // A reset also ends a temporary password an admin set (the database clears the flag).
+    await passwordChosen(queryClient)
     setDone(true)
     setTimeout(() => navigate('/', { replace: true }), 1500)
   }
@@ -120,42 +115,32 @@ export function ResetPassword() {
     )
   } else {
     body = (
-      <form onSubmit={submit} className="space-y-3">
+      <form onSubmit={submit} noValidate className="space-y-3">
         <p className="text-sm text-muted">
           Choose a new password for <span className="text-fg">{user.email}</span>.
         </p>
-        <label className="block space-y-1.5">
-          <span className="text-xs text-muted">New password</span>
-          <input
-            name="new-password"
-            type="password"
-            required
-            autoComplete="new-password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            className={inputClass}
-          />
-          <PasswordStrength password={password} userInputs={[user?.email ?? '']} />
-        </label>
-        <label className="block space-y-1.5">
-          <span className="text-xs text-muted">Confirm new password</span>
-          <input
-            name="confirm-password"
-            type="password"
-            required
-            autoComplete="new-password"
-            value={confirm}
-            onChange={(e) => setConfirm(e.target.value)}
-            className={inputClass}
-          />
-        </label>
-        {error && <p className="text-sm text-bad">{error}</p>}
+        <input type="email" name="username" autoComplete="username" value={user.email ?? ''} readOnly hidden />
+        <PasswordField
+          label="New password"
+          autoComplete="new-password"
+          value={password}
+          onChange={setPassword}
+          strength={[user?.email ?? '']}
+          show={show}
+          onShow={() => setShow((v) => !v)}
+        />
+        <PasswordField label="Confirm new password" autoComplete="new-password" value={confirm} onChange={setConfirm} show={show} />
+        {error && (
+          <p role="alert" className="text-sm text-bad">
+            {error}
+          </p>
+        )}
         <button
           type="submit"
           disabled={busy}
-          className="flex h-10 w-full items-center justify-center gap-2 rounded-md bg-accent text-sm font-medium text-accent-fg hover:brightness-95 disabled:opacity-60"
+          className="flex h-11 w-full items-center justify-center gap-2 rounded-md bg-accent text-sm font-medium text-accent-fg transition-transform duration-150 hover:brightness-95 active:scale-[0.97] disabled:opacity-60 sm:h-10"
         >
-          {busy && <Loader2 className="size-4 animate-spin" />}
+          {busy && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
           Save new password
         </button>
       </form>

@@ -2,7 +2,7 @@
 // Admin (for roles that have it) and Sign out. A menu button (WAI-ARIA): arrow keys move between items, Escape or
 // a click outside closes it and puts focus back on the button.
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
-import { Link, useLocation } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { LogOut, Settings, ShieldCheck } from 'lucide-react'
 import clsx from 'clsx'
 import { adminTabsFor, ROLE_NAMES, useRole } from '../lib/roles'
@@ -12,10 +12,11 @@ const item =
 
 export function AccountMenu({ email, onSignOut }: { email: string; onSignOut: () => void }) {
   const [open, setOpen] = useState(false)
+  // Opened from the keyboard it appears at once; the pop-in is for a click.
+  const [byKey, setByKey] = useState(false)
   const button = useRef<HTMLButtonElement>(null)
   const menu = useRef<HTMLDivElement>(null)
   const id = useId()
-  const { pathname } = useLocation()
   const { role } = useRole()
   const admin = adminTabsFor(role).length > 0
 
@@ -24,9 +25,6 @@ export function AccountMenu({ email, onSignOut }: { email: string; onSignOut: ()
     setOpen(false)
     if (focusButton) button.current?.focus()
   }
-
-  // Leaving the page (one of the links) closes it.
-  useEffect(() => setOpen(false), [pathname])
 
   // A click anywhere else closes it (without taking focus from where the click went); so does Escape.
   useEffect(() => {
@@ -50,6 +48,7 @@ export function AccountMenu({ email, onSignOut }: { email: string; onSignOut: ()
   }, [open])
 
   const openWith = (which: 'first' | 'last') => {
+    setByKey(true)
     setOpen(true)
     requestAnimationFrame(() => {
       const all = items()
@@ -83,7 +82,11 @@ export function AccountMenu({ email, onSignOut }: { email: string; onSignOut: ()
         aria-expanded={open}
         aria-controls={open ? id : undefined}
         aria-label={`Account: ${email}`}
-        onClick={() => (open ? close(false) : setOpen(true))}
+        onClick={() => {
+          if (open) return close(false)
+          setByKey(false)
+          setOpen(true)
+        }}
         onKeyDown={(e) => {
           if (e.key === 'ArrowDown' || ((e.key === 'Enter' || e.key === ' ') && !open)) {
             e.preventDefault()
@@ -107,24 +110,29 @@ export function AccountMenu({ email, onSignOut }: { email: string; onSignOut: ()
           role="menu"
           aria-label="Account"
           onKeyDown={onMenuKey}
-          className="pop-in absolute top-full right-0 z-30 mt-2 w-64 origin-top-right rounded-lg border border-line bg-surface p-1.5 shadow-lg"
+          className={clsx(
+            !byKey && 'pop-in',
+            'absolute top-full right-0 z-30 mt-2 w-64 origin-top-right rounded-lg border border-line bg-surface p-1.5 shadow-lg',
+          )}
         >
-          <div className="px-2.5 pt-1.5 pb-2">
+          {/* Who you are: not an item, so the arrow keys pass over it. */}
+          <div role="none" className="px-2.5 pt-1.5 pb-2">
             <p className="truncate text-sm text-fg" title={email}>
               {email}
             </p>
             {role !== 'member' && <p className="text-xs text-muted">{ROLE_NAMES[role]}</p>}
           </div>
-          <div className="my-1 border-t border-line" role="none" />
-          <Link to="/settings" role="menuitem" tabIndex={-1} className={item}>
+          <div className="my-1 border-t border-line" role="separator" />
+          {/* Choosing a link closes the menu (focus goes with the page, not back to the button). */}
+          <Link to="/settings" role="menuitem" tabIndex={-1} onClick={() => setOpen(false)} className={item}>
             <Settings className="size-4 text-muted" aria-hidden="true" /> Settings
           </Link>
           {admin && (
-            <Link to="/admin" role="menuitem" tabIndex={-1} className={item}>
+            <Link to="/admin" role="menuitem" tabIndex={-1} onClick={() => setOpen(false)} className={item}>
               <ShieldCheck className="size-4 text-muted" aria-hidden="true" /> Admin
             </Link>
           )}
-          <div className="my-1 border-t border-line" role="none" />
+          <div className="my-1 border-t border-line" role="separator" />
           <button
             type="button"
             role="menuitem"

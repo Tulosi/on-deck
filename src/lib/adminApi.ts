@@ -1,4 +1,5 @@
 // Calls to the `admin` function (Admin area). The function checks the caller's role for every action.
+import { useCallback } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from './supabase'
 import { useAuth } from './auth'
@@ -46,7 +47,8 @@ export function useServices() {
 export function useRefreshServices() {
   const queryClient = useQueryClient()
   const { user } = useAuth()
-  return () => queryClient.invalidateQueries({ queryKey: ['admin', 'services', user?.id] })
+  const id = user?.id
+  return useCallback(() => queryClient.invalidateQueries({ queryKey: ['admin', 'services', id] }), [queryClient, id])
 }
 
 // ─── People ────────────────────────────────────────────────────────────────
@@ -105,7 +107,8 @@ export function usePeople() {
 export function useRefreshPeople() {
   const queryClient = useQueryClient()
   const { user } = useAuth()
-  return () => queryClient.invalidateQueries({ queryKey: ['admin', 'people', user?.id] })
+  const id = user?.id
+  return useCallback(() => queryClient.invalidateQueries({ queryKey: ['admin', 'people', id] }), [queryClient, id])
 }
 
 /** The address an invite token opens. */

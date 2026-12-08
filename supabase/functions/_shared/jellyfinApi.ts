@@ -331,13 +331,14 @@ export async function watchedHistory(s: JfServer, userId: string): Promise<Map<s
 
 /**
  * The most recently played movies and shows (newest first), for Home's "Watched on Jellyfin" prompt. Lighter than
- * watchedHistory: the last `limit` played movies and episodes only, then the shows those episodes belong to.
+ * watchedHistory: the last `limit` played movies, and the last `episodes` played episodes (a wider window, since a
+ * binge of one show would otherwise crowd out every other show watched lately), then the shows those belong to.
  */
-export async function recentlyWatched(s: JfServer, userId: string, limit = 60): Promise<WatchedTitle[]> {
-  const base = { userId, recursive: true, enableImages: false, isPlayed: true, sortBy: 'DatePlayed', sortOrder: 'Descending', limit }
-  const [movies, episodes] = await Promise.all([
-    getJson(s, `/Items?${qs({ ...base, includeItemTypes: 'Movie', fields: 'ProviderIds' })}`, undefined, 20000),
-    getJson(s, `/Items?${qs({ ...base, includeItemTypes: 'Episode' })}`, undefined, 20000),
+export async function recentlyWatched(s: JfServer, userId: string, limit = 60, episodes = 200): Promise<WatchedTitle[]> {
+  const base = { userId, recursive: true, enableImages: false, isPlayed: true, sortBy: 'DatePlayed', sortOrder: 'Descending' }
+  const [movies, eps] = await Promise.all([
+    getJson(s, `/Items?${qs({ ...base, limit, includeItemTypes: 'Movie', fields: 'ProviderIds' })}`, undefined, 20000),
+    getJson(s, `/Items?${qs({ ...base, limit: episodes, includeItemTypes: 'Episode' })}`, undefined, 20000),
   ])
   const out: WatchedTitle[] = []
   for (const m of (movies?.Items ?? []) as Json[]) {
@@ -355,7 +356,7 @@ export async function recentlyWatched(s: JfServer, userId: string, limit = 60): 
   }
   // Latest play per show (specials left out, as elsewhere).
   const perShow = new Map<string, number>()
-  for (const e of (episodes?.Items ?? []) as Json[]) {
+  for (const e of (eps?.Items ?? []) as Json[]) {
     if (!e.SeriesId || (e.ParentIndexNumber ?? 0) <= 0) continue
     perShow.set(String(e.SeriesId), Math.max(perShow.get(String(e.SeriesId)) ?? 0, ms(e.UserData?.LastPlayedDate)))
   }

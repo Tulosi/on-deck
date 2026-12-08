@@ -54,7 +54,11 @@ export async function breached(password: string): Promise<boolean | null> {
       .map((b) => b.toString(16).padStart(2, '0'))
       .join('')
       .toUpperCase()
-    const res = await fetch(`https://api.pwnedpasswords.com/range/${hex.slice(0, 5)}`, { headers: { 'Add-Padding': 'true' } })
+    // A slow answer counts as no answer: saving a password never waits more than a few seconds on it.
+    const res = await fetch(`https://api.pwnedpasswords.com/range/${hex.slice(0, 5)}`, {
+      headers: { 'Add-Padding': 'true' },
+      signal: AbortSignal.timeout(4000),
+    })
     if (!res.ok) return null
     const rest = hex.slice(5)
     return (await res.text()).split('\n').some((line) => {
@@ -77,13 +81,41 @@ export function lengthProblem(password: string): string | null {
 export async function passwordProblem(password: string, userInputs: string[] = []): Promise<string | null> {
   const short = lengthProblem(password)
   if (short) return short
-  const s = await strengthOf(password, userInputs).catch(() => null)
+  // Both at once: the breach check is a network call, so it starts while the strength is worked out.
+  const [s, leaked] = await Promise.all([strengthOf(password, userInputs).catch(() => null), breached(password)])
   if (s && s.score < STRONG_ENOUGH) return `Too easy to guess. ${guessHint(s)}`
-  if (await breached(password)) return 'This password has appeared in a data breach, so it’s on attackers’ lists. Choose another.'
+  if (leaked) return 'This password has appeared in a data breach, so it’s on attackers’ lists. Choose another.'
   return null
 }
 
 /** zxcvbn's own warning or first suggestion, or a general one. */
 export function guessHint(s: ZxcvbnResult): string {
   return (s.feedback.warning || s.feedback.suggestions[0] || 'Add a few more words that don’t go together.').trim()
+}
+
+const CHECKED_KEY = 'ondeck.passwordChecked'
+/** Bump when the rules above change, so everyone's password is looked at once more on their next sign-in. */
+const RULES_VERSION = '2026-12-08'
+
+/**
+ * Whether this sign-in should look at the password against the full rules (strength and breach list, which load
+ * the ~1 MB checker and make a network call). Once per account per device per version of the rules; Supabase's own
+ * weak-password report and the length rule are still checked on every sign-in.
+ */
+export function shouldCheckOnSignIn(userId: string): boolean {
+  try {
+    const done = JSON.parse(localStorage.getItem(CHECKED_KEY) ?? '{}') as Record<string, string>
+    return done[userId] !== RULES_VERSION
+  } catch {
+    return true
+  }
+}
+
+export function markCheckedOnSignIn(userId: string) {
+  try {
+    const done = JSON.parse(localStorage.getItem(CHECKED_KEY) ?? '{}') as Record<string, string>
+    localStorage.setItem(CHECKED_KEY, JSON.stringify({ ...done, [userId]: RULES_VERSION }))
+  } catch {
+    // remembering is optional
+  }
 }

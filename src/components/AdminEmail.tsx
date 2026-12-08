@@ -20,7 +20,16 @@ export function AdminEmail() {
         <p className="text-sm font-medium text-fg">Sign-in emails</p>
         <p className="text-sm text-muted">
           When someone uses “Forgot password?” on the sign-in page, the email comes from this site’s hosting service (Supabase), which sends
-          only a few an hour. Its own settings can send through another mail service instead.
+          only a few an hour. Nothing to do here unless resets start going missing: then set up a mail service in Supabase (Project settings
+          → Authentication → SMTP).{' '}
+          <a
+            href="https://supabase.com/docs/guides/auth/auth-smtp"
+            target="_blank"
+            rel="noreferrer"
+            className="text-accent-ink hover:underline"
+          >
+            How to<span className="sr-only"> set up SMTP in Supabase (opens in a new tab)</span>
+          </a>
         </p>
       </div>
       <p className="text-sm text-faint">

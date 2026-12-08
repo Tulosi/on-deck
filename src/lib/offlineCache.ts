@@ -61,6 +61,7 @@ const KEPT = new Set([
   'home-dismissed',
   'new-cleared',
   'profile',
+  'must-change-password',
   'plex',
   'jellyfin',
   'import-skips',

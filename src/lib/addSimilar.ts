@@ -1,6 +1,6 @@
 // One-tap Add for a title that isn't in the library yet (More like this, and the popular picks in the setup guide and
 // on the empty Home): fetches it from its source, adds it as Want to …, and offers Undo.
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { similarKey, type Similar } from './extras'
 import { fetchTitle, libraryKey, useAddTitle, useItems } from './library'
@@ -18,8 +18,9 @@ export function useAddSimilar() {
   const { user } = useAuth()
   const [adding, setAdding] = useState<Record<string, AddState>>({})
   /** Library items by source key (and the sample library's own keys). */
-  const mine = new Map(
-    allItems.flatMap((i) => [[i.title.sourceKey, i] as const, [`${i.title.mediaType}:sample:${i.title.id}`, i] as const]),
+  const mine = useMemo(
+    () => new Map(allItems.flatMap((i) => [[i.title.sourceKey, i] as const, [`${i.title.mediaType}:sample:${i.title.id}`, i] as const])),
+    [allItems],
   )
   const forget = (k: string) =>
     setAdding((a) => {
@@ -48,7 +49,11 @@ export function useAddSimilar() {
         action: {
           label: 'Undo',
           onClick: async () => {
-            const { error } = await supabase!.from('user_items').delete().eq('title_id', row.id)
+            const { error } = await supabase!
+              .from('user_items')
+              .delete()
+              .eq('title_id', row.id)
+              .eq('user_id', user?.id ?? '')
             if (error) return toast({ message: `Couldn’t take “${s.title}” back off. Remove it from its page.` })
             forget(k)
             await queryClient.invalidateQueries({ queryKey: libraryKey(user?.id) })

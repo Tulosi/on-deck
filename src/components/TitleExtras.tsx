@@ -149,14 +149,17 @@ const SETS = 3
  * went. Hidden when there are none.
  */
 export function MoreLikeThis({ title }: { title: Title }) {
+  // Keyed by the title, so a new one starts from its first four without a slide.
+  return <MoreLikeThisFor key={title.id} title={title} />
+}
+
+function MoreLikeThisFor({ title }: { title: Title }) {
   const { data } = useExtras(title)
   const [page, setPage] = useState(0)
   const [dir, setDir] = useState<'next' | 'prev' | null>(null)
-  // A new title starts from its first four, without a slide.
-  useEffect(() => {
-    setPage(0)
-    setDir(null)
-  }, [title.id])
+  const headingId = useId()
+  // One add state for all three sets, so a title being added stays that way when you step away and back.
+  const similar = useAddSimilar()
   const all = (data?.similar ?? []).slice(0, PAGE * SETS)
   if (!all.length) return null
   const pages = Math.ceil(all.length / PAGE)
@@ -167,18 +170,26 @@ export function MoreLikeThis({ title }: { title: Title }) {
   }
   const heading = title.mediaType === 'book' ? 'More in this series and by this author' : 'More like this'
   const arrow =
-    'hit flex size-7 shrink-0 items-center justify-center rounded-md text-muted transition-colors hover:bg-raised hover:text-fg active:scale-95'
+    'hit flex size-7 shrink-0 items-center justify-center rounded-md text-muted transition-[color,background-color,transform] duration-150 hover:bg-raised hover:text-fg active:scale-[0.97]'
   return (
-    <section aria-label={heading} className="space-y-3 overflow-x-clip">
+    <section aria-labelledby={headingId} className="space-y-3 overflow-x-clip">
       <div className="flex items-center justify-between gap-3">
-        <h2 className="text-lg font-semibold tracking-tight text-fg">{heading}</h2>
+        <h2 id={headingId} className="text-lg font-semibold tracking-tight text-fg">
+          {heading}
+        </h2>
         {pages > 1 && (
           <div className="flex shrink-0 items-center gap-0.5">
             <button type="button" onClick={() => step('prev')} aria-label={`Previous ${PAGE}`} className={arrow}>
               <ChevronLeft className="size-4" aria-hidden="true" />
             </button>
-            <span className="sr-only" aria-live="polite">
-              {at + 1} of {pages}
+            {/* Where you are: seen, and said when it changes. */}
+            <span className="px-1 text-xs text-faint tabular-nums" aria-live="polite">
+              <span aria-hidden="true">
+                {at + 1}/{pages}
+              </span>
+              <span className="sr-only">
+                {at + 1} of {pages}
+              </span>
             </span>
             <button type="button" onClick={() => step('next')} aria-label={`Next ${PAGE}`} className={arrow}>
               <ChevronRight className="size-4" aria-hidden="true" />
@@ -187,15 +198,15 @@ export function MoreLikeThis({ title }: { title: Title }) {
         )}
       </div>
       <div key={at} className={dir === 'next' ? 'slide-in-next' : dir === 'prev' ? 'slide-in-prev' : undefined}>
-        <SimilarList list={all.slice(at * PAGE, at * PAGE + PAGE)} />
+        <SimilarList list={all.slice(at * PAGE, at * PAGE + PAGE)} similar={similar} />
       </div>
     </section>
   )
 }
 
 /** Similar titles as rows: a small poster, the title and year (or its status, if it's yours), and Add for the rest. */
-function SimilarList({ list }: { list: Similar[] }) {
-  const { add, adding, mine } = useAddSimilar()
+function SimilarList({ list, similar }: { list: Similar[]; similar: ReturnType<typeof useAddSimilar> }) {
+  const { add, adding, mine } = similar
 
   return (
     <ul className="-my-1">
@@ -228,17 +239,17 @@ function SimilarList({ list }: { list: Similar[] }) {
             {!own && (
               <button
                 type="button"
-                onClick={() => void add(s)}
-                disabled={!!state}
+                onClick={() => !state && void add(s)}
+                aria-disabled={!!state || undefined}
                 aria-label={state === 'added' ? `${s.title} added` : `Add ${s.title} to your library`}
-                className="hit grid size-8 flex-none place-items-center rounded-md text-muted transition-colors hover:bg-raised hover:text-fg disabled:hover:bg-transparent"
+                className="hit grid size-8 flex-none place-items-center rounded-md text-muted transition-[color,background-color,transform] duration-150 hover:bg-raised hover:text-fg active:scale-[0.97] aria-disabled:hover:bg-transparent aria-disabled:active:scale-100"
               >
                 {state === 'adding' ? (
-                  <Loader2 className="size-4 animate-spin" />
+                  <Loader2 className="size-4 animate-spin" aria-hidden="true" />
                 ) : state === 'added' ? (
-                  <Check className="size-4 text-good" />
+                  <Check className="size-4 text-good" aria-hidden="true" />
                 ) : (
-                  <Plus className="size-4" />
+                  <Plus className="size-4" aria-hidden="true" />
                 )}
               </button>
             )}

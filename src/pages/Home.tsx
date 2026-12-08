@@ -64,6 +64,10 @@ export function Home() {
   const { data: onboarding } = useOnboarding()
   const [pinIds] = useHomePins()
   const { list: collectionList } = useCollectionList()
+  // Once the empty Home has shown popular picks, it keeps them for this visit: adding the first one shouldn't whisk
+  // the rest away mid-choice. "See your Home" moves on.
+  const [picking, setPicking] = useState(false)
+  if (!picking && !isLoading && !isSample && allItems.length === 0) setPicking(true)
 
   // Also wait for what you've dismissed (so dismissed titles don't flash up and then leave) and for New for you (so it
   // doesn't arrive late and push Pick it back up? over).
@@ -71,32 +75,34 @@ export function Home() {
   if (error)
     return <p className="py-16 text-center text-sm text-bad">{plainError(error, 'Couldn’t load your list. Try reloading the page.')}</p>
 
-  if (!isSample && allItems.length === 0) {
+  if (!isSample && (allItems.length === 0 || picking)) {
     // What they said they track in the setup guide (all of it if they never said).
     const tracked = onboarding?.data?.types ?? ALL_TYPES
+    const started = allItems.length > 0
+    // No Finish setup card here: this page already offers the same next steps.
     return (
-      <div className="space-y-6">
-        <FinishSetupCard />
-        <div className="mx-auto max-w-2xl space-y-8 py-12">
-          <div className="text-center">
-            <h1 className="text-2xl font-semibold tracking-tight text-fg">What do you want to get to?</h1>
-            <p className="mt-2 text-sm text-muted">
-              Your library is empty. Search for a movie, show, game or book, or bring what you already have.
-            </p>
-            <div className="mt-5 flex flex-wrap justify-center gap-2">
+      <div className="mx-auto max-w-2xl space-y-8 py-12">
+        <div className="text-center">
+          <h1 className="text-2xl font-semibold tracking-tight text-fg">{started ? 'Good start' : 'What do you want to get to?'}</h1>
+          <p className="mt-2 text-sm text-muted">
+            {started
+              ? 'Add a few more, or see your Home.'
+              : 'Your library is empty. Search for a movie, show, game or book, or bring what you already have.'}
+          </p>
+          <div className="mt-5 flex flex-wrap justify-center gap-2">
+            {started ? (
+              <button type="button" onClick={() => setPicking(false)} className={clsx(primaryButtonClass, 'gap-2')}>
+                See your Home
+              </button>
+            ) : (
               <SearchButton className={clsx(primaryButtonClass, 'gap-2')} />
-              <Link to="/welcome?step=library" className={clsx(buttonClass, 'gap-2')}>
-                <Import className="size-4" aria-hidden="true" /> Bring your library
-              </Link>
-            </div>
+            )}
+            <Link to="/welcome?step=library" className={clsx(buttonClass, 'gap-2')}>
+              <Import className="size-4" aria-hidden="true" /> Bring your library
+            </Link>
           </div>
-          <section aria-labelledby="popular-heading" className="space-y-3">
-            <h2 id="popular-heading" className="text-lg font-semibold tracking-tight text-fg">
-              Popular picks
-            </h2>
-            <PopularPicks types={tracked} limit={8} />
-          </section>
         </div>
+        <PopularPicks types={tracked} limit={8} heading={<h2 className="text-lg font-semibold tracking-tight text-fg">Popular picks</h2>} />
       </div>
     )
   }
@@ -117,7 +123,10 @@ export function Home() {
   const ready = readyToStart(items).filter((i) => !gone.hidden('ready', i, readySig(i)))
   const stalled = recentlyStalled(items)
   const dealPct = profile.data?.alert_settings?.deep_discount_pct ?? DEFAULT_DEAL_PCT
-  const pinned = pinIds.map((id) => collectionList.find((c) => c.id === id)).filter((c) => !!c)
+  // Pinned collections, each worked out against one shared lookup of the library.
+  const pinnedLists = pinIds.map((id) => collectionList.find((c) => c.id === id)).filter((c) => !!c)
+  const byId = pinnedLists.length ? new Map(items.map((i) => [i.id, i])) : undefined
+  const pinned = pinnedLists.map((c) => ({ c, items: collectionItems(c, items, dealPct, byId) }))
   // Deals: back at a different price (a deeper cut, or a new sale after this one ends).
   const dealSig = (i: UserItem) => {
     const best = i.gamePrice ? cheapest(i.gamePrice) : null
@@ -166,6 +175,11 @@ export function Home() {
           <WeekList upcoming={week} href="/calendar?view=month" filter={typeParam} />
         </div>
       )}
+      {/* Collections pinned from their own page, in the order pinned, after what's going on now; an empty one stays out
+          of the way. */}
+      {pinned.map(({ c, items: list }) => (
+        <PosterRow key={c.id} title={c.name} hint={c.description || undefined} items={list} href={`/collections/${c.id}`} />
+      ))}
       {/* Wide screens: the two short-by-design rows (last 7 days, stalled lately) share a line. The first is only as wide
           as it needs (up to half), so with a title or two each they sit close; with more, the second moves over to make
           room. On their own, either takes the whole line; when one empties, the other slides over (useFlipChildren). */}
@@ -231,16 +245,6 @@ export function Home() {
         href="/collections/default-deals"
         footer={dismissFooter('deals', 'Deals', dealSig)}
       />
-      {/* Collections pinned from their own page, in the order pinned; an empty one stays out of the way. */}
-      {pinned.map((c) => (
-        <PosterRow
-          key={c.id}
-          title={c.name}
-          hint={c.description || undefined}
-          items={collectionItems(c, items, dealPct)}
-          href={`/collections/${c.id}`}
-        />
-      ))}
       {/* The card at the top already says this; the footer note is for after it's closed. */}
       {isSample && !sampleCardOpen && (
         <p className="text-center text-xs text-faint">

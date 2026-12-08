@@ -1,5 +1,5 @@
 // The user setup guide's progress (docs/ONBOARDING-USER.md), saved on the account so it resumes on any device.
-import { useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { MediaType } from '../types'
@@ -50,7 +50,8 @@ export function useOnboarding() {
   return useQuery({
     queryKey: ['onboarding', user?.id],
     enabled: !!user && !!supabase,
-    staleTime: Infinity,
+    // Read again now and then, so progress made on another device turns up here.
+    staleTime: 5 * 60_000,
     queryFn: async () => {
       const { data, error } = await supabase!.from('profiles').select('onboarding').eq('user_id', user!.id).maybeSingle()
       if (error) return { available: false, data: null }
@@ -60,21 +61,36 @@ export function useOnboarding() {
   })
 }
 
-/** Saves a change to the progress (shown at once; written in the background). */
+// Saves go one at a time, each written from what's shown at that moment, so two quick changes (a step and an import
+// count) can't land out of order and undo each other.
+let writes: Promise<unknown> = Promise.resolve()
+
+/** Saves a change to the progress (shown at once; written in the background, in order). */
 export function useSaveOnboarding() {
   const { user } = useAuth()
   const queryClient = useQueryClient()
-  return async (patch: Partial<Onboarding>) => {
-    const key = ['onboarding', user?.id]
-    const before = queryClient.getQueryData<{ available: boolean; data: Onboarding | null }>(key)
-    const next = { ...freshOnboarding(), ...before?.data, ...patch }
-    queryClient.setQueryData(key, { available: true, data: next })
-    const { error } = await supabase!.from('profiles').update({ onboarding: next }).eq('user_id', user!.id)
-    if (error) {
-      queryClient.setQueryData(key, before)
-      throw error
-    }
-  }
+  const userId = user?.id
+  return useCallback(
+    async (patch: Partial<Onboarding>) => {
+      const key = ['onboarding', userId]
+      const shown = queryClient.getQueryData<{ available: boolean; data: Onboarding | null }>(key)
+      queryClient.setQueryData(key, { available: true, data: { ...freshOnboarding(), ...shown?.data, ...patch } })
+      const write = writes.then(async () => {
+        const latest = queryClient.getQueryData<{ available: boolean; data: Onboarding | null }>(key)?.data
+        const { error } = await supabase!.from('profiles').update({ onboarding: latest }).eq('user_id', userId!)
+        if (error) throw error
+      })
+      writes = write.catch(() => undefined)
+      try {
+        await write
+      } catch (err) {
+        // Not saved: show what the account really has (not a guess at what it had before).
+        await queryClient.invalidateQueries({ queryKey: key })
+        throw err
+      }
+    },
+    [queryClient, userId],
+  )
 }
 
 /** Whether the Home card offering to finish the guide should show. */
@@ -92,13 +108,16 @@ export function useOnboardingRedirect() {
   const navigate = useNavigate()
   const { data: progress } = useOnboarding()
   const { data: mustChange } = useMustChangePassword()
-  const { allItems, isSample, isLoading } = useItems()
-  const done = useRef(false)
+  const { allItems, isSample, isLoading, error, fresh } = useItems()
+  // Once per account per visit (signing in as someone else in the same tab counts again).
+  const done = useRef<string | null>(null)
   useEffect(() => {
-    if (done.current || !user || isSample || isLoading || !progress?.available || progress.data || mustChange !== false) return
+    if (!user || done.current === user.id || isSample || isLoading || !progress?.available || progress.data || mustChange !== false) return
+    // Only a library the server says is empty: one that failed to load (or is a copy kept on this device) isn't.
+    if (error || !fresh) return
     if (NO_REDIRECT.includes(pathname) || pathname.startsWith('/join/')) return
     if (allItems.length > 0) return
-    done.current = true
+    done.current = user.id
     navigate('/welcome', { replace: true })
-  }, [user, isSample, isLoading, progress, mustChange, pathname, allItems.length, navigate])
+  }, [user, isSample, isLoading, error, fresh, progress, mustChange, pathname, allItems.length, navigate])
 }

@@ -1,10 +1,8 @@
 import { Link, useLocation } from 'react-router-dom'
 import { LogIn } from 'lucide-react'
-import { useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '../lib/auth'
 import { useSampleCardOpen } from '../lib/sampleCard'
-import { supabase } from '../lib/supabase'
-import { clearOfflineCache } from '../lib/offlineCache'
+import { useSignOut } from '../lib/signOut'
 import { Logo } from './Logo'
 import { NotificationBell } from './NotificationBell'
 import { AccountMenu } from './AccountMenu'
@@ -13,18 +11,13 @@ import { SearchBox } from './SearchBox'
 export function TopBar() {
   const { user, loading } = useAuth()
   const { pathname } = useLocation()
-  const queryClient = useQueryClient()
   // Home's sample card has its own Sign in; one lemon one is enough.
   const cardOpen = useSampleCardOpen()
   const quiet = pathname === '/' && cardOpen
   // Sign-in and joining keep only the logo: no search or Settings to pull you away midway.
   const bare = pathname === '/login' || pathname.startsWith('/join/')
 
-  async function signOut() {
-    await supabase?.auth.signOut()
-    queryClient.clear()
-    void clearOfflineCache()
-  }
+  const signOut = useSignOut()
 
   return (
     <header className="vt-chrome-top sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-line bg-bg/85 px-4 backdrop-blur md:px-6">

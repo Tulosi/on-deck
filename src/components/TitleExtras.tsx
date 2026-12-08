@@ -1,5 +1,5 @@
 // Title page extras: the Trailer button (a dialog with YouTube's privacy-enhanced player, which loads only once it's
-// opened) and the "More like this" row, five at a time (titles in your library show their status; the rest have a
+// opened) and the "More like this" list, five at a time (titles in your library show their status; the rest have a
 // one-tap Add).
 import { useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -147,8 +147,8 @@ function TrailerDialog({ title, videos, onClose }: { title: string; videos: Vide
 const PAGE = 5
 
 /**
- * Under the title page's columns: five similar titles from the title's source, with "Show 5 more" stepping through
- * the rest (then back to the start). Hidden when there are none.
+ * In the title page's side column, with the other reference sections: five similar titles from the title's source, as
+ * a short list, with "Show 5 more" stepping through the rest (then back to the start). Hidden when there are none.
  */
 export function MoreLikeThis({ title }: { title: Title }) {
   const { data } = useExtras(title)
@@ -161,55 +161,27 @@ export function MoreLikeThis({ title }: { title: Title }) {
   const at = page % pages
   const heading = title.mediaType === 'book' ? 'More in this series and by this author' : 'More like this'
   return (
-    <section aria-label={heading} className="mx-auto max-w-6xl space-y-2 px-4 pb-6 md:px-6">
-      <div className="flex items-baseline gap-3">
-        <h2 className="text-base font-semibold tracking-tight text-fg">{heading}</h2>
+    <section aria-label={heading} className="space-y-3">
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 className="text-lg font-semibold tracking-tight text-fg">{heading}</h2>
         {pages > 1 && (
           <button
             type="button"
             onClick={() => setPage(at + 1)}
-            className="hit flex items-center gap-1 text-xs text-faint transition-colors hover:text-fg"
+            className="hit flex shrink-0 items-center gap-1 text-xs text-muted transition-colors hover:text-fg"
           >
             <RefreshCw className="size-3" aria-hidden="true" />
             {at + 1 < pages ? `Show ${Math.min(PAGE, all.length - (at + 1) * PAGE)} more` : 'Start over'}
           </button>
         )}
       </div>
-      <SimilarRow key={at} list={all.slice(at * PAGE, at * PAGE + PAGE)} />
+      <SimilarList key={at} list={all.slice(at * PAGE, at * PAGE + PAGE)} />
     </section>
   )
 }
 
-/**
- * Posters for similar titles: status for titles you have, Add for the rest. They sit dimmed and grey and come into
- * colour on hover or focus. On a phone, where five don't fit, the row scrolls and one poster at a time is in colour: the
- * one at the left edge, moving along to the last as you reach the end.
- */
-function SimilarRow({ list }: { list: Similar[] }) {
-  const row = useRef<HTMLUListElement>(null)
-  const [lit, setLit] = useState<number | null>(null)
-  const measure = () => {
-    const el = row.current
-    if (!el || el.scrollWidth <= el.clientWidth + 1) return setLit(null) // everything fits: hover does it
-    // The spot that's in colour slides from the first poster's place to the last one's as the row scrolls, so the
-    // last posters (which can't reach the left edge) get their turn too.
-    const pad = parseFloat(getComputedStyle(el).paddingLeft)
-    const first = el.children[0].getBoundingClientRect().width
-    const progress = el.scrollLeft / (el.scrollWidth - el.clientWidth)
-    const spot = el.getBoundingClientRect().left + pad + progress * (el.clientWidth - 2 * pad - first)
-    let best = 0
-    let gap = Infinity
-    Array.from(el.children).forEach((c, i) => {
-      const d = Math.abs(c.getBoundingClientRect().left - spot)
-      if (d < gap) [best, gap] = [i, d]
-    })
-    setLit(best)
-  }
-  useEffect(() => {
-    measure()
-    addEventListener('resize', measure)
-    return () => removeEventListener('resize', measure)
-  }, [])
+/** Similar titles as rows: a small poster, the title and year (or its status, if it's yours), and Add for the rest. */
+function SimilarList({ list }: { list: Similar[] }) {
   const { allItems } = useItems()
   const addTitle = useAddTitle()
   const queryClient = useQueryClient()
@@ -261,41 +233,45 @@ function SimilarRow({ list }: { list: Similar[] }) {
   }
 
   return (
-    <ul ref={row} onScroll={measure} className="no-scrollbar -mx-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0">
-      {list.map((s, i) => {
+    <ul className="-my-1">
+      {list.map((s) => {
         const k = similarKey(s)
         const own = mine.get(k)
         const state = adding[k]
         const href = own ? `/title/${own.title.id}` : previewPath(s.mediaType, s.source, s.sourceId)
+        const meta = s.note ?? s.year
         return (
-          <li key={k} data-lit={lit === i || undefined} className="group/poster relative w-28 flex-none snap-start sm:w-32 lg:w-36">
-            <Link to={href} className="group block">
-              <div className="aspect-[2/3] overflow-hidden rounded-lg border border-line bg-raised brightness-[.45] grayscale transition-[filter,border-color] duration-200 group-focus-within/poster:brightness-100 group-focus-within/poster:grayscale-0 group-hover/poster:brightness-100 group-hover/poster:grayscale-0 group-hover:border-fg/40 group-data-lit/poster:brightness-100 group-data-lit/poster:grayscale-0">
+          <li key={k} className="flex items-center gap-3 py-1">
+            <Link to={href} className="group flex min-w-0 flex-1 items-center gap-3">
+              <div className="aspect-[2/3] w-10 flex-none overflow-hidden rounded border border-line bg-raised transition-colors group-hover:border-fg/40">
                 <img src={s.posterUrl} alt="" loading="lazy" decoding="async" className="size-full object-cover" />
               </div>
-              <p className="mt-1 truncate text-xs text-faint transition-colors duration-200 group-hover:underline group-focus-within/poster:text-fg group-hover/poster:text-fg group-data-lit/poster:text-fg">
-                {s.title}
-              </p>
-              <p className="truncate font-mono text-xs text-faint/70 transition-colors duration-200 group-focus-within/poster:text-muted group-hover/poster:text-muted group-data-lit/poster:text-muted">
-                {s.note ?? s.year ?? ''}
-              </p>
+              <div className="min-w-0">
+                <p className="truncate text-sm text-fg group-hover:underline">{s.title}</p>
+                <p className="truncate text-xs text-muted">
+                  {own ? (
+                    <>
+                      {statusLabel(own.progress, own.title.mediaType)}
+                      {meta ? <span className="text-faint"> · {meta}</span> : null}
+                    </>
+                  ) : (
+                    meta
+                  )}
+                </p>
+              </div>
             </Link>
-            {own ? (
-              <span className="pointer-events-none absolute top-1.5 left-1.5 max-w-[calc(100%-0.75rem)] truncate rounded bg-black/75 px-1.5 py-0.5 text-xs text-white opacity-50 transition-opacity group-focus-within/poster:opacity-100 group-hover/poster:opacity-100 group-data-lit/poster:opacity-100">
-                {statusLabel(own.progress, own.title.mediaType)}
-              </span>
-            ) : (
+            {!own && (
               <button
                 type="button"
                 onClick={() => void add(s)}
                 disabled={!!state}
                 aria-label={state === 'added' ? `${s.title} added` : `Add ${s.title} to your library`}
-                className="hit absolute top-1.5 right-1.5 grid size-9 place-items-center rounded-full bg-black/65 text-white shadow transition-[color,background-color,opacity] opacity-50 group-focus-within/poster:opacity-100 group-hover/poster:opacity-100 group-data-lit/poster:opacity-100 hover:bg-accent hover:text-accent-fg disabled:hover:bg-black/65 disabled:hover:text-white"
+                className="hit grid size-8 flex-none place-items-center rounded-md text-muted transition-colors hover:bg-raised hover:text-fg disabled:hover:bg-transparent"
               >
                 {state === 'adding' ? (
                   <Loader2 className="size-4 animate-spin" />
                 ) : state === 'added' ? (
-                  <Check className="size-4" />
+                  <Check className="size-4 text-good" />
                 ) : (
                   <Plus className="size-4" />
                 )}

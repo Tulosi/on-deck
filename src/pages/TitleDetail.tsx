@@ -518,6 +518,7 @@ export function TitleBody({
           {!isSample && supportsWhereToWatch(title.mediaType) && <WhereToWatch title={title} />}
           {title.mediaType === 'game' && (!isSample || item.gamePrice) && <GamePrices item={item} />}
           {!isSample && !preview && <CollectionPicker item={item} />}
+          <MoreLikeThis title={title} />
           {!isSample && onRemove && (
             <div>
               <button
@@ -532,7 +533,6 @@ export function TitleBody({
           )}
         </aside>
       </div>
-      <MoreLikeThis title={title} />
     </div>
   )
 }

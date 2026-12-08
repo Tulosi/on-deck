@@ -1,5 +1,5 @@
 import { Link, useLocation } from 'react-router-dom'
-import { LogIn, LogOut, Settings } from 'lucide-react'
+import { LogIn } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '../lib/auth'
 import { useSampleCardOpen } from '../lib/sampleCard'
@@ -7,9 +7,8 @@ import { supabase } from '../lib/supabase'
 import { clearOfflineCache } from '../lib/offlineCache'
 import { Logo } from './Logo'
 import { NotificationBell } from './NotificationBell'
+import { AccountMenu } from './AccountMenu'
 import { SearchBox } from './SearchBox'
-
-const iconButton = 'hit grid size-9 place-items-center rounded-full text-muted hover:bg-raised hover:text-fg'
 
 export function TopBar() {
   const { user, loading } = useAuth()
@@ -37,22 +36,10 @@ export function TopBar() {
       {!bare && pathname !== '/search' && <SearchBox />}
 
       <div className="ml-auto flex items-center gap-1">
-        <Link to="/settings" className={`${iconButton} md:hidden`} aria-label="Settings" hidden={bare}>
-          <Settings className="size-[18px]" />
-        </Link>
-
         {user ? (
           <>
             <NotificationBell />
-            <span
-              title={user.email}
-              className="ml-1 hidden size-8 place-items-center rounded-full bg-raised font-mono text-xs font-semibold text-accent-ink uppercase sm:grid"
-            >
-              {user.email?.[0] ?? '?'}
-            </span>
-            <button type="button" onClick={signOut} className={iconButton} aria-label="Sign out" title="Sign out">
-              <LogOut className="size-[18px]" />
-            </button>
+            <AccountMenu email={user.email ?? ''} onSignOut={() => void signOut()} />
           </>
         ) : (
           // Signed out: the sample-data note lives here instead of in a banner under the bar (it took a row of

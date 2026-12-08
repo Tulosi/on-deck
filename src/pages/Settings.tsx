@@ -14,6 +14,7 @@ import { useTheme, type Theme } from '../lib/theme'
 import { useSlidingIndicator } from '../lib/useSlidingIndicator'
 import { inputClass, LoadingRow, Section } from './settingsParts'
 import { Connections } from './SettingsConnections'
+import { AccountSection } from './SettingsAccount'
 import { DefaultCollectionsSection, NotificationsSection } from './SettingsNotifications'
 import { Bone, BoneText, Loading } from '../components/Skeleton'
 
@@ -341,6 +342,7 @@ function PhoneTabsSection({ open }: { open: boolean }) {
 }
 
 const JUMPS: [id: string, label: string][] = [
+  ['account', 'Account'],
   ['accounts', 'Connections'],
   ['region', 'Region'],
   ['streaming', 'Streaming'],
@@ -469,6 +471,7 @@ export function Settings() {
               ))}
             </ul>
           </nav>
+          <AccountSection />
           <Section bare id="accounts" title="Connections" description="Link your media servers, Steam and GOG. Each one is optional.">
             <Connections />
           </Section>

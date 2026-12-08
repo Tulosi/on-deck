@@ -4,12 +4,12 @@ import { createPortal } from 'react-dom'
 import { Link, useLocation } from 'react-router-dom'
 import clsx from 'clsx'
 import { collectionIcon } from './collectionIcon'
-import { NotebookText, Archive, Layers, MoreHorizontal, Settings, ShieldCheck, SlidersHorizontal, X } from 'lucide-react'
+import { Archive, Layers, MoreHorizontal, Settings, ShieldCheck, SlidersHorizontal, X } from 'lucide-react'
 import { adminTabsFor, useRole } from '../lib/roles'
 import { useCollectionList } from '../lib/collections'
 import { ordered, useNavFolds, useNavLayout } from '../lib/navLayout'
 import { FoldButton } from './Sidebar'
-import { NAV_KEYS, navItem, tabsFrom, type NavItem, type NavKey } from './nav'
+import { moreFrom, navItem, tabsFrom, type NavItem, type NavKey } from './nav'
 
 /**
  * Swipe-down-to-close for the More sheet. Follows the finger 1:1 downward (with resistance upward), closes
@@ -65,8 +65,9 @@ function useIsActive() {
   }
 }
 
-/** Sheet above the tab bar: everything not in the bar, your collections, and Settings. */
-function MoreSheet({ keys, logbook, onClose }: { keys: NavKey[]; logbook: boolean; onClose: () => void }) {
+/** Sheet above the tab bar: everything not in the bar, in your order (Collections with your collections under it),
+ *  then Archive, Admin and Settings. */
+function MoreSheet({ keys, onClose }: { keys: NavKey[]; onClose: () => void }) {
   const panel = useDialog<HTMLDivElement>(true, onClose)
   const drag = useSheetDrag(panel, onClose)
   const isActive = useIsActive()
@@ -108,62 +109,63 @@ function MoreSheet({ keys, logbook, onClose }: { keys: NavKey[]; logbook: boolea
         </div>
         <div className="space-y-0.5 p-2">
           {keys.map((k) => {
+            // Collections comes with its own collections under it (folding, as in the sidebar).
+            if (k === 'collections')
+              return (
+                <div key={k} className="space-y-0.5">
+                  <div className="flex items-center gap-1">
+                    <Link
+                      to="/collections"
+                      onClick={onClose}
+                      className={clsx(
+                        row,
+                        'flex-1',
+                        pathname === '/collections' || (!colsOpen && pathname.startsWith('/collections/'))
+                          ? 'bg-raised text-fg'
+                          : 'text-muted',
+                      )}
+                    >
+                      <Layers className="size-[18px]" strokeWidth={1.75} /> Collections
+                    </Link>
+                    <FoldButton open={colsOpen} label="Collections" controls="sheet-collections" onClick={() => fold('collections')} />
+                  </div>
+                  <div id="sheet-collections" className="space-y-0.5">
+                    {colsOpen &&
+                      colOrder.map((id) => {
+                        const c = byId.get(id)!
+                        const Icon = collectionIcon(c)
+                        const active = pathname === `/collections/${id}`
+                        return (
+                          <Link
+                            key={id}
+                            to={`/collections/${id}`}
+                            onClick={onClose}
+                            className={clsx(row, 'pl-8', active ? 'bg-raised text-fg' : 'text-muted')}
+                          >
+                            <Icon className="size-4 shrink-0" strokeWidth={1.75} /> <span className="truncate">{c.name}</span>
+                          </Link>
+                        )
+                      })}
+                  </div>
+                </div>
+              )
             const item = navItem(k)
             const Icon = item.icon
             const active = isActive(item)
             return (
-              <Link key={k} to={hrefOf(item)} onClick={onClose} className={clsx(row, active ? 'bg-raised text-fg' : 'text-muted')}>
+              <Link
+                key={k}
+                to={hrefOf(item)}
+                onClick={onClose}
+                aria-current={active ? 'page' : undefined}
+                className={clsx(row, active ? 'bg-raised text-fg' : 'text-muted')}
+              >
                 <Icon className={clsx('size-[18px]', active && 'text-accent-ink')} strokeWidth={1.75} /> {item.label}
               </Link>
             )
           })}
         </div>
-        {/* Collections, below a divider (as in the sidebar) */}
         <div className="space-y-0.5 border-t border-line p-2">
-          <div className="flex items-center gap-1">
-            <Link
-              to="/collections"
-              onClick={onClose}
-              className={clsx(
-                row,
-                'flex-1',
-                pathname === '/collections' || (!colsOpen && pathname.startsWith('/collections/')) ? 'bg-raised text-fg' : 'text-muted',
-              )}
-            >
-              <Layers className="size-[18px]" strokeWidth={1.75} /> Collections
-            </Link>
-            <FoldButton open={colsOpen} label="Collections" controls="sheet-collections" onClick={() => fold('collections')} />
-          </div>
-          <div id="sheet-collections" className="space-y-0.5">
-            {colsOpen &&
-              colOrder.map((id) => {
-                const c = byId.get(id)!
-                const Icon = collectionIcon(c)
-                const active = pathname === `/collections/${id}`
-                return (
-                  <Link
-                    key={id}
-                    to={`/collections/${id}`}
-                    onClick={onClose}
-                    className={clsx(row, 'pl-8', active ? 'bg-raised text-fg' : 'text-muted')}
-                  >
-                    <Icon className="size-4 shrink-0" strokeWidth={1.75} /> <span className="truncate">{c.name}</span>
-                  </Link>
-                )
-              })}
-          </div>
-        </div>
-        <div className="space-y-0.5 border-t border-line p-2">
-          {logbook && (
-            <Link
-              to="/logbook"
-              onClick={onClose}
-              aria-current={pathname === '/logbook' ? 'page' : undefined}
-              className={clsx(row, pathname === '/logbook' ? 'bg-raised text-fg' : 'text-muted')}
-            >
-              <NotebookText className="size-[18px]" strokeWidth={1.75} /> Logbook
-            </Link>
-          )}
           <Link to="/library?archived=only" onClick={onClose} className={clsx(row, 'text-muted')}>
             <Archive className="size-[18px]" strokeWidth={1.75} /> Archive
           </Link>
@@ -194,8 +196,8 @@ export function BottomNav() {
   const [more, setMore] = useState(false)
   const { pathname, search } = useLocation()
   const tabs = tabsFrom(layout.tabs)
-  // Collections and Logbook have their own places in the sheet (below the dividers).
-  const rest = NAV_KEYS.filter((k) => !tabs.includes(k) && k !== 'collections' && k !== 'logbook')
+  // Everything not in the bar, in your order (Settings → Navigation).
+  const rest = moreFrom(tabs, layout.more)
 
   // Close the sheet whenever the page changes.
   useEffect(() => setMore(false), [pathname, search])
@@ -211,7 +213,7 @@ export function BottomNav() {
 
   return (
     <>
-      {more && <MoreSheet keys={rest} logbook={!tabs.includes('logbook')} onClose={() => setMore(false)} />}
+      {more && <MoreSheet keys={rest} onClose={() => setMore(false)} />}
       <nav className="vt-chrome-tabs fixed inset-x-0 bottom-0 z-50 flex border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
         {tabs.map((k) => {
           const item = navItem(k)

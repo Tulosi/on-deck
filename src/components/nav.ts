@@ -52,6 +52,13 @@ export const MAX_TABS = 5
 /** Home on the left, then the four media types (in the sidebar's default order); Library, Calendar and Collections live under More. */
 export const DEFAULT_TABS: NavKey[] = ['home', 'tv', 'movie', 'game', 'book']
 
+/** The pages under More (not in the tab bar), in your saved order; new ones join at the end. */
+export function moreFrom(tabs: NavKey[], saved: string[] | undefined): NavKey[] {
+  const rest = NAV_KEYS.filter((k) => !tabs.includes(k))
+  const known = (saved ?? []).filter((k): k is NavKey => (rest as string[]).includes(k))
+  return [...known, ...rest.filter((k) => !known.includes(k))]
+}
+
 /** The chosen tabs (saved order, known keys, at most MAX_TABS), or the default. */
 export function tabsFrom(saved: string[] | undefined): NavKey[] {
   const valid = (saved ?? []).filter((k): k is NavKey => (NAV_KEYS as readonly string[]).includes(k))

@@ -3,6 +3,7 @@
 //   main: Home · Library (with its types) · Calendar (key 'waitlist')      types: order of Movies / TV / Games / Books
 //   collections: your collections, below the divider
 //   tabs: the phone tab bar's chosen tabs, in order (the rest go under More)
+//   more: the order of the pages under More (those not in the tab bar)
 //   hidden: default collections the user has hidden (Waitlist, Early Access, Deals)
 //   collapsed: nav groups folded shut (any line with links under it: 'library', 'collections')
 //   pinned: collections shown on Home as rows, in the order they were pinned
@@ -13,7 +14,7 @@ import type { MediaType } from '../types'
 import { useAuth } from './auth'
 import { useProfile, useUpdateProfile } from './integrations'
 
-export type Section = 'main' | 'types' | 'collections' | 'tabs' | 'hidden' | 'collapsed' | 'pinned'
+export type Section = 'main' | 'types' | 'collections' | 'tabs' | 'more' | 'hidden' | 'collapsed' | 'pinned'
 export type NavLayout = Partial<Record<Section, string[]>>
 
 export const DEFAULT_MAIN = ['home', 'library', 'waitlist']
@@ -59,7 +60,7 @@ const LOCAL_QUERY = ['nav-layout-local']
  * profile when signed in, a local entry when signed out), so the sidebar, tab bar and Settings all update
  * together the moment anything moves.
  */
-export function useNavLayout(): [NavLayout, (section: Section, order: string[]) => void] {
+export function useNavLayout(): [NavLayout, (section: Section, order: string[]) => void, (patch: NavLayout) => void] {
   const { user } = useAuth()
   const profile = useProfile()
   const update = useUpdateProfile()
@@ -68,8 +69,9 @@ export function useNavLayout(): [NavLayout, (section: Section, order: string[]) 
 
   const layout: NavLayout = user ? ((profile.data?.nav_layout as NavLayout | undefined) ?? {}) : (local.data ?? {})
 
-  const save = (section: Section, order: string[]) => {
-    const next = { ...layout, [section]: order }
+  // Several sections at once (Reset): one write, so the second doesn't undo the first.
+  const saveMany = (patch: NavLayout) => {
+    const next = { ...layout, ...patch }
     if (!user) {
       queryClient.setQueryData(LOCAL_QUERY, next)
       try {
@@ -83,7 +85,8 @@ export function useNavLayout(): [NavLayout, (section: Section, order: string[]) 
     queryClient.setQueryData(['profile', user.id], (p: Record<string, unknown> | undefined) => (p ? { ...p, nav_layout: next } : p))
     void update({ nav_layout: next })
   }
-  return [layout, save]
+  const save = (section: Section, order: string[]) => saveMany({ [section]: order })
+  return [layout, save, saveMany]
 }
 
 /**

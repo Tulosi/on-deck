@@ -22,7 +22,15 @@ const TECHNICAL = /^[a-z0-9]+(_[a-z0-9]+)+$|PGRST|violates|column|relation|synta
  * known network, sign-in and database messages are rewritten; anything else technical becomes `fallback`.
  */
 export function plainError(err: unknown, fallback = 'Something went wrong. Try again.'): string {
-  const raw = err instanceof Error ? err.message : typeof err === 'string' ? err : ''
+  // Supabase's database errors are plain objects with a message, not Error instances.
+  const raw =
+    err instanceof Error
+      ? err.message
+      : typeof err === 'string'
+        ? err
+        : err && typeof err === 'object' && typeof (err as { message?: unknown }).message === 'string'
+          ? (err as { message: string }).message
+          : ''
   if (!raw) return fallback
   const integration = friendlyError(raw)
   if (integration !== raw) return integration

@@ -300,6 +300,7 @@ export function useSaver(item: UserItem) {
       return true
     } catch (err) {
       failed.current = { patch, onSaved }
+      console.error('Couldn’t save', patch, err) // the full database error, for troubleshooting
       setError(`${plainError(err, 'Couldn’t save that change.')} It’s been put back.`)
       return false
     } finally {

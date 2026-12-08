@@ -4,6 +4,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { BookOpen, Check, Clapperboard, FileUp, Loader2, Search, X } from 'lucide-react'
 import { PageHeader } from '../components/PageHeader'
+import { BackToGuide, GUIDE, useCountForGuide, useFromGuide } from '../components/GuideReturn'
 import { labelClass } from '../components/trackingParts'
 import { useAuth } from '../lib/auth'
 import { historyKey } from '../lib/history'
@@ -210,6 +211,8 @@ export function ImportFile() {
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const input = useRef<HTMLInputElement>(null)
+  const fromGuide = useFromGuide()
+  const countForGuide = useCountForGuide()
 
   const [fileError, setFileError] = useState<string | null>(null)
   const [reading, setReading] = useState(false)
@@ -271,7 +274,7 @@ export function ImportFile() {
       const read = await readExport(file)
       if (!read.entries.length) throw new Error('empty_file')
       setService(read.service)
-      if (read.service !== raw) navigate(`/import-file/${read.service}`, { replace: true })
+      if (read.service !== raw) navigate(`/import-file/${read.service}${fromGuide ? '?from=welcome' : ''}`, { replace: true })
       setResults(new Map())
       setMatched(0)
       setPicks({})
@@ -361,6 +364,7 @@ export function ImportFile() {
     })
     setProgress(null)
     setResult(r)
+    countForGuide(service, r.added)
     // What went in is now in the library: untick it so a second press doesn't repeat it.
     const failed = new Set(r.failed.map((f) => f.key))
     setToggled((t) => ({ ...t, ...Object.fromEntries(plans.filter((p) => !failed.has(p.entry.key)).map((p) => [p.entry.key, false])) }))
@@ -387,6 +391,7 @@ export function ImportFile() {
     setUndoing(true)
     try {
       await undoImport(result.undo)
+      countForGuide(service, -result.added)
       setResult(null)
       setToggled({})
       toast({ message: `Took the import back: ${result.added + result.updated} titles as they were.` })
@@ -404,7 +409,7 @@ export function ImportFile() {
   if (!entries) {
     return (
       <div className="max-w-2xl">
-        <PageHeader title={`Import from ${meta.name}`} />
+        <PageHeader title={`Import from ${meta.name}`}>{fromGuide && <BackToGuide />}</PageHeader>
         <section
           className={clsx(card, 'space-y-4 p-5 transition-colors', dragging && 'border-accent bg-accent/5')}
           onDragOver={(ev) => {
@@ -473,6 +478,7 @@ export function ImportFile() {
   return (
     <div className="max-w-3xl space-y-4 pb-28">
       <PageHeader title={`Import from ${meta.name}`} meta={`${entries.length} in your file`}>
+        {fromGuide && <BackToGuide />}
         <button
           type="button"
           onClick={() => input.current?.click()}
@@ -746,9 +752,15 @@ export function ImportFile() {
               ) : null}
               .
               {result.failed.length ? <span className="text-bad"> {result.failed.length} couldn’t be imported (listed above).</span> : null}{' '}
-              <Link to="/logbook" className="text-accent-ink hover:underline">
-                Open Logbook
-              </Link>
+              {fromGuide ? (
+                <Link to={GUIDE} className="text-accent-ink hover:underline">
+                  Back to setup
+                </Link>
+              ) : (
+                <Link to="/logbook" className="text-accent-ink hover:underline">
+                  Open Logbook
+                </Link>
+              )}
               {result.added + result.updated > 0 && (
                 <>
                   {' '}

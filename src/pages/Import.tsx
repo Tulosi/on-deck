@@ -10,6 +10,7 @@ import { fetchCandidates, fetchSkips, importCandidates, type Candidate, type Imp
 import { useItems } from '../lib/library'
 import { useSlidingIndicator } from '../lib/useSlidingIndicator'
 import { jfName } from '../lib/jfName'
+import { BackToGuide, GUIDE, useCountForGuide, useFromGuide } from '../components/GuideReturn'
 
 const sourceName = (s: ImportSource) => (s === 'jellyfin' ? jfName() : s === 'steam' ? 'Steam' : s === 'gog' ? 'GOG' : 'Plex')
 const btn = 'flex h-8 items-center gap-1.5 rounded-md border border-line px-3 text-xs text-fg hover:border-accent disabled:opacity-50'
@@ -92,6 +93,8 @@ export function ImportPage() {
     staleTime: 5 * 60_000,
   })
   const skips = useQuery({ queryKey: ['import-skips', user?.id], enabled: !!user, queryFn: fetchSkips })
+  const fromGuide = useFromGuide()
+  const countForGuide = useCountForGuide()
 
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
   // Section headings stick just under the top bar (3.5rem) and the controls row, whose height varies
@@ -163,6 +166,7 @@ export function ImportPage() {
     const r = await importCandidates(user!.id, chosen, notChosen, (done, total) => setProgress({ done, total }))
     setProgress(null)
     setResult(r)
+    countForGuide(source, r.added)
     // Anything that failed stays ticked, so "Add" right away retries just those.
     setSelected(new Set(r.failed.map((f) => f.key)))
     await Promise.all([
@@ -188,7 +192,9 @@ export function ImportPage() {
   const count = [...sel].filter((k) => !inLibrary.has(k)).length
   return (
     <div className="pb-24">
-      <PageHeader title={`Import from ${sourceName(source)}`} meta={cands.data ? `${pickable.length} to pick from` : undefined} />
+      <PageHeader title={`Import from ${sourceName(source)}`} meta={cands.data ? `${pickable.length} to pick from` : undefined}>
+        {fromGuide && <BackToGuide />}
+      </PageHeader>
 
       <div className="mb-5 flex items-start gap-3 rounded-lg border border-accent/50 bg-accent/5 px-4 py-3">
         <Sparkles className="mt-0.5 size-4 shrink-0 text-accent-ink" />
@@ -376,9 +382,15 @@ export function ImportPage() {
                   ''
                 )}
                 .{' '}
-                <Link to="/library" className="text-accent-ink hover:underline">
-                  Open Library
-                </Link>
+                {fromGuide ? (
+                  <Link to={GUIDE} className="text-accent-ink hover:underline">
+                    Back to setup
+                  </Link>
+                ) : (
+                  <Link to="/library" className="text-accent-ink hover:underline">
+                    Open Library
+                  </Link>
+                )}
               </p>
             ) : (
               <p className="text-sm text-muted">

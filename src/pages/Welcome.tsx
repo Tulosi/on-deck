@@ -14,12 +14,14 @@ import { freshOnboarding, stepsFor, useOnboarding, useSaveOnboarding, type Guide
 import { plainError } from '../lib/errors'
 import { RegionSection, StreamingSection } from './Settings'
 import { PushControls } from './SettingsNotifications'
+import { GuideConnections } from './SettingsConnections'
 import { buttonClass, primaryButtonClass } from './settingsParts'
 import { Bone, Loading } from '../components/Skeleton'
 
 const LABEL: Record<GuideStep, string> = {
   types: 'What you track',
   watch: 'Where you watch',
+  library: 'Bring your library',
   notify: 'Stay in the loop',
   done: 'Done',
 }
@@ -121,7 +123,8 @@ export function Welcome() {
           </ol>
         </nav>
 
-        <div className="max-w-xl min-w-0 space-y-6">
+        {/* Bring your library holds Settings' connection cards, which want the full width. */}
+        <div className={clsx('min-w-0 space-y-6', at !== 'library' && 'max-w-xl')}>
           {at !== 'done' && (
             <p className="text-xs text-faint md:hidden">
               Step {index + 1} of {steps.length - 1}
@@ -129,6 +132,7 @@ export function Welcome() {
           )}
           {at === 'types' && <TypesStep heading={heading} types={o.types} onChange={(types) => void go({ types })} />}
           {at === 'watch' && <WatchStep heading={heading} />}
+          {at === 'library' && <LibraryStep heading={heading} o={o} />}
           {at === 'notify' && <NotifyStep heading={heading} />}
           {at === 'done' && <DoneStep heading={heading} o={o} />}
 
@@ -175,7 +179,7 @@ function Heading({ heading, title, children }: { heading: RefObject<HTMLHeadingE
       <h1 ref={heading} tabIndex={-1} className="text-2xl font-semibold tracking-tight text-fg outline-none">
         {title}
       </h1>
-      <p className="text-pretty text-muted">{children}</p>
+      <p className="max-w-xl text-pretty text-muted">{children}</p>
     </div>
   )
 }
@@ -237,6 +241,46 @@ function WatchStep({ heading }: { heading: RefObject<HTMLHeadingElement | null> 
   )
 }
 
+/** What each source's count is called on the guide (the keys useCountForGuide saves under). */
+const SOURCE_NAME: Record<string, string> = {
+  plex: 'Plex',
+  jellyfin: 'Jellyfin or Emby',
+  steam: 'Steam',
+  gog: 'GOG',
+  letterboxd: 'Letterboxd',
+  imdb: 'IMDb',
+  goodreads: 'Goodreads',
+  storygraph: 'StoryGraph',
+}
+
+function LibraryStep({ heading, o }: { heading: RefObject<HTMLHeadingElement | null>; o: Onboarding }) {
+  const added = Object.entries(o.imported).filter(([, n]) => n > 0)
+  return (
+    <>
+      <Heading heading={heading} title="Bring your library">
+        Start with what you already have. Connect a media server or game store, or bring a file from another tracker. You pick what goes in
+        before anything is added, and all of it is optional.
+      </Heading>
+      {added.length > 0 && (
+        <p role="status" className="flex items-start gap-2 text-sm text-fg">
+          <Check className="mt-0.5 size-4 shrink-0 text-good" aria-hidden="true" />
+          <span>
+            Added so far:{' '}
+            {added.map(([s, n], i) => (
+              <span key={s}>
+                {i > 0 && ', '}
+                {SOURCE_NAME[s] ?? s} <span className="tabular-nums">{n}</span>
+              </span>
+            ))}
+            .
+          </span>
+        </p>
+      )}
+      <GuideConnections types={o.types} />
+    </>
+  )
+}
+
 function NotifyStep({ heading }: { heading: RefObject<HTMLHeadingElement | null> }) {
   return (
     <>
@@ -255,7 +299,9 @@ function DoneStep({ heading, o }: { heading: RefObject<HTMLHeadingElement | null
   const push = usePush()
   const services = profile.data?.streaming_services?.length ?? 0
   const watch = o.types.includes('movie') || o.types.includes('tv')
+  const brought = Object.values(o.imported).reduce((a, n) => a + n, 0)
   const summary = [
+    brought > 0 && `${brought} ${brought === 1 ? 'title' : 'titles'} brought in`,
     watch && services > 0 && `${services} streaming ${services === 1 ? 'service' : 'services'}`,
     push.enabled && 'notifications on this device',
   ].filter(Boolean) as string[]

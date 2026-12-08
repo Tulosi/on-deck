@@ -8,7 +8,7 @@ import { supabase } from './supabase'
 import { useItems } from './library'
 import { useMustChangePassword } from '../components/NewPasswordGate'
 
-export type GuideStep = 'types' | 'watch' | 'notify' | 'done'
+export type GuideStep = 'types' | 'watch' | 'library' | 'notify' | 'done'
 
 export interface Onboarding {
   /** What the person tracks: only shapes which steps the guide shows. */
@@ -17,16 +17,25 @@ export interface Onboarding {
   skipped: GuideStep[]
   finishedAt: string | null
   dismissedAt: string | null
+  /** Titles added per source from Bring your library (plex, steam, letterboxd…). */
+  imported: Record<string, number>
 }
 
 export const ALL_TYPES: MediaType[] = ['movie', 'tv', 'game', 'book']
 
-export const freshOnboarding = (): Onboarding => ({ types: ALL_TYPES, step: 'types', skipped: [], finishedAt: null, dismissedAt: null })
+export const freshOnboarding = (): Onboarding => ({
+  types: ALL_TYPES,
+  step: 'types',
+  skipped: [],
+  finishedAt: null,
+  dismissedAt: null,
+  imported: {},
+})
 
 /** The guide's steps for what they track: Where you watch only for movies or TV. */
 export function stepsFor(types: MediaType[]): GuideStep[] {
   const watch = types.includes('movie') || types.includes('tv')
-  return ['types', ...(watch ? (['watch'] as const) : []), 'notify', 'done']
+  return ['types', ...(watch ? (['watch'] as const) : []), 'library', 'notify', 'done']
 }
 
 /**

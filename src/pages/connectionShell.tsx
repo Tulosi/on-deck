@@ -6,6 +6,7 @@ import { Check, ChevronDown, Plus, X } from 'lucide-react'
 import clsx from 'clsx'
 import { buttonClass, primaryButtonClass } from './settingsParts'
 import { ago } from '../components/SyncLine'
+import { GUIDE, guideLink } from '../components/GuideReturn'
 import { Bone, BoneText, Loading } from '../components/Skeleton'
 
 export type ConnId = 'plex' | 'jellyfin' | 'emby' | 'steam' | 'gog'
@@ -189,6 +190,9 @@ export function ConnectionItem({
   children?: ReactNode
 }) {
   const f = useFold()
+  const { pathname } = useLocation()
+  // Opened from the setup guide, an import comes back to it.
+  const importTo = state.kind === 'connected' ? guideLink(state.importTo, pathname === GUIDE) : ''
   const isOpen = f.isOpen(id) && state.kind !== 'loading' && state.kind !== 'blocked'
   const connected = state.kind === 'connected'
   const blocked = state.kind === 'blocked'
@@ -283,7 +287,7 @@ export function ConnectionItem({
       <div className="mt-3 hidden h-9 gap-2 lg:flex">
         {connected ? (
           <>
-            <Link to={state.importTo} aria-label={`Import from ${name}`} className={clsx(buttonClass, btn)}>
+            <Link to={importTo} aria-label={`Import from ${name}`} className={clsx(buttonClass, btn)}>
               Import
             </Link>
             <button
@@ -328,7 +332,7 @@ export function ConnectionItem({
             <div className="border-t border-line bg-bg/40 px-4 py-4 lg:mt-3 lg:bg-transparent lg:px-0 lg:pt-3 lg:pb-0">
               {connected ? (
                 <div className="space-y-3">
-                  <Link to={state.importTo} className={clsx(primaryButtonClass, 'w-fit lg:hidden')}>
+                  <Link to={importTo} className={clsx(primaryButtonClass, 'w-fit lg:hidden')}>
                     Import from {name}
                   </Link>
                   <div className="space-y-3 border-t border-line pt-3 lg:border-t-0 lg:pt-0">{children}</div>

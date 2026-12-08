@@ -5,8 +5,11 @@ import { supabase } from './supabase'
 const OPENID = 'https://steamcommunity.com/openid/login'
 const ID_SELECT = 'http://specs.openid.net/auth/2.0/identifier_select'
 
-/** Where Steam sends the user back to (the Settings page) — must start with the realm. */
-const returnTo = () => `${window.location.origin}${import.meta.env.BASE_URL}settings?steam=callback`
+/** Where Steam sends the user back to (Settings, or the setup guide when it started there): must start with the realm. */
+const returnTo = () => {
+  const page = window.location.pathname.endsWith('/welcome') ? 'welcome' : 'settings'
+  return `${window.location.origin}${import.meta.env.BASE_URL}${page}?steam=callback`
+}
 
 /** Sends the browser to Steam's sign-in page. */
 export function startSteamLogin() {

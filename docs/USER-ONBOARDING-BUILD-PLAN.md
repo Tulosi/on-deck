@@ -36,6 +36,12 @@ account never sees it.
   with what it brings. **Connect** / **Import** opens the existing page with `?from=welcome`; finishing or cancelling
   there comes back to the guide, with a tick and a count on that row.
 - Rows already connected show as done. Goodreads only when book search is set up.
+- **Built:** the step reuses Settings' connection cards, so Plex, Jellyfin, Emby, Steam and GOG are connected right
+  in the guide (Steam's sign-in comes back to `/welcome`). Their Import, and the file imports, open with
+  `?from=welcome`: a "Back to setup" button there, and what was added is counted in `onboarding.imported`, shown as
+  "Added so far" on the step and in the Done summary. The file rows don't yet hide Goodreads and StoryGraph when
+  book search isn't set up (the app has no public way to know); there the import only says "Finding titles stopped
+  partway".
 
 ## Stage 3: Popular picks
 

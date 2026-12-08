@@ -36,7 +36,7 @@ where the two meet.
 A new **Admin** area, in the nav only for the admin, separate from the admin's own Settings. Its main page,
 **Services**, lists every outside service On Deck uses, whether it's working, and what it powers. The first time the
 admin opens On Deck, a **setup guide** walks through the same services one at a time: why it's needed, what it
-costs (all free), how long it takes, numbered steps with direct links and pictures, then a field to paste the key
+costs (all free), how long it takes, numbered steps with direct links, then a field to paste the key
 with **Test and save**. Every step but the first can be skipped and finished later from Services.
 
 ## Who is the admin
@@ -191,7 +191,7 @@ Free-tier limits and app-password steps change; each preset shows the date it wa
 
 **Admin → Email** (a tab, and an optional step in the setup guide after Who can join):
 - The four choices above as cards. Picking Gmail or iCloud fills in the server and port and shows that service's
-  app-password steps (with a picture of where the setting is), then asks only for the address and app password.
+  app-password steps, then asks only for the address and app password.
 - The domain services and Other show host, port, security (STARTTLS or SSL/TLS, chosen from the port), username,
   password, and From name and address.
 - Passwords are stored encrypted like the keys.
@@ -239,7 +239,7 @@ choice: **Set up everything** or **Do it later** (straight to the sign-up step, 
 
 1. **What it's for**, one sentence, and a small line: Free · About 3 minutes · Needs an account at themoviedb.org.
 2. **Steps**, numbered, each a sentence or two, with a **direct link** to the exact page (not the site's home
-   page), and a picture where the page is hard to find your way around (see Pictures below).
+   page). No pictures (see Pictures below).
 3. **Paste the key**: the field(s), with a show/hide toggle, and **Test and save**. The test calls the service
    once from the server. Success shows what it found ("Found *The Matrix* (1999). Movies and TV are ready.");
    failure says what's likely wrong ("That looks like the API key, not the Read Access Token: it should be much
@@ -271,18 +271,16 @@ done or the optional ones were skipped on purpose.
 **1. TMDB.** Create a free account at themoviedb.org and confirm the email. Open Settings → API
 (`https://www.themoviedb.org/settings/api`) and request a key: choose **Developer**, accept the terms, fill in
 the short form (personal, non-commercial use; any URL, e.g. your On Deck address). Copy the **API Read Access
-Token** (the long one), not the short API Key. *Picture: the API page with the Read Access Token box marked.*
+Token** (the long one), not the short API Key.
 
 **2. IGDB (through Twitch).** IGDB is run by Twitch, so you sign in with a Twitch account. Turn on two-factor
 authentication on Twitch first (required for the developer console). At `https://dev.twitch.tv/console/apps`
 choose **Register Your Application**: any name (must be unique, e.g. "On Deck Yourname"), OAuth Redirect URL
 `http://localhost` (it's never used), Category **Application Integration**, Client Type **Confidential**. Open
-the app, copy the **Client ID**, then **New Secret** and copy the secret (it's shown once). *Pictures: the
-register form filled in; the Manage page with Client ID and New Secret marked.*
+the app, copy the **Client ID**, then **New Secret** and copy the secret (it's shown once).
 
 **3. Hardcover.** Create an account at hardcover.app, open Settings → API (`https://hardcover.app/account/api`)
 and copy the token. Note the expiry date shown there: On Deck will remind you before it runs out.
-*Picture: the API page, token and expiry marked.*
 
 **4. MDBList.** Sign in at mdblist.com (it uses Trakt or another account to sign in), open Preferences → API
 (`https://mdblist.com/preferences/#api`) and copy the key. Free: 1,000 lookups a day, plenty since scores are
@@ -304,16 +302,10 @@ Each person still adds their own Steam profile in their Settings; this key just 
 
 ### Pictures
 
-Real screenshots of other sites are the most helpful but go stale when those sites change their design. Proposal:
-
-- **Direct links first.** Most "where is it" questions disappear when the link opens the exact page.
-- **Pictures only where a page is busy** or the right value is easy to confuse with another (TMDB's two keys,
-  Twitch's register form and New Secret button, Hardcover's expiry). That's about five pictures in all.
-- **Cropped screenshots with one marked box each**, taken from a throwaway account so no personal details show,
-  stored in `public/setup/` with the date they were taken. The alt text says the same thing as the picture, so the
-  step still works if the picture is out of date.
-- Each picture's caption says "As of Dec 2026"; a check during each release confirms the links still open the
-  right pages.
+Decided Dec 8, 2026: **no pictures.** Taking them needs throwaway accounts at the services, which isn't worth it.
+The steps rely on direct links that open the exact page, and on naming the thing to copy precisely (e.g. TMDB's
+long Read Access Token, not the short API Key). A check during each release confirms the links still open the right
+pages.
 
 ## Where the keys are stored (the important technical choice)
 

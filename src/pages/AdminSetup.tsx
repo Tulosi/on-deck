@@ -316,13 +316,6 @@ function ServiceStep({
             ))}
           </ol>
 
-          {step.picture && (
-            <figure className="space-y-2">
-              <img src={step.picture.src} alt={step.picture.alt} className="w-full rounded-lg border border-line" loading="lazy" />
-              <figcaption className="text-xs text-faint">As of {step.picture.taken}</figcaption>
-            </figure>
-          )}
-
           {service.note && <p className="text-sm text-muted">{service.note}</p>}
 
           {canSave ? (

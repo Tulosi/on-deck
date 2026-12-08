@@ -10,13 +10,6 @@ export interface SetupInstruction {
   link?: { href: string; label: string }
 }
 
-export interface SetupPicture {
-  src: string
-  alt: string
-  /** When it was taken, shown as "As of …" so an out-of-date picture says so. */
-  taken: string
-}
-
 export interface SetupStep {
   id: SetupServiceId
   /** The guide's heading for this step. */
@@ -27,7 +20,6 @@ export interface SetupStep {
   /** Where the account is made, shown as "Needs an account at …". */
   account: string | null
   steps: SetupInstruction[]
-  picture?: SetupPicture
   /** What stays off without it, for the Done summary. */
   without: string
 }

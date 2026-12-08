@@ -83,21 +83,20 @@ refused with a clear message.
 - `/admin/setup`: full-page guide outside the normal layout. Welcome, the eight service steps, Who can join, (Email
   on self-hosted), Done. Steps rail on the left, step count on phones.
 - Step content lives in one data file (`src/lib/setupSteps.ts`): title, what it powers, cost and time, numbered
-  steps with links, picture, fields and their checks. Services' **Set up** opens the same step on its own.
+  steps with links, fields and their checks. Services' **Set up** opens the same step on its own.
 - Progress saved in `app_settings` (`setup: { step, skipped, finishedAt }`); a "Finish setting up (3 of 8)" banner
   on Admin until done.
 
-**Pictures:** about five, cropped from a throwaway account, in `public/setup/` with the date taken; alt text that
-says the same thing. Taking them is a separate small task, with the steps checked against the real pages at the
-same time (sign-up pages change).
+**Pictures:** dropped (Dec 8, 2026): they'd need throwaway accounts at the services. The steps use direct links
+instead.
 
 **Done when:** a fresh run of the guide on a test install sets up every service, and skipping leaves the right
 "not set up" states.
 
 **As built (Dec 8, 2026):** `/admin/setup` with Welcome, the eight services and Done. A step counts as done when its
 service has a key (so nothing extra is stored on the server); skipped steps and "finished" are kept on the device,
-since there's no `app_settings` table yet. **Who can join** joins the guide with stage 4. No pictures yet: they need
-throwaway accounts at TMDB, Twitch and Hardcover, and the guide shows a picture as soon as a step lists one.
+since there's no `app_settings` table yet. **Who can join** joins the guide with stage 4. No pictures (decided
+against).
 
 ## Stage 4: People
 
@@ -164,7 +163,7 @@ Built with the SQLite move, reusing the `_shared/admin/` modules:
 |---|---|---|---|
 | 1. Roles and Admin area | — | Small | One migration, one new function, nav and route |
 | 2. Services | 1 | Large (touches every key read) | Two tables, `APP_SECRET`, most functions redeployed |
-| 3. Setup guide | 2 | Medium | App only, plus pictures |
+| 3. Setup guide | 2 | Medium | App only |
 | 4. People | 1 | Large | Migration, Supabase auth setting, two functions, three screens |
 | 5. Email (hosted part) | 1 | Small | App only |
 

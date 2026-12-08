@@ -4,6 +4,7 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import clsx from 'clsx'
 import { Loader2, Maximize2, Search, X } from 'lucide-react'
 import { useAuth } from '../lib/auth'
+import { FOCUS_SEARCH } from '../lib/focusSearch'
 import { resultKey, type SearchResult } from '../lib/library'
 import { useDebounced, useSearch, type SearchType } from '../lib/search'
 import {
@@ -92,8 +93,17 @@ export function SearchBox() {
       input.current?.focus()
       input.current?.select()
     }
+    // focusSearch() (the empty Home's and the setup guide's Search button).
+    const onAsk = () => {
+      input.current?.focus()
+      input.current?.select()
+    }
     document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
+    document.addEventListener(FOCUS_SEARCH, onAsk)
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      document.removeEventListener(FOCUS_SEARCH, onAsk)
+    }
   }, [])
 
   const hasQuery = text.trim().length >= 2

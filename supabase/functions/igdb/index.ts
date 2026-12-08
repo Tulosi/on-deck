@@ -3,6 +3,8 @@
 //   POST { action: 'add', igdbId }     → full details, upserted into `titles`; also used to refresh a cached game
 //   POST { action: 'extras', igdbId }  → trailers (YouTube ids) and similar PC games: { videos, similar } (nothing stored)
 //   POST { action: 'add', steamAppId } → the same for a game only Steam knows (source 'steam'), from Steam's store
+//   POST { action: 'popular' }         → 12 PC games most visited on IGDB lately, for the setup guide and the empty
+//                                        Home; kept for a day
 // Search also asks Steam's store, and adds the games IGDB doesn't have yet (new and Early Access releases often
 // reach Steam well before IGDB).
 // Sources: IGDB (details, cover, genres, modes, developer, Steam app id) · IsThereAnyDeal game info (Steam
@@ -389,6 +391,39 @@ async function extras(igdbId: number) {
   return json({ videos, similar })
 }
 
+// ─── Popular (the setup guide and the empty Home) ──────────────────────────
+
+const DAY = 86_400_000
+/** IGDB popularity type 1: page visits on IGDB, which IGDB recalculates often (so it follows what's new). */
+const VISITS = 1
+let popularCache: { at: number; results: Json[] } | null = null
+
+async function popular() {
+  if (popularCache && Date.now() - popularCache.at < DAY) return json({ results: popularCache.results })
+  const ranked = await igdb('popularity_primitives', `fields game_id,value; where popularity_type = ${VISITS}; sort value desc; limit 60;`)
+  const ids = ranked.map((r) => Number(r.game_id)).filter((n) => Number.isInteger(n) && n > 0)
+  if (!ids.length) return json({ results: [] })
+  const games = await igdb(
+    'games',
+    `fields name,first_release_date,cover.image_id; where id = (${ids.join(',')}) & platforms = (${PC}) & cover != null & version_parent = null; limit 60;`,
+  )
+  const byId = new Map(games.map((g) => [Number(g.id), g]))
+  const results = ids
+    .map((id) => byId.get(id))
+    .filter((g): g is Json => !!g)
+    .slice(0, 12)
+    .map((g) => ({
+      mediaType: 'game',
+      source: 'igdb',
+      sourceId: String(g.id),
+      title: g.name as string,
+      year: g.first_release_date ? new Date(g.first_release_date * 1000).getUTCFullYear() : null,
+      posterUrl: igdbImage(g.cover.image_id, 't_cover_big'),
+    }))
+  popularCache = { at: Date.now(), results }
+  return json({ results })
+}
+
 serve(async (req) => {
   if (req.method !== 'POST') throw new HttpError(405, 'method_not_allowed')
   await requireUser(req)
@@ -399,6 +434,7 @@ serve(async (req) => {
     if (!Number.isInteger(appId) || appId <= 0) throw new HttpError(400, 'bad_steam_app_id')
     return addFromSteam(appId)
   }
+  if (body?.action === 'popular') return popular()
   if (body?.action === 'extras') {
     const id = Number(body.igdbId)
     if (!Number.isInteger(id) || id <= 0) throw new HttpError(400, 'bad_igdb_id')

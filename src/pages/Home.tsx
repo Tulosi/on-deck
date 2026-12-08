@@ -1,6 +1,8 @@
 import { useRef, useState } from 'react'
 import { usePageTitle } from '../lib/usePageTitle'
 import { Link } from 'react-router-dom'
+import clsx from 'clsx'
+import { Import } from 'lucide-react'
 import { HomeSkeleton } from '../components/LazyPage'
 import { PosterRow } from '../components/PosterRow'
 import { UpNext } from '../components/UpNextCard'
@@ -19,6 +21,9 @@ import { useFlipChildren } from '../lib/useFlipChildren'
 import { useScrollRoom } from '../lib/useScrollRoom'
 import { SampleWelcome } from '../components/SampleWelcome'
 import { FinishSetupCard } from '../components/FinishSetupCard'
+import { ALL_TYPES, useOnboarding } from '../lib/onboarding'
+import { PopularPicks, SearchButton } from '../components/PopularPicks'
+import { buttonClass, primaryButtonClass } from './settingsParts'
 import { useSampleCardOpen } from '../lib/sampleCard'
 import { progressSig, useHomeDismissed, type HomeRow } from '../lib/homeDismiss'
 import { cheapest } from '../lib/prices'
@@ -54,6 +59,7 @@ export function Home() {
   const freshById = new Map(fresh.entries.map((e) => [e.item.id, e]))
   // Up next, Continue, Next 7 days, Ready to start and Deals: dismissed titles stay off until something new happens.
   const gone = useHomeDismissed()
+  const { data: onboarding } = useOnboarding()
 
   // Also wait for what you've dismissed (so dismissed titles don't flash up and then leave) and for New for you (so it
   // doesn't arrive late and push Pick it back up? over).
@@ -62,12 +68,30 @@ export function Home() {
     return <p className="py-16 text-center text-sm text-bad">{plainError(error, 'Couldn’t load your list. Try reloading the page.')}</p>
 
   if (!isSample && allItems.length === 0) {
+    // What they said they track in the setup guide (all of it if they never said).
+    const tracked = onboarding?.data?.types ?? ALL_TYPES
     return (
       <div className="space-y-6">
         <FinishSetupCard />
-        <div className="mx-auto max-w-md py-20 text-center">
-          <h1 className="text-2xl font-semibold tracking-tight text-fg">What do you want to get to?</h1>
-          <p className="mt-2 text-sm text-muted">Your library is empty. Use the search bar above to add a movie, show, game or book.</p>
+        <div className="mx-auto max-w-2xl space-y-8 py-12">
+          <div className="text-center">
+            <h1 className="text-2xl font-semibold tracking-tight text-fg">What do you want to get to?</h1>
+            <p className="mt-2 text-sm text-muted">
+              Your library is empty. Search for a movie, show, game or book, or bring what you already have.
+            </p>
+            <div className="mt-5 flex flex-wrap justify-center gap-2">
+              <SearchButton className={clsx(primaryButtonClass, 'gap-2')} />
+              <Link to="/welcome?step=library" className={clsx(buttonClass, 'gap-2')}>
+                <Import className="size-4" aria-hidden="true" /> Bring your library
+              </Link>
+            </div>
+          </div>
+          <section aria-labelledby="popular-heading" className="space-y-3">
+            <h2 id="popular-heading" className="text-lg font-semibold tracking-tight text-fg">
+              Popular this week
+            </h2>
+            <PopularPicks types={tracked} limit={8} />
+          </section>
         </div>
       </div>
     )

@@ -8,7 +8,7 @@ import { supabase } from './supabase'
 import { useItems } from './library'
 import { useMustChangePassword } from '../components/NewPasswordGate'
 
-export type GuideStep = 'types' | 'watch' | 'library' | 'notify' | 'done'
+export type GuideStep = 'types' | 'watch' | 'library' | 'picks' | 'notify' | 'done'
 
 export interface Onboarding {
   /** What the person tracks: only shapes which steps the guide shows. */
@@ -32,10 +32,13 @@ export const freshOnboarding = (): Onboarding => ({
   imported: {},
 })
 
-/** The guide's steps for what they track: Where you watch only for movies or TV. */
-export function stepsFor(types: MediaType[]): GuideStep[] {
+/**
+ * The guide's steps for what they track: Where you watch only for movies or TV; Add a few things only while the
+ * library is empty (`picks`).
+ */
+export function stepsFor(types: MediaType[], picks = false): GuideStep[] {
   const watch = types.includes('movie') || types.includes('tv')
-  return ['types', ...(watch ? (['watch'] as const) : []), 'library', 'notify', 'done']
+  return ['types', ...(watch ? (['watch'] as const) : []), 'library', ...(picks ? (['picks'] as const) : []), 'notify', 'done']
 }
 
 /**

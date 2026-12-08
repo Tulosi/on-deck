@@ -50,6 +50,10 @@ account never sees it.
 - The guide's **Add a few things** step (only when the library is still empty): search plus a grid of posters, tap
   to add as Want to watch / play / read.
 - The empty Home: **Search**, **Bring your library**, and the same popular row.
+- **Built:** `popular` on the `tmdb` function (`/trending/{movie|tv}/week`) and the `igdb` function (IGDB popularity
+  type 1, page visits, PC games with a cover), 12 each, kept for a day in the function and in the app. Books are
+  search only: Hardcover's API documents no trending query. The guide's step shows while the library is empty (and
+  stays once seen); **Bring your library** on the empty Home opens `/welcome?step=library`.
 
 ## Order
 

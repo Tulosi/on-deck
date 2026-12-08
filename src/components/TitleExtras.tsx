@@ -3,17 +3,12 @@
 // rest have a one-tap Add).
 import { useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { Check, ChevronLeft, ChevronRight, Loader2, Play, Plus, X } from 'lucide-react'
 import { similarKey, useExtras, type Similar, type Video } from '../lib/extras'
-import { fetchTitle, libraryKey, useAddTitle, useItems } from '../lib/library'
-import { useAuth } from '../lib/auth'
-import { supabase } from '../lib/supabase'
+import { useAddSimilar } from '../lib/addSimilar'
 import { previewPath } from '../lib/preview'
 import { statusLabel } from '../lib/statusLabels'
-import { plainError } from '../lib/errors'
-import { toast } from '../lib/toast'
 import { arrowKeys } from '../lib/arrowKeys'
 import type { Title } from '../types'
 
@@ -200,55 +195,7 @@ export function MoreLikeThis({ title }: { title: Title }) {
 
 /** Similar titles as rows: a small poster, the title and year (or its status, if it's yours), and Add for the rest. */
 function SimilarList({ list }: { list: Similar[] }) {
-  const { allItems } = useItems()
-  const addTitle = useAddTitle()
-  const queryClient = useQueryClient()
-  const { user } = useAuth()
-  const [adding, setAdding] = useState<Record<string, 'adding' | 'added'>>({})
-  const mine = new Map(
-    allItems.flatMap((i) => [[i.title.sourceKey, i] as const, [`${i.title.mediaType}:sample:${i.title.id}`, i] as const]),
-  )
-
-  const add = async (s: Similar) => {
-    const k = similarKey(s)
-    setAdding((a) => ({ ...a, [k]: 'adding' }))
-    try {
-      const n = Number(s.sourceId)
-      const row = await fetchTitle(
-        s.source === 'tmdb'
-          ? { mediaType: s.mediaType, tmdbId: n }
-          : s.source === 'igdb'
-            ? { mediaType: 'game', igdbId: n }
-            : { mediaType: 'book', hardcoverId: n },
-      )
-      await addTitle(row.id, s.mediaType)
-      setAdding((a) => ({ ...a, [k]: 'added' }))
-      toast({
-        message: `Added “${s.title}” to your library.`,
-        key: `similar-${k}`,
-        action: {
-          label: 'Undo',
-          onClick: async () => {
-            const { error } = await supabase!.from('user_items').delete().eq('title_id', row.id)
-            if (error) return toast({ message: `Couldn’t take “${s.title}” back off. Remove it from its page.` })
-            setAdding((a) => {
-              const rest = { ...a }
-              delete rest[k]
-              return rest
-            })
-            await queryClient.invalidateQueries({ queryKey: libraryKey(user?.id) })
-          },
-        },
-      })
-    } catch (err) {
-      setAdding((a) => {
-        const rest = { ...a }
-        delete rest[k]
-        return rest
-      })
-      toast({ message: plainError(err, 'Couldn’t add that. Try again.') })
-    }
-  }
+  const { add, adding, mine } = useAddSimilar()
 
   return (
     <ul className="-my-1">

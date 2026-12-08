@@ -2,7 +2,7 @@
 // each skippable, saved on the account after each one so it resumes on any device. Full page, outside the normal
 // layout, like the admin guide.
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
-import { Link, Navigate, useNavigate } from 'react-router-dom'
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import clsx from 'clsx'
 import { BookOpen, Check, Film, Gamepad2, Tv } from 'lucide-react'
 import type { MediaType } from '../types'
@@ -15,6 +15,8 @@ import { plainError } from '../lib/errors'
 import { RegionSection, StreamingSection } from './Settings'
 import { PushControls } from './SettingsNotifications'
 import { GuideConnections } from './SettingsConnections'
+import { PopularPicks, SearchButton } from '../components/PopularPicks'
+import { useItems } from '../lib/library'
 import { buttonClass, primaryButtonClass } from './settingsParts'
 import { Bone, Loading } from '../components/Skeleton'
 
@@ -22,6 +24,7 @@ const LABEL: Record<GuideStep, string> = {
   types: 'What you track',
   watch: 'Where you watch',
   library: 'Bring your library',
+  picks: 'Add a few things',
   notify: 'Stay in the loop',
   done: 'Done',
 }
@@ -39,11 +42,17 @@ export function Welcome() {
   const { data: progress, isPending } = useOnboarding()
   const save = useSaveOnboarding()
   const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
   const heading = useRef<HTMLHeadingElement>(null)
   const [failed, setFailed] = useState<string | null>(null)
 
   const o: Onboarding = progress?.data ?? freshOnboarding()
-  const steps = stepsFor(o.types)
+  // Add a few things is there while the library is empty, and stays once it's been seen here (adding things on it
+  // mustn't make it vanish).
+  const { allItems, isLoading: itemsLoading } = useItems()
+  const picksSeen = useRef(false)
+  if (!itemsLoading && (allItems.length === 0 || o.step === 'picks')) picksSeen.current = true
+  const steps = stepsFor(o.types, picksSeen.current)
   const at = steps.includes(o.step) ? o.step : steps[0]
   const index = steps.indexOf(at)
 
@@ -52,8 +61,13 @@ export function Welcome() {
   useEffect(() => {
     if (started.current || !progress?.available) return
     started.current = true
-    if (!progress.data || progress.data.finishedAt || progress.data.dismissedAt) void save(freshOnboarding()).catch(() => undefined)
-  }, [progress, save])
+    // The empty Home's Bring your library opens that step (?step=library).
+    const jump = searchParams.get('step') === 'library' ? ({ step: 'library' } as const) : null
+    if (jump) setSearchParams({}, { replace: true })
+    if (!progress.data || progress.data.finishedAt || progress.data.dismissedAt)
+      void save({ ...freshOnboarding(), ...jump }).catch(() => undefined)
+    else if (jump) void save(jump).catch(() => undefined)
+  }, [progress, save, searchParams, setSearchParams])
 
   // A new step: back to the top, with focus on its heading.
   const first = useRef(true)
@@ -133,6 +147,7 @@ export function Welcome() {
           {at === 'types' && <TypesStep heading={heading} types={o.types} onChange={(types) => void go({ types })} />}
           {at === 'watch' && <WatchStep heading={heading} />}
           {at === 'library' && <LibraryStep heading={heading} o={o} />}
+          {at === 'picks' && <PicksStep heading={heading} types={o.types} />}
           {at === 'notify' && <NotifyStep heading={heading} />}
           {at === 'done' && <DoneStep heading={heading} o={o} />}
 
@@ -279,6 +294,30 @@ function LibraryStep({ heading, o }: { heading: RefObject<HTMLHeadingElement | n
       <GuideConnections types={o.types} />
     </>
   )
+}
+
+function PicksStep({ heading, types }: { heading: RefObject<HTMLHeadingElement | null>; types: MediaType[] }) {
+  const popular = types.filter((t) => t !== 'book')
+  return (
+    <>
+      <Heading heading={heading} title="Add a few things">
+        Tap anything you want to get to and it goes in as Want to {wantVerb(types)}. Search for anything else.
+      </Heading>
+      <SearchButton className={clsx(buttonClass, 'w-fit gap-2')} />
+      {popular.length > 0 && (
+        <div className="space-y-3">
+          <h2 className="text-sm font-semibold text-muted">Popular this week</h2>
+          <PopularPicks types={popular} count />
+        </div>
+      )}
+    </>
+  )
+}
+
+/** "watch, play or read", for what they track. */
+function wantVerb(types: MediaType[]): string {
+  const verbs = [...new Set(types.map((t) => (t === 'game' ? 'play' : t === 'book' ? 'read' : 'watch')))]
+  return verbs.length > 1 ? `${verbs.slice(0, -1).join(', ')} or ${verbs[verbs.length - 1]}` : verbs[0]
 }
 
 function NotifyStep({ heading }: { heading: RefObject<HTMLHeadingElement | null> }) {

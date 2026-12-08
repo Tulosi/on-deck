@@ -13,6 +13,8 @@
 //                                                               whether the first is a sure match (nothing is stored)
 //   POST { action: 'season', tmdbId, season }                 → that season's episodes: [{ n, name, air_date, overview }]
 //                                                               (nothing is stored)
+//   POST { action: 'popular', type }                          → this week's trending movies or shows (12), for the setup
+//                                                               guide and the empty Home; kept for a day
 // The caller then creates their own user_items row (RLS-protected) pointing at that title.
 // Requires secret: TMDB_READ_TOKEN. Caller must be signed in.
 import { admin, HttpError, json, requireUser, serve } from '../_shared/http.ts'
@@ -233,6 +235,31 @@ async function extras(tmdbId: number, mediaType: MediaType) {
   return json({ videos, similar })
 }
 
+// ─── Popular this week (the setup guide and the empty Home) ────────────────
+
+const DAY = 86_400_000
+/** TMDB's weekly trending list, per type, kept for a day in this instance (the app also keeps it for a day). */
+const popularCache = new Map<MediaType, { at: number; results: Json[] }>()
+
+async function popular(type: MediaType) {
+  const hit = popularCache.get(type)
+  if (hit && Date.now() - hit.at < DAY) return json({ results: hit.results })
+  const d = await tmdb(`/trending/${type}/week`, { language: 'en-US' })
+  const results = ((d.results ?? []) as Json[])
+    .filter((r) => r.poster_path && !r.adult)
+    .slice(0, 12)
+    .map((r) => ({
+      mediaType: type,
+      source: 'tmdb',
+      sourceId: String(r.id),
+      title: (r.title ?? r.name) as string,
+      year: yearOf(r.release_date || r.first_air_date),
+      posterUrl: img(r.poster_path, 'w342'),
+    }))
+  popularCache.set(type, { at: Date.now(), results })
+  return json({ results })
+}
+
 // ─── Matching imports (Letterboxd, IMDb) ───────────────────────────────────
 
 const norm = (s: unknown) =>
@@ -344,6 +371,10 @@ serve(async (req) => {
         kind: m.kind === 'movie' || m.kind === 'tv' ? m.kind : 'any',
       })) as MatchItem[]
     return match(items)
+  }
+  if (body?.action === 'popular') {
+    if (body.type !== 'movie' && body.type !== 'tv') throw new HttpError(400, 'bad_media_type')
+    return popular(body.type)
   }
   if (body?.action === 'provider-list') {
     const country = typeof body.country === 'string' && /^[A-Z]{2}$/.test(body.country) ? body.country : 'US'

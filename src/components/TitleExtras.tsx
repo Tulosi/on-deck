@@ -1,5 +1,5 @@
 // Title page extras: the Trailer button (a dialog with YouTube's privacy-enhanced player, which loads only once it's
-// opened) and the "More like this" list, five at a time with arrows (titles in your library show their status; the
+// opened) and the "More like this" list, four at a time with arrows (titles in your library show their status; the
 // rest have a one-tap Add).
 import { useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -144,23 +144,25 @@ function TrailerDialog({ title, videos, onClose }: { title: string; videos: Vide
   )
 }
 
-const PAGE = 5
+// Three sets of four: every set is full (when there are 12), so the page doesn't change height on the last one.
+const PAGE = 4
+const SETS = 3
 
 /**
- * In the title page's side column, with the other reference sections: five similar titles from the title's source, as
- * a short list. Arrows step through the rest five at a time, round in a circle; the list slides in from the side you
+ * In the title page's side column, with the other reference sections: four similar titles from the title's source, as
+ * a short list. Arrows step through three sets of four, round in a circle; the list slides in from the side you
  * went. Hidden when there are none.
  */
 export function MoreLikeThis({ title }: { title: Title }) {
   const { data } = useExtras(title)
   const [page, setPage] = useState(0)
   const [dir, setDir] = useState<'next' | 'prev' | null>(null)
-  // A new title starts from its first five, without a slide.
+  // A new title starts from its first four, without a slide.
   useEffect(() => {
     setPage(0)
     setDir(null)
   }, [title.id])
-  const all = data?.similar ?? []
+  const all = (data?.similar ?? []).slice(0, PAGE * SETS)
   if (!all.length) return null
   const pages = Math.ceil(all.length / PAGE)
   const at = ((page % pages) + pages) % pages

@@ -149,7 +149,8 @@ function Timeline() {
         )}
       </p>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <KindChips value={types} onChange={setTypes} />
+        {/* No colour dots here: they're the Stats charts' key, and nothing on this tab uses them. */}
+        <KindChips value={types} onChange={setTypes} legend={false} />
         <div
           role="radiogroup"
           aria-label="Show"

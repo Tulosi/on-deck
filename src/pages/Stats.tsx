@@ -52,10 +52,11 @@ const KINDS: { id: Kind; label: string }[] = [
 const color = (k: Kind) => `var(--s-${k})`
 
 /**
- * Which types to count: the one type filter on both Logbook tabs. Each type wears its chart colour; at least one
- * stays on. On phones the row scrolls instead of wrapping.
+ * Which types to count: the one type filter on both Logbook tabs; at least one stays on. On Stats each type wears its
+ * chart colour, so the chips are the charts' key (`legend`); on History nothing else uses those colours, so the chips
+ * are plain. On phones the row scrolls instead of wrapping.
  */
-export function KindChips({ value, onChange }: { value: Kind[]; onChange: (kinds: Kind[]) => void }) {
+export function KindChips({ value, onChange, legend = true }: { value: Kind[]; onChange: (kinds: Kind[]) => void; legend?: boolean }) {
   return (
     <div
       role="group"
@@ -80,11 +81,13 @@ export function KindChips({ value, onChange }: { value: Kind[]; onChange: (kinds
             }}
             className={`flex h-11 shrink-0 items-center gap-2 rounded-full border px-3 text-sm sm:h-8 ${on ? 'border-line bg-raised text-fg' : 'border-dashed border-line text-faint'}`}
           >
-            <span
-              className="size-2.5 rounded-full"
-              style={{ background: on ? color(k.id) : 'transparent', boxShadow: on ? undefined : `inset 0 0 0 1.5px ${color(k.id)}` }}
-              aria-hidden
-            />
+            {legend && (
+              <span
+                className="size-2.5 rounded-full"
+                style={{ background: on ? color(k.id) : 'transparent', boxShadow: on ? undefined : `inset 0 0 0 1.5px ${color(k.id)}` }}
+                aria-hidden
+              />
+            )}
             {k.label}
           </button>
         )

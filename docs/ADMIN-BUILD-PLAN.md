@@ -138,6 +138,21 @@ kept encrypted (APP_SECRET) so a pending invite's link can be copied again. Sign
 Supabase's own "Allow new users to sign up" is turned off in its dashboard after the deploy. Still to do: the
 setup guide's **Who can join** step.
 
+**To do: sort and filter Users (added Dec 8, 2026).** The list is one long column today; with more than a handful
+of people it needs to be searchable and arrangeable.
+- **Sort by:** name, role, joined, number of titles, last sign-in, last activity (newest or oldest first).
+- **Filter by:** role (Owner, Admin, People manager, Member), status (active, disabled, must change password),
+  joined (in the last 7 / 30 / 90 days), last sign-in or last activity (within, or not since, 30 / 90 days, or
+  never), and has no titles yet. Plus a search box for name or email.
+- **Data:** `people.list` already returns role, joined, last sign-in, disabled and the title count. **Last
+  activity** is new: the latest `user_items.last_activity_at` per account (a count-style aggregate like
+  `people_title_counts`, so still no library data leaves the database). Must-change-password comes from
+  `profiles`.
+- **App:** a toolbar above the list in the Library's style (search, Sort menu, Filters with chips), the choice kept
+  in the URL so it survives a reload; an empty-result state with "Clear filters"; on phones Sort and Filters in
+  one panel, as the Library does. Pending invites stay in their own section, unfiltered.
+- **Each row** also shows last activity as relative time (`ago`), next to last sign-in.
+
 ## Stage 5: Email (mostly at 1.0)
 
 Decided: the hosted site keeps Supabase's built-in email until 1.0. So now:

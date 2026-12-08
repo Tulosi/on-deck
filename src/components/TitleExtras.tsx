@@ -1,11 +1,11 @@
 // Title page extras: the Trailer button (a dialog with YouTube's privacy-enhanced player, which loads only once it's
-// opened) and the "More like this" list, five at a time (titles in your library show their status; the rest have a
-// one-tap Add).
+// opened) and the "More like this" list, five at a time with arrows (titles in your library show their status; the
+// rest have a one-tap Add).
 import { useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { Check, Loader2, Play, Plus, RefreshCw, X } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight, Loader2, Play, Plus, X } from 'lucide-react'
 import { similarKey, useExtras, type Similar, type Video } from '../lib/extras'
 import { fetchTitle, libraryKey, useAddTitle, useItems } from '../lib/library'
 import { useAuth } from '../lib/auth'
@@ -148,34 +148,50 @@ const PAGE = 5
 
 /**
  * In the title page's side column, with the other reference sections: five similar titles from the title's source, as
- * a short list, with "Show 5 more" stepping through the rest (then back to the start). Hidden when there are none.
+ * a short list. Arrows step through the rest five at a time, round in a circle; the list slides in from the side you
+ * went. Hidden when there are none.
  */
 export function MoreLikeThis({ title }: { title: Title }) {
   const { data } = useExtras(title)
   const [page, setPage] = useState(0)
-  // A new title starts from its first five.
-  useEffect(() => setPage(0), [title.id])
+  const [dir, setDir] = useState<'next' | 'prev' | null>(null)
+  // A new title starts from its first five, without a slide.
+  useEffect(() => {
+    setPage(0)
+    setDir(null)
+  }, [title.id])
   const all = data?.similar ?? []
   if (!all.length) return null
   const pages = Math.ceil(all.length / PAGE)
-  const at = page % pages
+  const at = ((page % pages) + pages) % pages
+  const step = (d: 'next' | 'prev') => {
+    setDir(d)
+    setPage(at + (d === 'next' ? 1 : -1))
+  }
   const heading = title.mediaType === 'book' ? 'More in this series and by this author' : 'More like this'
+  const arrow =
+    'hit flex size-7 shrink-0 items-center justify-center rounded-md text-muted transition-colors hover:bg-raised hover:text-fg active:scale-95'
   return (
-    <section aria-label={heading} className="space-y-3">
-      <div className="flex items-baseline justify-between gap-3">
+    <section aria-label={heading} className="space-y-3 overflow-x-clip">
+      <div className="flex items-center justify-between gap-3">
         <h2 className="text-lg font-semibold tracking-tight text-fg">{heading}</h2>
         {pages > 1 && (
-          <button
-            type="button"
-            onClick={() => setPage(at + 1)}
-            className="hit flex shrink-0 items-center gap-1 text-xs text-muted transition-colors hover:text-fg"
-          >
-            <RefreshCw className="size-3" aria-hidden="true" />
-            {at + 1 < pages ? `Show ${Math.min(PAGE, all.length - (at + 1) * PAGE)} more` : 'Start over'}
-          </button>
+          <div className="flex shrink-0 items-center gap-0.5">
+            <button type="button" onClick={() => step('prev')} aria-label={`Previous ${PAGE}`} className={arrow}>
+              <ChevronLeft className="size-4" aria-hidden="true" />
+            </button>
+            <span className="sr-only" aria-live="polite">
+              {at + 1} of {pages}
+            </span>
+            <button type="button" onClick={() => step('next')} aria-label={`Next ${PAGE}`} className={arrow}>
+              <ChevronRight className="size-4" aria-hidden="true" />
+            </button>
+          </div>
         )}
       </div>
-      <SimilarList key={at} list={all.slice(at * PAGE, at * PAGE + PAGE)} />
+      <div key={at} className={dir === 'next' ? 'slide-in-next' : dir === 'prev' ? 'slide-in-prev' : undefined}>
+        <SimilarList list={all.slice(at * PAGE, at * PAGE + PAGE)} />
+      </div>
     </section>
   )
 }

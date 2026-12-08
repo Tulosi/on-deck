@@ -456,6 +456,25 @@ details[open]::details-content {
   }
 }
 
+/* More like this arrows: the next five slide in a short way from the side you went (a plain animation, so the
+   rows can be clicked at once). Same movement as the calendar's months. */
+.slide-in-next,
+.slide-in-prev {
+  animation: vt-month-in 220ms var(--ease-out) backwards;
+}
+.slide-in-next {
+  --month-dx: 24px;
+}
+.slide-in-prev {
+  --month-dx: -24px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .slide-in-next,
+  .slide-in-prev {
+    animation: none;
+  }
+}
+
 /* Calendar month arrows: the grid slides a short way in the direction you went. */
 ::view-transition-new(.month-in-next) {
   animation: vt-month-in 220ms var(--ease-out) both;

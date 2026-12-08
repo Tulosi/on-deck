@@ -131,4 +131,4 @@ People who skip everything land on an empty Home. It becomes a real starting poi
   type whose service isn't set up is left out of the grid.
 - Invites show who sent them and an optional note (Dec 8, 2026): "Sam invited you to On Deck", then the note in
   quotes if there is one ("Our shared server for shows. Add what you're watching!"), up to 200 characters, written
-  when the invite is made in Admin → People.
+  when the invite is made in Admin → Users.

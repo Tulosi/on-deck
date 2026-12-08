@@ -1,4 +1,4 @@
-// Invite links and who can join (docs/ONBOARDING-ADMIN.md → People). Plain functions with no Supabase calls, so
+// Invite links and who can join (docs/ONBOARDING-ADMIN.md → Users). Plain functions with no Supabase calls, so
 // the 1.0 self-hosted server can use them as they are.
 
 export const INVITE_DAYS = 7

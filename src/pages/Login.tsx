@@ -32,7 +32,7 @@ export function Login() {
   // Field problems, shown under each field in the app's words (instead of the browser's popups).
   const [fieldErrors, setFieldErrors] = useState<Problems>({})
 
-  // Create account only shows while this On Deck takes new accounts without an invite (Admin → People).
+  // Create account only shows while this On Deck takes new accounts without an invite (Admin → Users).
   const signup = useSignupMode()
   const canCreate = signup.data === 'open'
   useEffect(() => {

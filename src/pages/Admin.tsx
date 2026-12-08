@@ -9,14 +9,14 @@ import { AdminServices } from '../components/AdminServices'
 import { AdminPeople } from '../components/AdminPeople'
 import { SetupBanner } from './AdminSetup'
 
-const LABEL: Record<AdminTab, string> = { services: 'Services', people: 'People', email: 'Email' }
+const LABEL: Record<AdminTab, string> = { services: 'Services', users: 'Users', email: 'Email' }
 
 const ABOUT: Record<AdminTab, { lead: string; detail: string }> = {
   services: {
     lead: 'The outside services On Deck gets its titles, scores and prices from, and whether each one is working.',
     detail: 'Each key is tested before it’s saved, and only its last four characters are ever shown again.',
   },
-  people: {
+  users: {
     lead: 'Who has an account, invites, password resets, and who can join.',
     detail: 'Nobody’s library, ratings or history shows here, only how many titles they have.',
   },
@@ -105,7 +105,7 @@ export function Admin() {
           </p>
         </div>
         {tab === 'services' && <AdminServices />}
-        {tab === 'people' && <AdminPeople />}
+        {tab === 'users' && <AdminPeople />}
       </section>
     </div>
   )

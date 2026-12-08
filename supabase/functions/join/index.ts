@@ -1,5 +1,5 @@
 // Joining this On Deck, for people without an account yet (no sign-in needed). Accounts can only be made here, so
-// the server enforces who can join (Admin → People): invite only, open or closed.
+// the server enforces who can join (Admin → Users): invite only, open or closed.
 //   { action: 'signup.mode' } → { signup }
 //   { action: 'invite.check', token } → { state, inviter, note, email, name }
 //   { action: 'invite.accept', token, name, email, password } → { email }

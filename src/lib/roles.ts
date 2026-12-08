@@ -9,19 +9,19 @@ export type Role = 'owner' | 'admin' | 'people_manager' | 'member'
 export const ROLE_NAMES: Record<Role, string> = {
   owner: 'Owner',
   admin: 'Admin',
-  people_manager: 'People manager',
+  people_manager: 'User manager',
   member: 'Member',
 }
 
 /** The Admin tabs each role can open (kept in step with supabase/functions/_shared/admin/roles.ts). */
 const TABS: Record<Role, readonly AdminTab[]> = {
-  owner: ['services', 'people', 'email'],
-  admin: ['services', 'people', 'email'],
-  people_manager: ['people'],
+  owner: ['services', 'users', 'email'],
+  admin: ['services', 'users', 'email'],
+  people_manager: ['users'],
   member: [],
 }
 
-export type AdminTab = 'services' | 'people' | 'email'
+export type AdminTab = 'services' | 'users' | 'email'
 
 export const adminTabsFor = (role: Role): readonly AdminTab[] => TABS[role]
 

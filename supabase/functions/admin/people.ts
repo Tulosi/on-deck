@@ -1,4 +1,4 @@
-// Admin → People: accounts, invites and who can join. index.ts checks the caller's permission for each action; the
+// Admin → Users: accounts, invites and who can join. index.ts checks the caller's permission for each action; the
 // per-person checks (whose account, which role) are here. No one's library leaves the database: only a count.
 import { admin, HttpError, type requireUser } from '../_shared/http.ts'
 import { canActOn, canGiveRole, can, isRole, type Role } from '../_shared/admin/roles.ts'

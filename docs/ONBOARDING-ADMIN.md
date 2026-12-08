@@ -16,7 +16,7 @@ where the two meet.
 - **Invite links**: just a link, good for 7 days and one account, always for a Member (changed Dec 8, 2026: no name,
   email or note).
 - **Hosted site sign-up**: invite-only from the start.
-- **Roles**: four fixed roles, Owner, Admin, People manager and Member (see Roles below).
+- **Roles**: four fixed roles, Owner, Admin, User manager and Member (see Roles below).
 - **Email**: On Deck can send email through an SMTP server the admin sets up (see Email below).
 - **Hosted-site email** stays on Supabase's built-in sender until the 1.0 move.
 
@@ -70,12 +70,12 @@ Settings
 Admin pages (each a tab inside Admin, like Settings' tabs):
 
 1. **Services**: the keys (this draft).
-2. **People**: managing accounts, roles and who can sign up (see People and Roles below).
+2. **Users**: managing accounts, roles and who can sign up (see Users and Roles below).
 3. **Email**: how On Deck sends invites and password resets (see Email below).
 4. **Jobs**: when the daily check and the price job last ran and whether they worked. Today that's only
    visible in GitHub and Supabase logs.
 
-Services, People (with roles) and Email are in scope for the first build; Jobs is listed so the structure has room for it.
+Services, Users (with roles) and Email are in scope for the first build; Jobs is listed so the structure has room for it.
 
 ## Services page
 
@@ -105,7 +105,7 @@ Groups and order (also the order of the guide):
 When a service isn't set up, the part of the app it powers says so instead of failing: e.g. Search shows "Game
 search isn't set up yet" with, for the admin only, a link to Admin → Services.
 
-## People
+## Users
 
 Managing who has an account. Same look as Services: a list, one row per person.
 
@@ -133,23 +133,23 @@ library ("212 titles"). The admin's own row is marked "You" and can't be removed
 (Plex, Jellyfin, Seerr, Steam). The count of titles is the only peek. The admin manages accounts, not what people
 track.
 
-Every People action runs through a server function that checks the caller's role allows it; the browser never gets
+Every Users action runs through a server function that checks the caller's role allows it; the browser never gets
 other people's data directly.
 
 ## Roles
 
 Fixed roles rather than a grid of checkboxes: easier to understand on a home server, and easy to add to later.
 
-| Role | Services (keys) | People | Jobs | Notes |
+| Role | Services (keys) | Users | Jobs | Notes |
 |---|---|---|---|---|
 | **Owner** | Yes | Everything, including changing roles | Yes | The first account. Exactly one. Can't be disabled, removed or demoted; can hand ownership to another admin. |
 | **Admin** | Yes | Everything except changing the Owner, and except making Admins (only the Owner can) | Yes | For a partner or co-runner of the server. |
-| **People manager** | No | Invite, add, reset passwords, disable and enable. Can't remove accounts or change roles. | No | For a trusted family member who helps people get in. |
+| **User manager** | No | Invite, add, reset passwords, disable and enable. Can't remove accounts or change roles. | No | For a trusted family member who helps people get in. |
 | **Member** | No | No | No | Everyone else. The Admin nav item isn't shown. |
 
 - Roles are set from the ⋯ menu on a person's row (**Change role**). The Owner can give any role; an Admin can give
-  People manager or Member.
-- What the screen shows follows the role: a People manager sees Admin → People only, with only the actions they
+  User manager or Member.
+- What the screen shows follows the role: a User manager sees Admin → Users only, with only the actions they
   can use.
 - No role can see another person's library, ratings, notes, history or connection tokens.
 - Later, if needed: a per-Member "Can invite people" switch, so a member can invite friends without any admin powers.
@@ -216,7 +216,7 @@ the server itself, the way Jellyfin and the *arr apps work, so nobody can do it 
   to the help page.
 - Each use is written to the server log (when, and that the Owner's password was reset).
 - **Only this command can reset the Owner**, not other Admins, so an Admin can't take over the install. Everyone
-  else is reset from People as usual.
+  else is reset from Users as usual.
 - **Hosted site:** not needed; Supabase's own reset email covers it.
 
 **On the hosted site today**, account emails come from Supabase's built-in sender, limited to a few an hour.
@@ -251,13 +251,13 @@ instead** (which opens the usual steps and field) and **Next**. Services shows i
 option, and **Use the built-in key again** once an own key is saved.
 
 **Who can join** (after the services). Three choices, with what each means:
-- **Invite only** (selected by default): the admin makes invite links in Admin → People and sends them however
+- **Invite only** (selected by default): the admin makes invite links in Admin → Users and sends them however
   they like. No email setup needed.
 - **Open**: anyone who can reach this On Deck can make an account. Warns if the install is reachable from the
   internet.
 - **Closed**: no new accounts; only the admin.
 
-Changeable any time in Admin → People.
+Changeable any time in Admin → Users.
 
 **Done.** A summary: what's working, what was skipped and what that means ("Book search is off until Hardcover is
 set up"), a link to Admin → Services, and **Go to On Deck**. If the admin hasn't set up their own account bits yet,

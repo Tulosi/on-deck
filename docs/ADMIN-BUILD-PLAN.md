@@ -40,7 +40,7 @@ on their own. Written Dec 8, 2026. Every database migration and Edge Function de
 
 **App:**
 - The role in the auth context (`useAuth().role`), read from `profiles`.
-- `/admin` route with tabs **Services**, **People**, **Email** (Jobs later). Members are sent to Home.
+- `/admin` route with tabs **Services**, **Users**, **Email** (Jobs later). Members are sent to Home.
 - **Admin** in the sidebar and the phone More sheet, above Settings, only for roles that can use it. A dot appears
   later when something needs attention (stage 2).
 
@@ -124,7 +124,7 @@ Deck's own function, which enforces the sign-up mode.
   without an invite.
 
 **App:**
-- Admin → People: who can join, Invite someone, Add account directly, the list with a ⋯ menu per row showing only
+- Admin → Users: who can join, Invite someone, Add account directly, the list with a ⋯ menu per row showing only
   the actions the caller's role allows, and confirmations as in the draft.
 - `/join/:token`: Create your account, with the inviter's name and note. Then the user onboarding (or Home, until
   that's built).
@@ -132,7 +132,7 @@ Deck's own function, which enforces the sign-up mode.
 - First sign-in with `must_change_password`: **Choose a new password** before anything else.
 
 **Done when:** you can invite a test account, it joins with the note shown, and you can reset, disable, re-enable
-and remove it; a People manager sees only their actions; a member gets nothing from the `admin` function.
+and remove it; a User manager sees only their actions; a member gets nothing from the `admin` function.
 
 **As built (Dec 8, 2026):** as planned, with a **Manage** panel per row instead of a ⋯ menu, and invite tokens also
 kept encrypted (APP_SECRET) so a pending invite's link can be copied again. Sign-up on the site goes through `join`;

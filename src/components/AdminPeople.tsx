@@ -1,4 +1,4 @@
-// Admin → People: who can join, invites, adding accounts, and managing each person's account. Every action is
+// Admin → Users: who can join, invites, adding accounts, and managing each person's account. Every action is
 // checked on the server; this screen only shows what the server says the caller may do. Nobody's library shows
 // here, only how many titles they have.
 import { useId, useState, type FormEvent, type ReactNode } from 'react'
@@ -68,13 +68,13 @@ export function AdminPeople() {
   }
   if (isPending)
     return (
-      <Loading label="Loading people" className="space-y-2">
+      <Loading label="Loading users" className="space-y-2">
         {[0, 1, 2].map((i) => (
           <Bone key={i} className="h-16 rounded-lg" />
         ))}
       </Loading>
     )
-  if (error) return <p className="text-sm text-bad">{plainError(error, 'Couldn’t load the people. Try again.')}</p>
+  if (error) return <p className="text-sm text-bad">{plainError(error, 'Couldn’t load the users. Try again.')}</p>
 
   return (
     <div className="space-y-8">
@@ -129,7 +129,7 @@ export function AdminPeople() {
 
       <section className="space-y-2">
         <h2 className="text-sm font-medium text-fg">
-          Accounts <span className="font-normal text-faint">{data.people.length}</span>
+          Users <span className="font-normal text-faint">{data.people.length}</span>
         </h2>
         <ul className="divide-y divide-line rounded-lg border border-line bg-surface">
           {data.people.map((p) => (

@@ -10,6 +10,7 @@
 //   POST { action: 'gog_new' } / { action: 'gog_seen', ids } → the same ongoing sync as Steam's, for GOG
 //   POST { action: 'plex_recent' } → the most recently watched Plex titles that aren't in the library (or
 //                                    skipped before), newest first, up to 20 — for Home's prompt
+//   POST { action: 'jellyfin_recent' } → the same from the linked Jellyfin or Emby server
 // Each candidate: { key, source, sourceId, mediaType, title, year, poster, group, detail, suggested, sortValue }
 //   key: "game:igdb:<id>" / "movie:tmdb:<id>" / "tv:tmdb:<id>" (same as the app's sourceKey)
 // Suggested (pre-ticked in the picker; the user can still change anything):
@@ -21,7 +22,7 @@ import { admin, HttpError, json, requireUser, serve } from '../_shared/http.ts'
 import { GOG_SOURCE, igdbForStore, STEAM_SOURCE } from '../_shared/igdb.ts'
 import { gogLibrary } from '../_shared/gog.ts'
 import { readIntegration } from '../_shared/integrations.ts'
-import { JellyfinError, productName, watchedHistory } from '../_shared/jellyfinApi.ts'
+import { JellyfinError, productName, recentlyWatched, watchedHistory } from '../_shared/jellyfinApi.ts'
 import { loadIntegration } from '../_shared/plex.ts'
 import { plexGet, servers } from '../_shared/plexServers.ts'
 import { key } from '../_shared/keys.ts'
@@ -474,6 +475,55 @@ async function plexRecent(userId: string) {
   return { candidates }
 }
 
+/** Home's prompt for Jellyfin or Emby: as plexRecent. */
+async function jellyfinRecent(userId: string) {
+  const data = await readIntegration(userId, 'jellyfin_url, jellyfin_token, jellyfin_user_id, jellyfin_product')
+  if (!data?.jellyfin_url || !data.jellyfin_token || !data.jellyfin_user_id) return { candidates: [], note: 'not_linked' as const }
+  let recent
+  try {
+    recent = await recentlyWatched(
+      { url: data.jellyfin_url, token: data.jellyfin_token, deviceId: `on-deck-${userId}`, product: data.jellyfin_product },
+      data.jellyfin_user_id,
+    )
+  } catch (e) {
+    if (e instanceof JellyfinError) throw new HttpError(e.status, e.code)
+    throw e
+  }
+  const [lib, skips] = await Promise.all([libraryKeys(userId), skippedKeys(userId)])
+  const seen = new Set<string>()
+  const items = recent
+    .map((t) => ({ ...t, key: `${t.kind}:tmdb:${t.tmdbId}` }))
+    .filter((t) => !lib.has(t.key) && !skips.has(t.key) && !seen.has(t.key) && seen.add(t.key))
+    .slice(0, 20)
+  const basics = await basicsFor(
+    items.map((t) => ({
+      mediaType: t.kind,
+      tmdbId: t.tmdbId,
+      title: t.title,
+      year: t.year,
+      last: t.last,
+      watched: 0,
+      total: 0,
+      imdbRating: null,
+    })),
+  )
+  const server = productName(data.jellyfin_product)
+  const candidates: Candidate[] = items.map((t) => ({
+    key: t.key,
+    source: 'tmdb',
+    sourceId: String(t.tmdbId),
+    mediaType: t.kind,
+    title: t.title,
+    year: t.year,
+    poster: basics.get(`${t.kind}:${t.tmdbId}`)?.poster ?? null,
+    group: t.kind === 'tv' ? `Shows you’ve watched on ${server}` : `Movies you’ve watched on ${server}`,
+    detail: t.last ? `Watched ${new Date(t.last).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}` : 'Watched',
+    suggested: false,
+    sortValue: t.last,
+  }))
+  return { candidates }
+}
+
 async function plexCandidates(userId: string) {
   const integ = await loadIntegration(userId)
   if (!integ.plexToken) return { candidates: [], note: 'not_linked' as const }
@@ -577,6 +627,7 @@ serve(async (req) => {
   if (body?.action === 'plex') return json(await plexCandidates(user.id))
   if (body?.action === 'jellyfin') return json(await jellyfinCandidates(user.id))
   if (body?.action === 'plex_recent') return json(await plexRecent(user.id))
+  if (body?.action === 'jellyfin_recent') return json(await jellyfinRecent(user.id))
   if (body?.action === 'steam_new') return json(await steamNew(user.id))
   if (body?.action === 'steam_seen') {
     const appids = Array.isArray(body.appids)

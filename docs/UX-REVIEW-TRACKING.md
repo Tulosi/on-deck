@@ -68,3 +68,10 @@ Method: dual-agent (A: Impeccable critique, Nielsen rubric, live at 1280px dark 
 6. When synced, Next up offers a quieter outlined "Mark S02E06 watched", and W works again. It's a tick held by hand, as in the list ("Set by hand (Plex has it as not watched)"), with Undo.
 
 Checked live on the account, every change put back: dialog label and focus return (both dialogs), ring, 44px rows at 390px, single tick plus Undo, synced Mark watched plus Undo.
+
+## 6. Issues 7 and 8 fixed (2026-12-08)
+
+7. The synced box reads "Last watched S02E05", so it no longer looks like a second next episode under Next up.
+8. "Mark all N watched" is regular-size muted text, lined up with the ticks, instead of a faint footnote.
+
+Issue 9 stays as it is (accepted in the review).

@@ -1,5 +1,7 @@
 # Admin onboarding and the Admin panel (draft)
 
+> **Status (Dec 8, 2026):** Built for the hosted site: roles and the Admin area, Services, the setup guide, Users and invites, and Email (see [ADMIN-BUILD-PLAN.md](ADMIN-BUILD-PLAN.md)). First launch, SMTP email, Jobs and LAN connections come with the self-hosted version (1.0).
+
 Status: draft for review, nothing built. The standard-user onboarding comes second and is only touched on here
 where the two meet.
 

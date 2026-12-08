@@ -12,6 +12,8 @@ import { RateFinished } from '../components/RateFinished'
 import { ImportPrompts } from '../components/ImportPrompts'
 import { DEFAULT_DEAL_PCT, continueItems, upNextItems, readyNow, recentlyStalled, deals, readyToStart, thisWeek } from '../lib/home'
 import { useItems } from '../lib/library'
+import { collectionItems, useCollectionList } from '../lib/collections'
+import { useHomePins } from '../lib/navLayout'
 import { useProfile } from '../lib/integrations'
 import { useNewForYou } from '../lib/newForYou'
 import { useFilters } from '../lib/useFilters'
@@ -60,6 +62,8 @@ export function Home() {
   // Up next, Continue, Next 7 days, Ready to start and Deals: dismissed titles stay off until something new happens.
   const gone = useHomeDismissed()
   const { data: onboarding } = useOnboarding()
+  const [pinIds] = useHomePins()
+  const { list: collectionList } = useCollectionList()
 
   // Also wait for what you've dismissed (so dismissed titles don't flash up and then leave) and for New for you (so it
   // doesn't arrive late and push Pick it back up? over).
@@ -113,6 +117,7 @@ export function Home() {
   const ready = readyToStart(items).filter((i) => !gone.hidden('ready', i, readySig(i)))
   const stalled = recentlyStalled(items)
   const dealPct = profile.data?.alert_settings?.deep_discount_pct ?? DEFAULT_DEAL_PCT
+  const pinned = pinIds.map((id) => collectionList.find((c) => c.id === id)).filter((c) => !!c)
   // Deals: back at a different price (a deeper cut, or a new sale after this one ends).
   const dealSig = (i: UserItem) => {
     const best = i.gamePrice ? cheapest(i.gamePrice) : null
@@ -226,6 +231,16 @@ export function Home() {
         href="/collections/default-deals"
         footer={dismissFooter('deals', 'Deals', dealSig)}
       />
+      {/* Collections pinned from their own page, in the order pinned; an empty one stays out of the way. */}
+      {pinned.map((c) => (
+        <PosterRow
+          key={c.id}
+          title={c.name}
+          hint={c.description || undefined}
+          items={collectionItems(c, items, dealPct)}
+          href={`/collections/${c.id}`}
+        />
+      ))}
       {/* The card at the top already says this; the footer note is for after it's closed. */}
       {isSample && !sampleCardOpen && (
         <p className="text-center text-xs text-faint">

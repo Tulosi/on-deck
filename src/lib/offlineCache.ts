@@ -67,6 +67,7 @@ const KEPT = new Set([
   'steam-new',
   'gog-new',
   'plex-recent',
+  'jellyfin-recent',
   'plex-watch',
   'jellyfin-watch',
   'seerr',

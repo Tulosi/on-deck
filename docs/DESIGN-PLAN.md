@@ -1,5 +1,7 @@
 # Design plan: On Deck's own look (draft for review)
 
+> **Status (Dec 8, 2026):** Done. The Ember direction (stages 1–7 and the clean-up) is built; the open questions at the end were settled by it. The "Nothing is built yet" below is from when it was written.
+
 Drafted with the Frontend Design skill (see UX-REVIEW §12). **Nothing is built yet.** This is a proposal to react
 to, piece by piece. It changes the look, not the features or the layout of pages.
 

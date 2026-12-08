@@ -1,5 +1,7 @@
 # Performance plan (draft for review)
 
+> **Status (Dec 8, 2026):** Done. Steps 1–6 are built (see each step’s **Done** note); step 7 was decided against. The "Nothing here is built yet" below is from when it was written.
+
 Measured on 2026-12-03 on the owner's real account (95 titles), reloading Home on the dev server. Edge function
 and database times are real network times; bundle sizes are from a production build. Nothing here is built yet.
 

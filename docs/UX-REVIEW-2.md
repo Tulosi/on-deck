@@ -1,5 +1,7 @@
 # UX, design & flow review 2 — 2026-11-24
 
+> **Status (Dec 8, 2026):** Superseded. Options A–F shipped (see [UX-REVIEW-3.md](UX-REVIEW-3.md)).
+
 The second holistic pass. It follows [UX-REVIEW.md](UX-REVIEW.md) (2026-11-23) after the Up next row, Steam buttons,
 filter rework, Settings rework and scheduler move. It's a menu of options with a suggested order. Nothing here has
 been built.

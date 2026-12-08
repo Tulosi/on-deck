@@ -96,7 +96,7 @@ export function useCheckNow() {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: libraryKey(user.id) }),
         queryClient.invalidateQueries({ queryKey: ['profile', user.id] }),
-        ...['plex-watch', 'jellyfin-watch', 'seerr', 'steam-new', 'gog-new', 'plex-recent'].map((k) =>
+        ...['plex-watch', 'jellyfin-watch', 'seerr', 'steam-new', 'gog-new', 'plex-recent', 'jellyfin-recent'].map((k) =>
           queryClient.invalidateQueries({ queryKey: [k] }),
         ),
       ])

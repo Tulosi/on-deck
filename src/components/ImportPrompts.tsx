@@ -3,8 +3,10 @@ import { Link } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Gamepad2, Loader2, Plus, Tv, X } from 'lucide-react'
 import { useAuth } from '../lib/auth'
-import { usePlexStatus, useProfile } from '../lib/integrations'
+import { useJellyfinStatus, usePlexStatus, useProfile } from '../lib/integrations'
+import { jfName } from '../lib/jfName'
 import {
+  fetchJellyfinRecent,
   fetchPlexRecent,
   fetchSkips,
   fetchGogNew,
@@ -208,19 +210,31 @@ function GogNewPrompt() {
   )
 }
 
-/** Recently watched on Plex but not in the library: the latest 5, with the full picker one click away. */
-function PlexRecentPrompt() {
+/**
+ * Recently watched on Plex, Jellyfin or Emby but not in the library: the latest 5, with the full picker one click
+ * away.
+ */
+function RecentlyWatchedPrompt({ server }: { server: 'plex' | 'jellyfin' }) {
   const { user } = useAuth()
   const queryClient = useQueryClient()
   const plex = usePlexStatus()
-  const queryKey = ['plex-recent', user?.id]
-  const q = useQuery({ queryKey, enabled: !!plex.data?.linked, staleTime: 30 * 60_000, retry: false, queryFn: fetchPlexRecent })
+  const jellyfin = useJellyfinStatus()
+  const linked = server === 'plex' ? !!plex.data?.linked : !!jellyfin.data?.linked
+  const name = server === 'plex' ? 'Plex' : jfName()
+  const queryKey = [`${server}-recent`, user?.id]
+  const q = useQuery({
+    queryKey,
+    enabled: linked,
+    staleTime: 30 * 60_000,
+    retry: false,
+    queryFn: server === 'plex' ? fetchPlexRecent : fetchJellyfinRecent,
+  })
   // Titles you dismissed, read again whenever the app comes back to the front: the list above is
   // kept for 30 minutes, and a skip made on another device (or by an earlier visit) must still hide the title here.
   const skipsKey = ['import-skips', user?.id]
   const skips = useQuery({
     queryKey: skipsKey,
-    enabled: !!plex.data?.linked,
+    enabled: linked,
     staleTime: 0,
     refetchOnWindowFocus: true,
     queryFn: fetchSkips,
@@ -234,13 +248,13 @@ function PlexRecentPrompt() {
   const list = (q.data?.candidates ?? []).filter((c) => !skips.data?.includes(c.key)).slice(0, PLEX_SHOWN)
   // Wait for what you dismissed too, or those titles would show for a moment and then leave.
   const skipsKnown = skips.data !== undefined || skips.isError
-  if (!plex.data?.linked || !skipsKnown || list.length === 0) return null
+  if (!linked || !skipsKnown || list.length === 0) return null
   return (
     <PromptRow
-      title="Watched on Plex"
+      title={`Watched on ${name}`}
       hint="Not in your library yet"
       action={
-        <Link to="/import/plex" className="text-xs text-muted hover:text-fg">
+        <Link to={`/import/${server}`} className="text-xs text-muted hover:text-fg">
           More…
         </Link>
       }
@@ -266,7 +280,8 @@ export function ImportPrompts() {
     <>
       <SteamNewPrompt />
       <GogNewPrompt />
-      <PlexRecentPrompt />
+      <RecentlyWatchedPrompt server="plex" />
+      <RecentlyWatchedPrompt server="jellyfin" />
     </>
   )
 }

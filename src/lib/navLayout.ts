@@ -5,6 +5,7 @@
 //   tabs: the phone tab bar's chosen tabs, in order (the rest go under More)
 //   hidden: default collections the user has hidden (Waitlist, Early Access, Deals)
 //   collapsed: nav groups folded shut (any line with links under it: 'library', 'collections')
+//   pinned: collections shown on Home as rows, in the order they were pinned
 import { useSyncExternalStore } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { tabsFrom } from '../components/nav'
@@ -12,7 +13,7 @@ import type { MediaType } from '../types'
 import { useAuth } from './auth'
 import { useProfile, useUpdateProfile } from './integrations'
 
-export type Section = 'main' | 'types' | 'collections' | 'tabs' | 'hidden' | 'collapsed'
+export type Section = 'main' | 'types' | 'collections' | 'tabs' | 'hidden' | 'collapsed' | 'pinned'
 export type NavLayout = Partial<Record<Section, string[]>>
 
 export const DEFAULT_MAIN = ['home', 'library', 'waitlist']
@@ -93,6 +94,13 @@ export function useNavFolds(): [(key: string) => boolean, (key: string) => void]
   const [layout, save] = useNavLayout()
   const shut = layout.collapsed ?? []
   return [(key) => shut.includes(key), (key) => save('collapsed', shut.includes(key) ? shut.filter((k) => k !== key) : [...shut, key])]
+}
+
+/** Collections pinned to Home: whether one is pinned, and a toggle (a new pin goes last). */
+export function useHomePins(): [string[], (id: string) => void] {
+  const [layout, save] = useNavLayout()
+  const pinned = layout.pinned ?? []
+  return [pinned, (id) => save('pinned', pinned.includes(id) ? pinned.filter((k) => k !== id) : [...pinned, id])]
 }
 
 const PHONE = '(max-width: 767.98px)'

@@ -59,9 +59,10 @@ Agreed 2026-11-23. Built in groups, in this order. Decisions from the planning Q
   in `docs/UX-BACKLOG.md` → "Parked from Group G"; may or may not come back.
 
 ## Future (not scheduled)
-- **Self-hosted edition (1.0):** Docker-compatible; an admin account separate from user accounts with an admin
+- **Self-hosted edition (1.0):** one Docker container, with SQLite and one Deno server in place of Supabase (decided
+  Dec 8, 2026: the hosted site moves to the same server, so there's one backend); an admin account separate from user accounts with an admin
   panel (inaccessible to users) that guides the host through getting and entering every API key. Keeps the
   update notices (users' reload prompt, and the admin told about new releases) and upgrades in place with no data
-  lost; see `docs/ADMIN-BUILD-PLAN.md` → At 1.0.
+  lost, including a one-click signed "Update now" in Admin with a copy-paste command as the fallback; see `docs/ADMIN-BUILD-PLAN.md` → At 1.0.
 - **Onboarding:** new-user onboarding through the features and account links (Plex, Steam, Seerr…, including
   Group F's import); a separate admin onboarding for self-hosting.

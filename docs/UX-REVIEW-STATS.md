@@ -1,5 +1,7 @@
 # UX, design & flow review: Stats page — 2026-11-29
 
+> **Status (Dec 8, 2026):** Done. The Stats page is committed, and both rounds of findings are fixed (sections 4 and 5).
+
 A review of the new Stats page (`src/pages/Stats.tsx`, not yet committed), run with the same bundle as
 [UX-REVIEW-6.md](UX-REVIEW-6.md).
 

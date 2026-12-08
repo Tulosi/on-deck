@@ -150,6 +150,9 @@ emails come from Supabase, and that On Deck's own email comes with the self-host
 
 ## At 1.0 (self-hosted server)
 
+Decided (Dec 8, 2026): SQLite and one Deno server replace Supabase, for self-hosted installs and the hosted site
+alike, so there's one backend to maintain.
+
 Built with the SQLite move, reusing the `_shared/admin/` modules:
 - **First launch**: "Create the admin account" while there are no accounts; the server refuses it afterwards.
 - **Owner lockout recovery**: `ondeck reset-owner-password` in the container.
@@ -174,10 +177,27 @@ Built with the SQLite move, reusing the `_shared/admin/` modules:
     starts a GitHub Actions workflow that builds the one image for amd64 and arm64, publishes it to GitHub's
     registry as `1.3.0`, `1.3` and `latest`, and creates the GitHub Release with its notes. That release is what the
     daily check reads. The hosted site can deploy from the same tag, so both run the same code.
-  - **Open question:** an "Update now" button in Admin. It would need the container to control Docker (mounting the
-    Docker socket), which gives it full control of the host, so most media-stack apps (Seerr, Radarr in Docker) only
-    notify. Decide at 1.0: notify plus copy-paste commands, or an opt-in button for people who mount the socket.
-
+  - **"Update now" (decided Dec 8, 2026): a signed in-app update, with the command as the fallback.** No Docker
+    socket: mounting it would give the container control of the whole host, which single apps like ours don't do
+    (Seerr, Radarr, Immich and Nextcloud's own image only notify; Discourse and WordPress update their own code
+    inside the container, which is the model here).
+    - **How it works:** the image holds a small fixed launcher and the Deno runtime; the app itself (server code and
+      the built web app) can also live in the data volume. "Update now" in Admin downloads the new release's app
+      bundle, checks its signature against the public key built into the image (an unsigned or altered bundle is
+      refused), backs up the database, swaps the bundle in, restarts the server process (not the container) and
+      checks it answers. If the check fails, it puts back the previous bundle and the database backup and shows the
+      error in Admin. The last good bundle is kept for a manual "Roll back".
+    - **Which code runs:** the launcher runs whichever is newer, the bundle built into the image or the one in the
+      volume, so pulling a newer image always wins and an old volume can't hold an upgrade back.
+    - **When the button can't be used:** a release that needs a newer Deno or base image (or is a major version)
+      is marked as image-only in its release notes. Admin then shows the copy-paste upgrade command
+      (`docker compose pull && docker compose up -d`, or `docker pull` + recreate) instead of the button. The same
+      command is always shown under the button for people who prefer it, and on Unraid, TrueNAS or Synology Admin
+      points to the platform's own update button.
+    - **Release flow additions:** the tag workflow also builds the app bundle, signs it with a key kept only in the
+      repository's Actions secrets (the matching public key ships in the image), and attaches the bundle, its
+      signature and the minimum image version it needs to the GitHub Release. The daily check reads that.
+    - **Only the admin** sees or can press it; it can be turned off (notify only) in Admin.
 ## Order and size
 
 | Stage | Depends on | Size | Ships |

@@ -179,7 +179,8 @@ Runs alongside Plex; either or both can be linked.
   `jellyfin-disconnect` and `jellyfin-info`. With it set up, the Jellyfin row under Where to watch gets the same
   status, season picker and request button as Plex's, and `availability` stores `jellyfin_status = requested`
   for open requests (poster chip "Requested", "Requested on Jellyfin").
-- Not yet: a "Watched on Jellyfin" prompt on Home like the Plex one.
+- Home's "Watched on Jellyfin" (or Emby) prompt, like the Plex one: the latest 5 played titles not in the library
+  (`importer` action `jellyfin_recent`), Add or Dismiss, with More… opening the full picker.
 - Local check without the public address: `node scripts/jellyfin-check.ts http://<nas>:8096 [tv|movie] [tmdbId] [title]`.
 
 ## Where to watch (Movies + TV)

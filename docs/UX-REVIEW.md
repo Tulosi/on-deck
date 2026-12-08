@@ -1,5 +1,7 @@
 # UX, design & performance review — 2026-11-23
 
+> **Status (Dec 8, 2026):** Superseded. The items picked from this menu shipped, and reviews 2–6 re-ran it; see [UX-REVIEW-6.md](UX-REVIEW-6.md) for the latest.
+
 A review of On Deck's features, UI, UX, theming, user flows and speed, with suggested improvements. It's a menu
 to pick from for the broader UI/UX pass, not a plan that's been agreed. Nothing here has been built.
 

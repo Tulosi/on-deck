@@ -1,5 +1,7 @@
 # UX, design & flow review 3 — 2026-11-24
 
+> **Status (Dec 8, 2026):** Superseded. All nine items shipped (see [UX-REVIEW-4.md](UX-REVIEW-4.md)).
+
 A re-run of [UX-REVIEW-2.md](UX-REVIEW-2.md) after options A–F shipped (one next thing, phone and keyboard,
 consistency, speed, sample sandbox, Progress view), the calmer filters, Not now and the sample-library card.
 Nothing here has been built.

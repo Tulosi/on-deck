@@ -213,8 +213,16 @@ export function TvProgressSection({
         <>
           <WatchedHeading item={item} seasons={seasons} />
           <div className="flex flex-wrap items-center gap-2">
-            <span className="flex h-9 items-center rounded-lg border border-line bg-bg px-3 font-mono text-sm text-fg">
-              {plexLast ? episodeCode(plexLast) : 'Nothing watched yet'}
+            {/* Labelled, so it doesn't read as a second "next" under Next up's episode. */}
+            <span className="flex h-9 items-center gap-1.5 rounded-lg border border-line bg-bg px-3 text-sm text-fg">
+              {plexLast ? (
+                <>
+                  <span className="text-muted">Last watched</span>
+                  <span className="font-mono">{episodeCode(plexLast)}</span>
+                </>
+              ) : (
+                'Nothing watched yet'
+              )}
             </span>
             <span className="text-xs text-muted">{server}</span>
             <div className="ml-auto flex flex-wrap gap-2">

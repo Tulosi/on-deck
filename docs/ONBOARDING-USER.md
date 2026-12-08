@@ -1,5 +1,7 @@
 # Standard-user onboarding (draft)
 
+> **Status (Dec 8, 2026):** Built: the setup guide, Bring your library and popular picks (stages 1–3 of [USER-ONBOARDING-BUILD-PLAN.md](USER-ONBOARDING-BUILD-PLAN.md)).
+
 Status: being built (see the build plan). The admin side is in [ONBOARDING-ADMIN.md](ONBOARDING-ADMIN.md); this is
 what everyone sees once they have an account, the admin included (for their own library).
 

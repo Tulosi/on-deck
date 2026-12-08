@@ -1,5 +1,7 @@
 # UX review: episode breakdown mockup: 2026-12-01
 
+> **Status (Dec 8, 2026):** Built. The episode list is in the Tracking card (`src/components/SeasonList.tsx`); the mockup is gone.
+
 A review of the proposed episode list in the title page's Tracking card, before it's built. The mockup is in `src/pages/EpisodesMock.tsx`, shown in dev only at `/mock-episodes`. It uses a made-up show and isn't wired to anything.
 
 The design:

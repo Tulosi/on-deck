@@ -328,3 +328,57 @@ export async function watchedHistory(s: JfServer, userId: string): Promise<Map<s
   }
   return out
 }
+
+/**
+ * The most recently played movies and shows (newest first), for Home's "Watched on Jellyfin" prompt. Lighter than
+ * watchedHistory: the last `limit` played movies and episodes only, then the shows those episodes belong to.
+ */
+export async function recentlyWatched(s: JfServer, userId: string, limit = 60): Promise<WatchedTitle[]> {
+  const base = { userId, recursive: true, enableImages: false, isPlayed: true, sortBy: 'DatePlayed', sortOrder: 'Descending', limit }
+  const [movies, episodes] = await Promise.all([
+    getJson(s, `/Items?${qs({ ...base, includeItemTypes: 'Movie', fields: 'ProviderIds' })}`, undefined, 20000),
+    getJson(s, `/Items?${qs({ ...base, includeItemTypes: 'Episode' })}`, undefined, 20000),
+  ])
+  const out: WatchedTitle[] = []
+  for (const m of (movies?.Items ?? []) as Json[]) {
+    const id = Number(tmdbOf(m))
+    if (!id) continue
+    out.push({
+      kind: 'movie',
+      tmdbId: id,
+      title: String(m.Name ?? ''),
+      year: typeof m.ProductionYear === 'number' ? m.ProductionYear : null,
+      last: ms(m.UserData?.LastPlayedDate),
+      watched: 1,
+      total: 0,
+    })
+  }
+  // Latest play per show (specials left out, as elsewhere).
+  const perShow = new Map<string, number>()
+  for (const e of (episodes?.Items ?? []) as Json[]) {
+    if (!e.SeriesId || (e.ParentIndexNumber ?? 0) <= 0) continue
+    perShow.set(String(e.SeriesId), Math.max(perShow.get(String(e.SeriesId)) ?? 0, ms(e.UserData?.LastPlayedDate)))
+  }
+  if (perShow.size) {
+    const shows = await getJson(
+      s,
+      `/Items?${qs({ userId, ids: [...perShow.keys()].join(','), fields: 'ProviderIds', enableImages: false })}`,
+      undefined,
+      20000,
+    )
+    for (const sh of (shows?.Items ?? []) as Json[]) {
+      const id = Number(tmdbOf(sh))
+      if (!id) continue
+      out.push({
+        kind: 'tv',
+        tmdbId: id,
+        title: String(sh.Name ?? ''),
+        year: typeof sh.ProductionYear === 'number' ? sh.ProductionYear : null,
+        last: perShow.get(String(sh.Id)) ?? 0,
+        watched: 0,
+        total: 0,
+      })
+    }
+  }
+  return out.sort((a, b) => b.last - a.last)
+}

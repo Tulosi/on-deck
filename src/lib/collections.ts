@@ -118,6 +118,21 @@ export function smartItems(rules: string, items: UserItem[]): UserItem[] {
   return sortItems(applyFilters(items, f), f.sort, f.sortRev)
 }
 
+/**
+ * A collection's titles right now: hand-picked in their order (archived ones left out), a smart one's matches, or a
+ * default collection's. Used by the collection page and by its row on Home when pinned.
+ */
+export function collectionItems(
+  c: Collection,
+  items: UserItem[],
+  dealPct: number,
+  byId = new Map(items.map((i) => [i.id, i])),
+): UserItem[] {
+  if (c.builtin) return builtinItems(c.id, items, dealPct)
+  if (c.rules != null) return smartItems(c.rules, items)
+  return c.itemIds.map((id) => byId.get(id)).filter((i): i is UserItem => !!i && !i.archivedAt)
+}
+
 const key = (userId: string | undefined) => ['collections', userId]
 
 export function useCollections() {

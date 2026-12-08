@@ -11,6 +11,8 @@ import {
   ListFilter,
   Loader2,
   Pencil,
+  Pin,
+  PinOff,
   Plus,
   SlidersHorizontal,
   Trash2,
@@ -21,10 +23,10 @@ import { PageHeader } from '../components/PageHeader'
 import { PosterCard } from '../components/PosterCard'
 import { ShareCollection } from '../components/ShareLinks'
 import { useAuth } from '../lib/auth'
-import { builtinItems, smartItems, useCollectionActions, useCollectionList, type Collection } from '../lib/collections'
+import { collectionItems, useCollectionActions, useCollectionList, type Collection } from '../lib/collections'
 import { DEFAULT_DEAL_PCT } from '../lib/home'
 import { useProfile } from '../lib/integrations'
-import { useNavLayout } from '../lib/navLayout'
+import { useHomePins, useNavLayout } from '../lib/navLayout'
 import { activeCount, parseFilters, sortLabel, typesLabel } from '../lib/filters'
 import { useItems } from '../lib/library'
 import { fullRelease } from '../lib/release'
@@ -138,11 +140,9 @@ function Collage({ items }: { items: UserItem[] }) {
  * are left out unless `showArchived` (smart collections follow their own Archived rule instead).
  */
 const itemsOf = (c: Collection, byId: Map<string, UserItem>, all: UserItem[], showArchived = false, dealPct = DEFAULT_DEAL_PCT) =>
-  c.builtin
-    ? builtinItems(c.id, all, dealPct)
-    : c.rules != null
-      ? smartItems(c.rules, all)
-      : c.itemIds.map((id) => byId.get(id)).filter((i): i is UserItem => !!i && (showArchived || !i.archivedAt))
+  c.builtin || c.rules != null || !showArchived
+    ? collectionItems(c, all, dealPct, byId)
+    : c.itemIds.map((id) => byId.get(id)).filter((i): i is UserItem => !!i)
 
 /**
  * Early Access collection: games with an announced 1.0 first, soonest first, each poster showing its 1.0 date;
@@ -303,6 +303,7 @@ export function CollectionDetail() {
   const navigate = useNavigate()
   const dealPct = useProfile().data?.alert_settings?.deep_discount_pct ?? DEFAULT_DEAL_PCT
   const [layout, saveLayout] = useNavLayout()
+  const [pins, togglePin] = useHomePins()
 
   const signedOut = !loading && !user
   if (isLoading) return <PageSkeleton />
@@ -347,6 +348,19 @@ export function CollectionDetail() {
           <PageHeader title={c.name} meta={String(list.length)}>
             {/* Signed out it's all sample data: look, don't change. */}
             <div className={clsx('flex flex-wrap gap-2', signedOut && 'hidden')}>
+              {/* Deals already has its own row on Home. */}
+              {c.id !== 'default-deals' && (
+                <button
+                  type="button"
+                  onClick={() => togglePin(c.id)}
+                  aria-pressed={pins.includes(c.id)}
+                  className={button}
+                  title={pins.includes(c.id) ? 'Take this row off Home' : 'Show this collection as a row on Home'}
+                >
+                  {pins.includes(c.id) ? <PinOff className="size-4" /> : <Pin className="size-4" />}
+                  {pins.includes(c.id) ? 'Unpin from Home' : 'Pin to Home'}
+                </button>
+              )}
               {builtin && (
                 <button
                   type="button"

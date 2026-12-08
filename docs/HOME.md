@@ -1,6 +1,8 @@
 # Home — "what's next, and what's changed"
 
-Status: **steps 1–2 built** (Continue, This week, Ready to start; stored availability). Written 2026-11-20.
+> **Status (Dec 8, 2026):** Every row is built: Up next, Continue, New for you, Recently finished, Pick it back up?, Next 7 days, Ready to start, Deals, the daily server job, and smart collections pinned to Home (the "pinned views").
+
+Written 2026-11-20.
 
 ## Purpose
 Home and Library do different jobs:
@@ -102,15 +104,15 @@ Your top **High-priority Wanted** titles that you can **actually start right now
 - Capped at ~10. Sorted by priority, then most recently added.
 - This replaces today's "Up Next".
 
-### 5. Deals (games, later)
+### 5. Deals ✅ built
 Wanted, unowned games at a **historical low** or **≥ 50 % off**, cheapest first. Uses the game pricing rules.
 The heading opens the **Deals** smart collection (`/collections/default-deals`). In any deals view (Library with an
 On sale / Historical low filter, or a smart collection with a deal rule) every poster shows its price and discount
 chip, owned games included; elsewhere only games you don't own do. Game title pages put **Open store page** and
 (on computers) **Launch** above the tracking controls.
 
-### 6. Pinned views (optional, later)
-Saved views (from the Library) can be pinned to Home as extra rows, below the built-in ones.
+### 6. Pinned views ✅ built
+Any collection (smart, hand-picked or a default one) can be pinned to Home from its page ("Pin to Home"); each shows as a row below the built-in ones, in the order pinned, narrowed by the type pills like every other row. Deals already has its own row.
 
 ## Behaviour
 - **Type pills stay:** they narrow every row (e.g. Home → TV for "what to watch").
@@ -132,13 +134,13 @@ Saved views (from the Library) can be pinned to Home as extra rows, below the bu
 | Game prices / deals | ❌ | Comes with games |
 
 ## Build order
-1. **Continue + This week + Ready to start (sources-agnostic version)** with data we already have. "Ready to
+1. ✅ **Continue + This week + Ready to start (sources-agnostic version)** with data we already have. "Ready to
    start" falls back to High-priority Wanted until availability is stored.
 2. ✅ **Stored availability** (shared with the Library's Availability filter). "Ready to start" now excludes
    titles known to be unavailable. `became_available_at` is recorded, ready for "Now available".
-3. **New for you:** `last_seen_home_at`, change detection, dismiss.
-4. **Daily server job:** so "New for you" is ready before you open the app (and alerts can use it).
-5. **Deals** with games. **Pinned views** with saved views.
+3. ✅ **New for you:** `last_seen_home_at`, change detection, dismiss.
+4. ✅ **Daily server job:** so "New for you" is ready before you open the app (and alerts can use it).
+5. ✅ **Deals** with games. ✅ **Pinned views**: collections can be pinned to Home as rows.
 
 ## Open questions
 - ✅ "New for you" window: a fixed 7 days; shows leave when that episode is watched, other titles when acted on (2026-11-23).

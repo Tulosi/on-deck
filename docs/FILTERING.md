@@ -98,6 +98,6 @@ in, and the Archive page lists only them.
    (Plex via Seerr + the user's streaming services). Refreshed on app load (titles older than 12 h, 20 per call),
    right after adding a title, and in full when region / services / Seerr change. Library filter: Available /
    Not available (titles not checked yet match neither).
-4. **Saved views:** table, sidebar list, save/rename/delete.
+4. ✅ **Saved views:** built as smart collections (Library → Save as smart collection; listed under Collections).
 5. **Layer 3 per type** as each type's data lands: Movies/TV now (TMDB genres, runtime, show status, progress);
    Games after IGDB/Steam/prices; Books after Hardcover.

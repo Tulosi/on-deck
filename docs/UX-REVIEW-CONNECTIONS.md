@@ -1,5 +1,7 @@
 # UX review: Settings → Connections mockup (version E): 2026-11-30
 
+> **Status (Dec 8, 2026):** Built. Settings → Connections uses this layout (`src/pages/connectionShell.tsx`); the mockup is gone.
+
 A review of the proposed Connections layout before it's built. The mockup is in `src/pages/ConnectionsMock.tsx` and is shown in dev only at `/mock-connections?v=E`. It uses sample data and isn't wired to anything.
 
 The layout:

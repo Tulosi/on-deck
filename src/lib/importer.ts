@@ -44,6 +44,7 @@ export const fetchGogNew = () => callFn<CandidateList>('importer', { action: 'go
 export const markGogSeen = (ids: string[]) => callFn<{ ok: boolean }>('importer', { action: 'gog_seen', ids })
 /** Most recently watched Plex titles not in the library (and not skipped before), newest first. */
 export const fetchPlexRecent = () => callFn<CandidateList>('importer', { action: 'plex_recent' })
+export const fetchJellyfinRecent = () => callFn<CandidateList>('importer', { action: 'jellyfin_recent' })
 
 /** Dismissed: remembered, so the title isn't offered again (here or in the import picker). */
 export async function skipCandidate(userId: string, c: Candidate) {

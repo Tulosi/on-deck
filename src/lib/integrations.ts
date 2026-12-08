@@ -124,7 +124,15 @@ export interface Profile {
   /** Game-price alert switches (missing = on). */
   alert_settings: { price_low?: boolean; deep_discount?: boolean; deep_discount_pct?: number }
   /** Sidebar order (see lib/navLayout.ts). */
-  nav_layout: { main?: string[]; types?: string[]; collections?: string[]; tabs?: string[]; hidden?: string[]; collapsed?: string[] }
+  nav_layout: {
+    main?: string[]
+    types?: string[]
+    collections?: string[]
+    tabs?: string[]
+    hidden?: string[]
+    collapsed?: string[]
+    pinned?: string[]
+  }
   /** When the background refresh last ran for this user (Plex, Seerr, Steam, availability). */
   daily_checked_at?: string | null
   /** The time zone release-day alerts follow (saved from the browser by useTimezoneSync). */

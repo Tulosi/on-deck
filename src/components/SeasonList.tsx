@@ -476,7 +476,7 @@ function SeasonRow({
           {/* With one episode out, the episode itself is the same click. */}
           {aired > 1 && (
             <div className="pb-3 pl-[26px]">
-              <button type="button" className="hit text-xs text-muted hover:text-fg" onClick={() => markAll(watchedCount < aired)}>
+              <button type="button" className="hit text-sm text-muted hover:text-fg" onClick={() => markAll(watchedCount < aired)}>
                 {watchedCount < aired ? `Mark all ${aired} watched` : 'Mark all unwatched'}
               </button>
             </div>

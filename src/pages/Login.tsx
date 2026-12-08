@@ -1,11 +1,12 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { usePageTitle } from '../lib/usePageTitle'
 import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import clsx from 'clsx'
 import { Eye, EyeOff, Loader2 } from 'lucide-react'
-import { authRedirectUrl, resetRedirectUrl, useAuth } from '../lib/auth'
+import { resetRedirectUrl, useAuth } from '../lib/auth'
 import { requestPasswordReset, supabase } from '../lib/supabase'
 import { plainError } from '../lib/errors'
+import { joinCall, useSignupMode } from '../lib/adminApi'
 
 type Mode = 'sign-in' | 'sign-up' | 'forgot'
 type Problems = { email?: string; password?: string; confirm?: string }
@@ -30,6 +31,19 @@ export function Login() {
   const [notice, setNotice] = useState<string | null>(null)
   // Field problems, shown under each field in the app's words (instead of the browser's popups).
   const [fieldErrors, setFieldErrors] = useState<Problems>({})
+
+  // Create account only shows while this On Deck takes new accounts without an invite (Admin → People).
+  const signup = useSignupMode()
+  const canCreate = signup.data === 'open'
+  useEffect(() => {
+    if (mode !== 'sign-up' || signup.isPending || canCreate) return
+    setMode('sign-in')
+    setNotice(
+      signup.data === 'closed'
+        ? 'This On Deck isn’t taking new accounts.'
+        : 'New accounts here are by invite only. Ask the person who runs this On Deck for an invite link.',
+    )
+  }, [mode, signup.isPending, signup.data, canCreate])
 
   if (!loading && user) return <Navigate to="/" replace />
 
@@ -78,14 +92,10 @@ export function Login() {
         // Same message whether or not the address has an account, so it can't be used to probe for users.
         setNotice(`If ${email} has an On Deck account, a reset link is on its way.`)
       } else {
-        const { data, error } = await supabase.auth.signUp({
-          email,
-          password,
-          options: { emailRedirectTo: authRedirectUrl() },
-        })
+        // Accounts are made on the server, which checks sign-up is still open.
+        await joinCall('signup.create', { email, password })
+        const { error } = await supabase.auth.signInWithPassword({ email, password })
         if (error) throw error
-        // With email confirmation on, there's no session until the link is clicked.
-        if (!data.session) setNotice(`Check ${email} for a confirmation link, then come back and sign in.`)
       }
     } catch (err) {
       setError(plainError(err))
@@ -110,11 +120,15 @@ export function Login() {
           <p className="text-sm text-muted">Sign-in needs Supabase. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to .env.local.</p>
         ) : (
           <>
-            {mode === 'forgot' ? (
-              <div className="space-y-1">
-                <h1 className="text-lg font-semibold tracking-tight text-fg">Reset your password</h1>
-                <p className="text-sm text-muted">We’ll email you a link to set a new one.</p>
-              </div>
+            {mode === 'forgot' || !canCreate ? (
+              mode === 'forgot' ? (
+                <div className="space-y-1">
+                  <h1 className="text-lg font-semibold tracking-tight text-fg">Reset your password</h1>
+                  <p className="text-sm text-muted">We’ll email you a link to set a new one.</p>
+                </div>
+              ) : (
+                <h2 className="text-lg font-semibold tracking-tight text-fg">Sign in</h2>
+              )
             ) : (
               // A two-way switch: screen readers hear which one is picked, not just see the shading.
               <div

@@ -18,8 +18,8 @@ export function TopBar() {
   // Home's sample card has its own Sign in; one lemon one is enough.
   const cardOpen = useSampleCardOpen()
   const quiet = pathname === '/' && cardOpen
-  // The sign-in page keeps only the logo: no search or Settings to pull you away mid-sign-in.
-  const bare = pathname === '/login'
+  // Sign-in and joining keep only the logo: no search or Settings to pull you away midway.
+  const bare = pathname === '/login' || pathname.startsWith('/join/')
 
   async function signOut() {
     await supabase?.auth.signOut()
@@ -58,7 +58,7 @@ export function TopBar() {
           // Signed out: the sample-data note lives here instead of in a banner under the bar (it took a row of
           // its own on every page). Not on the Sign in page itself.
           !loading &&
-          pathname !== '/login' && (
+          !bare && (
             <>
               <span className="mr-1 hidden text-xs text-muted sm:inline">Trying the sample library</span>
               <Link

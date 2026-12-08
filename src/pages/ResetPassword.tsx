@@ -6,6 +6,8 @@ import { Wordmark } from '../components/Logo'
 import { useAuth } from '../lib/auth'
 import { recoveryTokens, supabase } from '../lib/supabase'
 import { plainError } from '../lib/errors'
+import { passwordChosen } from '../components/NewPasswordGate'
+import { useQueryClient } from '@tanstack/react-query'
 
 const inputClass =
   'h-10 w-full rounded-md border border-line bg-bg px-3 text-sm text-fg outline-none placeholder:text-faint focus:border-accent'
@@ -27,6 +29,7 @@ function linkError(): string | null {
 export function ResetPassword() {
   const { user, loading } = useAuth()
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
   usePageTitle('Reset password')
   const [verifying, setVerifying] = useState(false)
   const [linkProblem, setLinkProblem] = useState<string | null>(linkError)
@@ -79,6 +82,11 @@ export function ResetPassword() {
     if (error) {
       setError(plainError(error))
       return
+    }
+    // A reset also ends a temporary password an admin set.
+    if (user) {
+      await passwordChosen(user.id)
+      await queryClient.invalidateQueries({ queryKey: ['must-change-password'] })
     }
     setDone(true)
     setTimeout(() => navigate('/', { replace: true }), 1500)

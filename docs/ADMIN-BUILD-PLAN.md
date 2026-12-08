@@ -134,6 +134,11 @@ Deck's own function, which enforces the sign-up mode.
 **Done when:** you can invite a test account, it joins with the note shown, and you can reset, disable, re-enable
 and remove it; a People manager sees only their actions; a member gets nothing from the `admin` function.
 
+**As built (Dec 8, 2026):** as planned, with a **Manage** panel per row instead of a ⋯ menu, and invite tokens also
+kept encrypted (APP_SECRET) so a pending invite's link can be copied again. Sign-up on the site goes through `join`;
+Supabase's own "Allow new users to sign up" is turned off in its dashboard after the deploy. Still to do: the
+setup guide's **Who can join** step.
+
 ## Stage 5: Email (mostly at 1.0)
 
 Decided: the hosted site keeps Supabase's built-in email until 1.0. So now:

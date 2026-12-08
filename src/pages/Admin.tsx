@@ -6,6 +6,7 @@ import { usePageTitle } from '../lib/usePageTitle'
 import { arrowKeys } from '../lib/arrowKeys'
 import { adminTabsFor, ROLE_NAMES, useRole, type AdminTab } from '../lib/roles'
 import { AdminServices } from '../components/AdminServices'
+import { AdminPeople } from '../components/AdminPeople'
 import { SetupBanner } from './AdminSetup'
 
 const LABEL: Record<AdminTab, string> = { services: 'Services', people: 'People', email: 'Email' }
@@ -17,7 +18,7 @@ const ABOUT: Record<AdminTab, { lead: string; detail: string }> = {
   },
   people: {
     lead: 'Who has an account, invites, password resets, and who can join.',
-    detail: 'Coming soon.',
+    detail: 'Nobody’s library, ratings or history shows here, only how many titles they have.',
   },
   email: {
     lead: 'How On Deck sends invites and password resets.',
@@ -104,6 +105,7 @@ export function Admin() {
           </p>
         </div>
         {tab === 'services' && <AdminServices />}
+        {tab === 'people' && <AdminPeople />}
       </section>
     </div>
   )

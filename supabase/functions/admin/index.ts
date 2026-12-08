@@ -6,11 +6,15 @@
 //   { action: 'services.test', service } → { state, message }
 //   { action: 'services.save', service, values: { KEY_NAME: value } } → { saved, state, message }
 //   { action: 'services.clear', service } → { cleared }
+//   People (see people.ts): people.list, people.invite, people.inviteLink, people.cancelInvite, people.add,
+//   people.resetLink, people.disable, people.enable, people.remove, people.setRole, people.transferOwnership,
+//   signup.set
 import { admin, HttpError, isJob, json, requireUser, serve } from '../_shared/http.ts'
 import { can, isRole, permissionsOf, type Permission, type Role } from '../_shared/admin/roles.ts'
 import { canEncrypt, encrypt } from '../_shared/admin/crypto.ts'
 import { checkService, formatProblem, saveable, serviceById, SERVICES, type ServiceDef } from '../_shared/admin/services.ts'
 import { forgetKeys, keyOrNull, keySource, type KeyName } from '../_shared/keys.ts'
+import * as people from './people.ts'
 
 // deno-lint-ignore no-explicit-any
 type Json = Record<string, any>
@@ -155,6 +159,45 @@ serve(async (req) => {
     case 'services.clear':
       need(role, 'services')
       return json(await clear(serviceOf(body)))
+  }
+
+  const actor = { id: user.id, role }
+  const b = body ?? {}
+  switch (body?.action) {
+    case 'people.list':
+      need(role, 'people.view')
+      return json(await people.list(actor))
+    case 'people.invite':
+      need(role, 'people.invite')
+      return json(await people.invite(actor, b))
+    case 'people.inviteLink':
+      need(role, 'people.invite')
+      return json(await people.inviteLink(b.id))
+    case 'people.cancelInvite':
+      need(role, 'people.invite')
+      return json(await people.cancelInvite(b.id))
+    case 'people.add':
+      need(role, 'people.invite')
+      return json(await people.add(actor, b))
+    case 'people.resetLink':
+      need(role, 'people.reset')
+      return json(await people.resetLink(actor, b))
+    case 'people.disable':
+    case 'people.enable':
+      need(role, 'people.disable')
+      return json(await people.setDisabled(actor, b, body.action === 'people.disable'))
+    case 'people.remove':
+      need(role, 'people.remove')
+      return json(await people.remove(actor, b))
+    case 'people.setRole':
+      need(role, 'people.roles')
+      return json(await people.setRole(actor, b))
+    case 'people.transferOwnership':
+      need(role, 'ownership')
+      return json(await people.transferOwnership(actor, b))
+    case 'signup.set':
+      need(role, 'signup')
+      return json(await people.setSignup(actor, b))
     default:
       throw new HttpError(400, 'unknown_action')
   }

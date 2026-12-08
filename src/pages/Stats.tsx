@@ -2,7 +2,7 @@
 // in the browser from the library already loaded (no extra requests). Hours are estimates: runtimes, episode
 // counts, time to beat and page counts, with Steam / GOG playtime where it's linked.
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import {
   Area,
   AreaChart,
@@ -36,7 +36,7 @@ import {
 } from 'lucide-react'
 import { useItems } from '../lib/library'
 import { usePageTitle } from '../lib/usePageTitle'
-import { hoursToBeat } from '../lib/filters'
+import { hoursToBeat, parseFilters } from '../lib/filters'
 import { completion, seasonsOf } from '../lib/seasons'
 import { mediaLabels, type MediaType, type Priority, type UserItem } from '../types'
 import { playedOf } from '../lib/gameSource'
@@ -51,50 +51,13 @@ const KINDS: { id: Kind; label: string }[] = [
 ]
 const color = (k: Kind) => `var(--s-${k})`
 
-/**
- * Which types to count: the one type filter on both Logbook tabs; at least one stays on. On Stats each type wears its
- * chart colour, so the chips are the charts' key (`legend`); on History nothing else uses those colours, so the chips
- * are plain. On phones the row scrolls instead of wrapping.
- */
-export function KindChips({ value, onChange, legend = true }: { value: Kind[]; onChange: (kinds: Kind[]) => void; legend?: boolean }) {
-  return (
-    <div
-      role="group"
-      aria-label="Media types"
-      className="no-scrollbar -mx-4 flex w-[calc(100%+2rem)] gap-1.5 overflow-x-auto px-4 sm:mx-0 sm:w-auto sm:flex-wrap sm:px-0"
-    >
-      {KINDS.map((k) => {
-        const on = value.includes(k.id)
-        const last = on && value.length === 1
-        return (
-          <button
-            key={k.id}
-            type="button"
-            aria-pressed={on}
-            aria-disabled={last || undefined}
-            title={last ? 'At least one type stays on' : undefined}
-            aria-description={last ? 'At least one type stays on' : undefined}
-            onClick={() => {
-              if (last) return
-              const next = on ? value.filter((x) => x !== k.id) : [...value, k.id]
-              onChange(KINDS.map((x) => x.id).filter((x) => next.includes(x)))
-            }}
-            className={`flex h-11 shrink-0 items-center gap-2 rounded-full border px-3 text-sm sm:h-8 ${on ? 'border-line bg-raised text-fg' : 'border-dashed border-line text-faint'}`}
-          >
-            {legend && (
-              <span
-                className="size-2.5 rounded-full"
-                style={{ background: on ? color(k.id) : 'transparent', boxShadow: on ? undefined : `inset 0 0 0 1.5px ${color(k.id)}` }}
-                aria-hidden
-              />
-            )}
-            {k.label}
-          </button>
-        )
-      })}
-    </div>
-  )
+/** The types the Logbook shows: the toolbar's type filter (?type=, as on Home); none picked means all of them. */
+export function useLogbookKinds(): Kind[] {
+  const [params] = useSearchParams()
+  const picked = parseFilters(params).types
+  return picked.length ? picked : KINDS.map((k) => k.id)
 }
+
 const DONE = 'var(--color-accent-ink)'
 
 // ─── Estimates ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -907,17 +870,6 @@ const barLabel = (v: unknown) => {
 
 // ─── The page ──────────────────────────────────────────────────────────────────────────────────────────────
 /** The type filter both Logbook tabs share: saved with the Stats settings, so a tab switch keeps it. */
-export function useSharedKinds(): [Kind[], (kinds: Kind[]) => void] {
-  const [kinds, setKinds] = useState<Kind[]>(() => loadPrefs().kinds)
-  return [
-    kinds,
-    (k) => {
-      setKinds(k)
-      savePrefs({ ...loadPrefs(), kinds: k })
-    },
-  ]
-}
-
 /** `embedded`: shown as the Logbook page's Stats tab, which gives the page its title and heading. */
 export function Stats({ embedded = false }: { embedded?: boolean } = {}) {
   usePageTitle(embedded ? 'Logbook: Stats' : 'Stats')
@@ -939,8 +891,11 @@ export function Stats({ embedded = false }: { embedded?: boolean } = {}) {
   const styleOf = (id: CardId, d: Style) => prefs.styles[id] ?? d
   const setStyle = (id: CardId) => (s: Style) => setPrefs({ styles: { ...prefs.styles, [id]: s } })
   const show = (id: CardId) => !prefs.hidden.includes(id)
-  const kinds = KINDS.filter((k) => prefs.kinds.includes(k.id))
-  const kindSet = useMemo(() => new Set(prefs.kinds), [prefs.kinds])
+  const picked = useLogbookKinds()
+  const kinds = KINDS.filter((k) => picked.includes(k.id))
+  const pickedKey = picked.join()
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const kindSet = useMemo(() => new Set(picked), [pickedKey])
 
   const today = useMemo(() => new Date(), [])
   const hiddenImports = useMemo(() => allItems.filter((i) => kindSet.has(i.title.mediaType) && addedAsDone(i)).length, [allItems, kindSet])
@@ -1156,7 +1111,6 @@ export function Stats({ embedded = false }: { embedded?: boolean } = {}) {
             ),
           }))}
         />
-        <KindChips value={prefs.kinds} onChange={(kinds) => setPrefs({ kinds })} />
       </div>
 
       {customizing && (

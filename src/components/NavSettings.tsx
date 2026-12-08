@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type PointerEvent,
 import clsx from 'clsx'
 import { ArrowDown, ArrowUp, GripVertical, Minus, Plus } from 'lucide-react'
 import { useNavLayout } from '../lib/navLayout'
+import { toast } from '../lib/toast'
 import { DEFAULT_TABS, MAX_TABS, moreFrom, navItem, tabsFrom, type NavKey } from './nav'
 
 // 44px on phones (this page is mostly used on one), compact from sm. Unavailable arrows stay focusable
@@ -37,6 +38,8 @@ function settle(list: Entry[], held: Entry | null): Entry[] | null {
   return next
 }
 
+const DEFAULT_ORDER: Entry[] = [...DEFAULT_TABS, LINE, ...moreFrom(DEFAULT_TABS, undefined)]
+
 const split = (list: Entry[]) => {
   const line = list.indexOf(LINE)
   return { tabs: list.slice(0, line) as NavKey[], more: list.slice(line + 1) as NavKey[] }
@@ -63,6 +66,8 @@ function useDragList(saved: Entry[], commit: (next: Entry[], k: NavKey) => void)
   const [order, setOrder] = useState<Entry[]>(saved)
   const [dragging, setDragging] = useState<NavKey | null>(null)
   const rows = useRef(new Map<Entry, HTMLLIElement>())
+  // Pointer positions in page coordinates (clientY + scrollY), so the held row stays under the finger while the
+  // page scrolls under it.
   const grab = useRef<{ y: number; top: number; pointerY: number } | null>(null)
   const savedKey = saved.join()
   useEffect(() => {
@@ -93,10 +98,11 @@ function useDragList(saved: Entry[], commit: (next: Entry[], k: NavKey) => void)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [orderKey])
 
-  const onMove = (y: number) => {
+  const onMove = (clientY: number) => {
     if (!dragging || !grab.current) return
-    grab.current.pointerY = y
+    grab.current.pointerY = clientY + scrollY
     place()
+    const y = clientY
     // Go straight to the slot under the pointer: after every other row (the line counts as one) whose middle is
     // above it. A quick drag can cross several rows between two pointer events.
     // Layout positions (offsetTop), not on-screen ones, so rows still sliding out of the way don't count twice.
@@ -138,16 +144,43 @@ function useDragList(saved: Entry[], commit: (next: Entry[], k: NavKey) => void)
   live.current = { onMove, drop }
   useEffect(() => {
     if (!dragging) return
-    const move = (e: globalThis.PointerEvent) => live.current.onMove(e.clientY)
+    let clientY = (grab.current?.pointerY ?? 0) - scrollY
+    const move = (e: globalThis.PointerEvent) => {
+      clientY = e.clientY
+      live.current.onMove(clientY)
+    }
     const up = () => live.current.drop(true)
     const cancel = () => live.current.drop(false)
+    // Escape puts it back where it was.
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.preventDefault()
+      cancel()
+    }
+    // Near the top or bottom of the screen (above the phone tab bar), the page scrolls, faster the closer you get,
+    // so a row can reach any spot in a list taller than the screen (the handle itself doesn't scroll the page).
+    const EDGE = 72
+    let frame = requestAnimationFrame(function scroll() {
+      const bottom = innerHeight - (matchMedia('(max-width: 767.98px)').matches ? 80 : 0)
+      const speed =
+        clientY < EDGE ? -Math.ceil((EDGE - clientY) / 6) : clientY > bottom - EDGE ? Math.ceil((clientY - bottom + EDGE) / 6) : 0
+      if (speed) {
+        const before = scrollY
+        scrollBy(0, speed)
+        if (scrollY !== before) live.current.onMove(clientY)
+      }
+      frame = requestAnimationFrame(scroll)
+    })
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)
     window.addEventListener('pointercancel', cancel)
+    window.addEventListener('keydown', key)
     return () => {
+      cancelAnimationFrame(frame)
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', up)
       window.removeEventListener('pointercancel', cancel)
+      window.removeEventListener('keydown', key)
     }
   }, [dragging])
 
@@ -160,7 +193,7 @@ function useDragList(saved: Entry[], commit: (next: Entry[], k: NavKey) => void)
       const el = rows.current.get(k)
       if (!el || e.button !== 0) return
       e.preventDefault()
-      grab.current = { y: e.clientY, top: el.offsetTop, pointerY: e.clientY }
+      grab.current = { y: e.clientY + scrollY, top: el.offsetTop, pointerY: e.clientY + scrollY }
       setDragging(k)
     },
   })
@@ -168,7 +201,7 @@ function useDragList(saved: Entry[], commit: (next: Entry[], k: NavKey) => void)
 }
 
 /** One page: drag handle, icon, label, then its buttons. */
-function Row({ k, drag, children }: { k: NavKey; drag: ReturnType<typeof useDragList>; children: ReactNode }) {
+function Row({ k, inBar, drag, children }: { k: NavKey; inBar: boolean; drag: ReturnType<typeof useDragList>; children: ReactNode }) {
   const item = navItem(k)
   const Icon = item.icon
   return (
@@ -184,7 +217,10 @@ function Row({ k, drag, children }: { k: NavKey; drag: ReturnType<typeof useDrag
         <GripVertical className="size-4" />
       </span>
       <Icon className="size-4 shrink-0 text-muted" strokeWidth={1.75} aria-hidden="true" />
-      <span className="min-w-0 flex-1 truncate pl-1 text-sm text-fg">{item.label}</span>
+      <span className="min-w-0 flex-1 truncate pl-1 text-sm text-fg">
+        {item.label}
+        <span className="sr-only">{inBar ? ', in the bar' : ', under More'}</span>
+      </span>
       {children}
     </li>
   )
@@ -265,28 +301,51 @@ export function PhoneTabsSettings() {
       </button>
     )
   }
-  const isDefault = savedTabs.join() === DEFAULT_TABS.join() && !layout.more?.length
+  const isDefault = saved.join() === DEFAULT_ORDER.join()
+  // Reset is one tap, so it offers Undo (putting back exactly what was saved).
+  const reset = () => {
+    const before = split(saved)
+    saveMany({ tabs: DEFAULT_TABS, more: [] })
+    setSaid('Navigation bar and More reset to the default.')
+    toast({
+      message: 'Navigation reset to the default.',
+      key: 'nav-reset',
+      action: { label: 'Undo', onClick: () => saveMany(before) },
+    })
+  }
 
   return (
     <div ref={box} className={clsx('space-y-3', drag.dragging && 'select-none')}>
-      <p id={`${ids}-bar`} className="text-xs font-medium text-muted">
+      <p aria-hidden="true" className="text-xs font-medium text-muted">
         Navigation bar{' '}
         <span className="tabular-nums">
           ({tabs.length} of {MAX_TABS})
         </span>
       </p>
-      <ul aria-labelledby={`${ids}-bar`} className="relative space-y-1.5">
+      <ul
+        aria-label={`Navigation bar (${tabs.length} of ${MAX_TABS}) and More`}
+        aria-describedby={`${ids}-help`}
+        className="relative space-y-1.5"
+      >
         {list.map((k, i) => {
           if (k === LINE)
             return (
-              <li key={LINE} ref={drag.rowRef(LINE)} className="flex items-center gap-3 pt-3 pb-1.5">
-                <span className="text-xs font-medium text-muted">Under More</span>
+              <li
+                key={LINE}
+                ref={drag.rowRef(LINE)}
+                role="separator"
+                aria-label="Under More"
+                className="flex items-center gap-3 pt-3 pb-1.5"
+              >
+                <span aria-hidden="true" className="text-xs font-medium text-muted">
+                  Under More
+                </span>
                 <span aria-hidden="true" className="h-px flex-1 bg-line" />
               </li>
             )
           const inBar = i < line
           return (
-            <Row key={k} k={k} drag={drag}>
+            <Row key={k} k={k} inBar={inBar} drag={drag}>
               {/* ↑ / ↓ move a page across the line too; the bar keeps at least one page. */}
               {arrow(k, -1, i === 0)}
               {arrow(k, 1, i === list.length - 1 || (inBar && tabs.length === 1))}
@@ -322,7 +381,7 @@ export function PhoneTabsSettings() {
           )
         })}
       </ul>
-      <p className="text-xs text-faint">
+      <p id={`${ids}-help`} className="text-xs text-faint">
         Drag a page across the line to add it to the bar or put it under More. A full bar’s last page moves down to make room.
       </p>
 
@@ -331,14 +390,7 @@ export function PhoneTabsSettings() {
       </p>
 
       {!isDefault && (
-        <button
-          type="button"
-          onClick={() => {
-            saveMany({ tabs: DEFAULT_TABS, more: [] })
-            setSaid('Navigation bar and More reset to the default.')
-          }}
-          className="hit text-xs text-muted hover:text-fg"
-        >
+        <button type="button" onClick={reset} className="hit text-xs text-muted hover:text-fg">
           Reset to default
         </button>
       )}

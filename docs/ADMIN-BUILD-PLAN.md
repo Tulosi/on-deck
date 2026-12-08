@@ -135,8 +135,8 @@ and remove it; a User manager sees only their actions; a member gets nothing fro
 
 **As built (Dec 8, 2026):** as planned, with a **Manage** panel per row instead of a ⋯ menu, and invite tokens also
 kept encrypted (APP_SECRET) so a pending invite's link can be copied again. Sign-up on the site goes through `join`;
-Supabase's own "Allow new users to sign up" is turned off in its dashboard after the deploy. Still to do: the
-setup guide's **Who can join** step.
+Supabase's own "Allow new users to sign up" is turned off in its dashboard after the deploy. The setup guide's
+**Who can join** step followed the same day (1741602).
 
 **To do: sort and filter Users (added Dec 8, 2026).** The list is one long column today; with more than a handful
 of people it needs to be searchable and arrangeable.

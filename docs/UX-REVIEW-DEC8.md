@@ -1,8 +1,8 @@
 # UX review: everything built on Dec 8, 2026
 
-> **Status (Dec 8, 2026):** all findings fixed in code (not yet committed). Still to do: apply migration
-> `20270117000000_password_flag.sql` (the guard on `must_change_password`) and redeploy the importer (Jellyfin's
-> wider episode window, finding 26). Checked with tsc, Prettier, the build, `deno check`/`deno lint`, and a signed-in
+> **Status (Dec 8, 2026):** all findings fixed and shipped in 2789be6. Migration
+> `20270117000000_password_flag.sql` (the guard on `must_change_password`) is applied, and the importer is redeployed
+> (Jellyfin's wider episode window, finding 26; not yet confirmed that Tires now shows up). Checked with tsc, Prettier, the build, `deno check`/`deno lint`, and a signed-in
 > look at Home, a title page, the account menu and Settings. Not walked end to end yet: Join, Add account, the weak
 > password gate and the user guide from the start; those need a throwaway account. Left for later on purpose: merging
 > the Plex and Jellyfin "Watched on" rows into one.

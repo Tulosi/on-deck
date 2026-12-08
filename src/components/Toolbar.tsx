@@ -9,7 +9,7 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import clsx from 'clsx'
 import { ArrowDownUp, Check, Search, SlidersHorizontal, Tag, TagX, X } from 'lucide-react'
 import { useChipModeControl } from '../lib/chips'
@@ -763,16 +763,23 @@ function ArrangeSelects({ f, set, stacked }: { f: Filters; set: (next: Filters) 
 /**
  * The row under the search bar on browsing pages.
  * Library: type chips (any mix) · Filters · Sort · Group · labels switch (phones: Filters · Sort button · labels icon). Home: type pills · labels switch.
+ * Logbook: the same type pills, for both its tabs (the poster labels switch is for pages with posters).
  */
 export function Toolbar() {
   const { pathname } = useLocation()
   const navigate = useNavigate()
   const [f, set] = useFilters()
   const isLibrary = pathname === '/library'
+  const [params] = useSearchParams()
 
+  // Elsewhere only ?type= changes; anything else in the address (the Logbook's ?tab=) stays.
   const setTypes = (ts: MediaType[]) => {
-    if (isLibrary) set(withTypes(f, ts))
-    else navigate({ pathname, search: ts.length ? `?type=${ts.join(',')}` : '' })
+    if (isLibrary) return set(withTypes(f, ts))
+    const p = new URLSearchParams(params)
+    p.delete('type')
+    if (ts.length) p.set('type', ts.join(','))
+    const search = p.toString()
+    navigate({ pathname, search: search ? `?${search}` : '' })
   }
 
   return (
@@ -789,7 +796,7 @@ export function Toolbar() {
         )}
       </div>
       {pathname === '/' && <PickButton />}
-      <LabelsButton />
+      {pathname !== '/logbook' && <LabelsButton />}
     </div>
   )
 }

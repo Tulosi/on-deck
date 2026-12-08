@@ -31,12 +31,12 @@ async function check(token: unknown) {
   return { state, inviter: await displayNameOf(inv.created_by), note: inv.note, email: inv.email, name: inv.name }
 }
 
-function details(body: Json, fixedEmail: string | null) {
+async function details(body: Json, fixedEmail: string | null) {
   const email = fixedEmail ?? cleanEmail(body.email)
   if (!email) throw new HttpError(400, 'That email doesn’t look right.')
   const name = cleanText(body.name, NAME_MAX)
   if (name === false) throw new HttpError(400, `Keep your name under ${NAME_MAX} characters.`)
-  const problem = passwordProblem(body.password)
+  const problem = await passwordProblem(body.password)
   if (problem) throw new HttpError(400, problem)
   return { email, name, password: body.password as string }
 }
@@ -44,7 +44,7 @@ function details(body: Json, fixedEmail: string | null) {
 async function accept(body: Json) {
   const inv = await inviteFor(body.token)
   if (!inv || inviteState(inv) !== 'pending') throw new HttpError(410, 'This invite can’t be used any more. Ask for a new one.')
-  const d = details(body, inv.email)
+  const d = await details(body, inv.email)
   // Claim it first, so two tabs can't both use one invite.
   const now = new Date().toISOString()
   const { data: claimed, error } = await admin()
@@ -70,7 +70,7 @@ async function accept(body: Json) {
 async function create(body: Json) {
   if ((await signupMode()) !== 'open')
     throw new HttpError(403, 'New accounts are by invite only here. Ask the person who runs this On Deck.')
-  const d = details(body, null)
+  const d = await details(body, null)
   await createAccount({ ...d, role: 'member' })
   return { email: d.email }
 }

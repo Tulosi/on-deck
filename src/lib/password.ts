@@ -1,0 +1,89 @@
+// The rules for a new password, the same everywhere one is chosen (sign-up, joining, reset, the temporary-password
+// screen, Change password). In the spirit of NIST SP 800-63B: long (12 at least, 14 or more recommended), no rules
+// about which kinds of character, and not guessable or known from a breach. The server checks the length too (Supabase's minimum, and the join and admin
+// functions), so this is the friendly front of it, not the only lock.
+import type { ZxcvbnFactory, ZxcvbnResult } from '@zxcvbn-ts/core'
+
+export const PASSWORD_MIN = 12
+/** What the hint suggests: shorter (but strong) passwords are accepted with a nudge. */
+export const PASSWORD_RECOMMENDED = 14
+/** bcrypt, which Supabase stores passwords with, reads only the first 72 bytes. */
+export const PASSWORD_MAX = 72
+
+/** zxcvbn's score, 0 (guessed at once) to 4 (very hard); 3 and up is accepted. */
+export const STRONG_ENOUGH = 3
+
+let checker: Promise<ZxcvbnFactory> | null = null
+
+/** The strength checker with its word lists (~1 MB), loaded the first time a password screen needs it. */
+function loadChecker(): Promise<ZxcvbnFactory> {
+  checker ??= Promise.all([import('@zxcvbn-ts/core'), import('@zxcvbn-ts/language-common'), import('@zxcvbn-ts/language-en')]).then(
+    ([core, common, en]) =>
+      new core.ZxcvbnFactory({
+        translations: en.translations,
+        graphs: common.adjacencyGraphs,
+        dictionary: { ...common.dictionary, ...en.dictionary },
+      }),
+  )
+  return checker
+}
+
+/** Starts loading the checker early (when a password field appears), so the first keystroke isn't kept waiting. */
+export const preloadPasswordChecker = () => void loadChecker().catch(() => undefined)
+
+/** How guessable a password is. `userInputs`: the email, name and the like, which count against it. */
+export async function strengthOf(password: string, userInputs: string[] = []): Promise<ZxcvbnResult> {
+  const z = await loadChecker()
+  return z.check(
+    password,
+    userInputs.flatMap((s) => [s, ...s.split(/[@.\s_-]+/)]).filter((s) => s.length > 2),
+  )
+}
+
+const bytes = (s: string) => new TextEncoder().encode(s).length
+
+/**
+ * Whether the password is in Have I Been Pwned's list of breached passwords. Only the first 5 characters of its SHA-1
+ * hash leave the device (k-anonymity); the list of matching hashes comes back and is compared here. Null when the
+ * check couldn't be made (offline): a breach check that can't run doesn't stop anyone.
+ */
+export async function breached(password: string): Promise<boolean | null> {
+  try {
+    const digest = await crypto.subtle.digest('SHA-1', new TextEncoder().encode(password))
+    const hex = [...new Uint8Array(digest)]
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('')
+      .toUpperCase()
+    const res = await fetch(`https://api.pwnedpasswords.com/range/${hex.slice(0, 5)}`, { headers: { 'Add-Padding': 'true' } })
+    if (!res.ok) return null
+    const rest = hex.slice(5)
+    return (await res.text()).split('\n').some((line) => {
+      const [suffix, count] = line.trim().split(':')
+      return suffix === rest && Number(count) > 0
+    })
+  } catch {
+    return null
+  }
+}
+
+/** The quick checks, as you type: length only. */
+export function lengthProblem(password: string): string | null {
+  if (password.length < PASSWORD_MIN) return `Use at least ${PASSWORD_MIN} characters.`
+  if (bytes(password) > PASSWORD_MAX) return `Use at most ${PASSWORD_MAX} characters.`
+  return null
+}
+
+/** Everything, before saving: length, then how guessable, then the breach list. Null when it's fine. */
+export async function passwordProblem(password: string, userInputs: string[] = []): Promise<string | null> {
+  const short = lengthProblem(password)
+  if (short) return short
+  const s = await strengthOf(password, userInputs).catch(() => null)
+  if (s && s.score < STRONG_ENOUGH) return `Too easy to guess. ${guessHint(s)}`
+  if (await breached(password)) return 'This password has appeared in a data breach, so it’s on attackers’ lists. Choose another.'
+  return null
+}
+
+/** zxcvbn's own warning or first suggestion, or a general one. */
+export function guessHint(s: ZxcvbnResult): string {
+  return (s.feedback.warning || s.feedback.suggestions[0] || 'Add a few more words that don’t go together.').trim()
+}

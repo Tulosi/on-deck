@@ -6,6 +6,8 @@ import { Loader2 } from 'lucide-react'
 import { useAuth, resetRedirectUrl } from '../lib/auth'
 import { requestPasswordReset, supabase } from '../lib/supabase'
 import { plainError } from '../lib/errors'
+import { passwordProblem } from '../lib/password'
+import { PasswordStrength } from '../components/PasswordStrength'
 import { ROLE_NAMES, useRole } from '../lib/roles'
 import { RowMessage, Section, buttonClass, inputClass, primaryButtonClass, type Note } from './settingsParts'
 
@@ -49,12 +51,16 @@ function PasswordChange({ email }: { email: string }) {
     e.preventDefault()
     setNote(null)
     if (!current) return setNote({ ok: false, text: 'Enter your current password.' })
-    if (next.length < 8) return setNote({ ok: false, text: 'Use at least 8 characters for the new one.' })
     if (next !== again) return setNote({ ok: false, text: 'The two new passwords don’t match.' })
     if (next === current) return setNote({ ok: false, text: 'That’s your current password. Choose a different one.' })
     if (!supabase) return
     setBusy('save')
     try {
+      const problem = await passwordProblem(next, [email])
+      if (problem) {
+        setNote({ ok: false, text: problem })
+        return
+      }
       const check = await supabase.auth.signInWithPassword({ email, password: current })
       if (check.error) {
         setNote({ ok: false, text: 'That isn’t your current password.' })
@@ -134,9 +140,7 @@ function PasswordChange({ email }: { email: string }) {
           aria-describedby={`${ids}-hint`}
           className={`${inputClass} w-full`}
         />
-        <p id={`${ids}-hint`} className="text-xs text-faint">
-          At least 8 characters.
-        </p>
+        <PasswordStrength id={`${ids}-hint`} password={next} userInputs={[email]} />
       </div>
       <div className="space-y-1.5">
         <label htmlFor={`${ids}-again`} className="block text-xs text-muted">

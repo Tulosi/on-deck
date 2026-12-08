@@ -4,7 +4,8 @@
 export const INVITE_DAYS = 7
 export const NOTE_MAX = 200
 export const NAME_MAX = 80
-export const PASSWORD_MIN = 8
+/** At least 12; the app recommends 14 or more (kept in step with src/lib/password.ts). */
+export const PASSWORD_MIN = 12
 
 export type SignupMode = 'invite_only' | 'open' | 'closed'
 export const SIGNUP_MODES: readonly SignupMode[] = ['invite_only', 'open', 'closed']
@@ -63,9 +64,37 @@ export function cleanText(v: unknown, max: number): string | null | false {
   return t.length <= max ? t : false
 }
 
-/** Plain-words problem with a new password, or null. */
-export function passwordProblem(v: unknown): string | null {
+/** Plain-words problem with a new password, or null: its length, then Have I Been Pwned's breach list. */
+export async function passwordProblem(v: unknown): Promise<string | null> {
   if (typeof v !== 'string' || v.length < PASSWORD_MIN) return `Use at least ${PASSWORD_MIN} characters.`
-  if (v.length > 72) return 'Use at most 72 characters.'
+  // bcrypt (how Supabase stores passwords) reads only the first 72 bytes.
+  if (new TextEncoder().encode(v).length > 72) return 'Use at most 72 characters.'
+  if (await breached(v)) return 'This password has appeared in a data breach, so it’s on attackers’ lists. Choose another.'
   return null
+}
+
+/**
+ * Whether a password is on Have I Been Pwned's breach list. Only the first 5 characters of its SHA-1 hash are sent
+ * (k-anonymity). False when the list can't be reached: a check that can't run doesn't stop anyone.
+ */
+async function breached(password: string): Promise<boolean> {
+  try {
+    const digest = await crypto.subtle.digest('SHA-1', new TextEncoder().encode(password))
+    const hex = [...new Uint8Array(digest)]
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('')
+      .toUpperCase()
+    const res = await fetch(`https://api.pwnedpasswords.com/range/${hex.slice(0, 5)}`, {
+      headers: { 'Add-Padding': 'true' },
+      signal: AbortSignal.timeout(4000),
+    })
+    if (!res.ok) return false
+    const rest = hex.slice(5)
+    return (await res.text()).split('\n').some((line) => {
+      const [suffix, count] = line.trim().split(':')
+      return suffix === rest && Number(count) > 0
+    })
+  } catch {
+    return false
+  }
 }

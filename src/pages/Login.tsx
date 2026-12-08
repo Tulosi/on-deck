@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { usePageTitle } from '../lib/usePageTitle'
 import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import clsx from 'clsx'
@@ -6,6 +7,9 @@ import { Eye, EyeOff, Loader2 } from 'lucide-react'
 import { resetRedirectUrl, useAuth } from '../lib/auth'
 import { requestPasswordReset, supabase } from '../lib/supabase'
 import { plainError } from '../lib/errors'
+import { lengthProblem, passwordProblem } from '../lib/password'
+import { PasswordStrength } from '../components/PasswordStrength'
+import { flagWeakPassword } from '../components/NewPasswordGate'
 import { joinCall, useSignupMode } from '../lib/adminApi'
 
 type Mode = 'sign-in' | 'sign-up' | 'forgot'
@@ -15,6 +19,7 @@ const inputClass =
   'h-11 w-full rounded-md border border-line bg-bg px-3 text-sm sm:h-10 text-fg outline-none placeholder:text-faint focus:border-accent aria-invalid:border-bad'
 
 export function Login() {
+  const queryClient = useQueryClient()
   const { user, loading } = useAuth()
   // ?mode=sign-up opens on Create account (the sample library's welcome card links there).
   const [params] = useSearchParams()
@@ -54,7 +59,7 @@ export function Login() {
     setFieldErrors({})
   }
 
-  /** What's wrong with the fields, if anything. The 8-character minimum is only for new passwords. */
+  /** What's wrong with the fields, if anything. The password rules (lib/password) are only for new passwords. */
   function check(): Problems {
     const problems: Problems = {}
     const trimmed = email.trim()
@@ -62,7 +67,7 @@ export function Login() {
     else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) problems.email = 'That doesn’t look like an email address.'
     if (mode !== 'forgot') {
       if (!password) problems.password = mode === 'sign-up' ? 'Choose a password.' : 'Enter your password.'
-      else if (mode === 'sign-up' && password.length < 8) problems.password = 'Use at least 8 characters.'
+      else if (mode === 'sign-up') problems.password = lengthProblem(password) ?? undefined
     }
     if (mode === 'sign-up' && !problems.password) {
       if (!confirm) problems.confirm = 'Enter your password again.'
@@ -83,10 +88,31 @@ export function Login() {
     setBusy(true)
     setError(null)
     setNotice(null)
+    // A new password: how guessable it is, and the breach list (slower, so only once the quick checks pass).
+    if (mode === 'sign-up') {
+      const problem = await passwordProblem(password, [email])
+      if (problem) {
+        setBusy(false)
+        setFieldErrors({ password: problem })
+        document.getElementById('password')?.focus()
+        return
+      }
+    }
     try {
       if (mode === 'sign-in') {
-        const { error } = await supabase.auth.signInWithPassword({ email, password })
+        const { data, error } = await supabase.auth.signInWithPassword({ email, password })
         if (error) throw error
+        // A password from before today's rules: ask for a new one (in the background; signing in carries on).
+        const userId = data.user.id
+        void (async () => {
+          const problem =
+            (data.weakPassword?.reasons.includes('pwned') && 'It has appeared in a data breach.') ||
+            lengthProblem(password) ||
+            (await passwordProblem(password, [email]).catch(() => null))
+          if (!problem) return
+          await flagWeakPassword(userId, problem)
+          await queryClient.invalidateQueries({ queryKey: ['must-change-password'] })
+        })()
       } else if (mode === 'forgot') {
         await requestPasswordReset(email, resetRedirectUrl())
         // Same message whether or not the address has an account, so it can't be used to probe for users.
@@ -225,11 +251,7 @@ export function Login() {
                       {fieldErrors.password}
                     </span>
                   ) : (
-                    mode === 'sign-up' && (
-                      <span id="password-hint" className="text-xs text-faint">
-                        At least 8 characters.
-                      </span>
-                    )
+                    mode === 'sign-up' && <PasswordStrength id="password-hint" password={password} userInputs={[email]} />
                   )}
                 </div>
               )}

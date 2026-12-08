@@ -6,6 +6,8 @@ import { Wordmark } from '../components/Logo'
 import { useAuth } from '../lib/auth'
 import { recoveryTokens, supabase } from '../lib/supabase'
 import { plainError } from '../lib/errors'
+import { passwordProblem } from '../lib/password'
+import { PasswordStrength } from '../components/PasswordStrength'
 import { passwordChosen } from '../components/NewPasswordGate'
 import { useQueryClient } from '@tanstack/react-query'
 
@@ -77,6 +79,12 @@ export function ResetPassword() {
     }
     setBusy(true)
     setError(null)
+    const problem = await passwordProblem(password, [user?.email ?? ''])
+    if (problem) {
+      setBusy(false)
+      setError(problem)
+      return
+    }
     const { error } = await supabase.auth.updateUser({ password })
     setBusy(false)
     if (error) {
@@ -122,13 +130,12 @@ export function ResetPassword() {
             name="new-password"
             type="password"
             required
-            minLength={8}
             autoComplete="new-password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             className={inputClass}
           />
-          <span className="text-xs text-faint">At least 8 characters.</span>
+          <PasswordStrength password={password} userInputs={[user?.email ?? '']} />
         </label>
         <label className="block space-y-1.5">
           <span className="text-xs text-muted">Confirm new password</span>
@@ -136,7 +143,6 @@ export function ResetPassword() {
             name="confirm-password"
             type="password"
             required
-            minLength={8}
             autoComplete="new-password"
             value={confirm}
             onChange={(e) => setConfirm(e.target.value)}

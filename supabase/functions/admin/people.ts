@@ -180,7 +180,7 @@ export async function add(actor: Actor, body: Json) {
   if (!email) throw new HttpError(400, 'That email doesn’t look right.')
   const name = cleanText(body.name, NAME_MAX)
   if (name === false) throw new HttpError(400, `Keep the name under ${NAME_MAX} characters.`)
-  const problem = passwordProblem(body.password)
+  const problem = await passwordProblem(body.password)
   if (problem) throw new HttpError(400, problem)
   const role = roleToGive(actor, body.role)
   const id = await createAccount({ email, password: body.password, name, role, mustChange: true })

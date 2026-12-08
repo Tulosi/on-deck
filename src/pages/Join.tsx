@@ -10,6 +10,8 @@ import { useAuth } from '../lib/auth'
 import { supabase } from '../lib/supabase'
 import { joinCall } from '../lib/adminApi'
 import { plainError } from '../lib/errors'
+import { passwordProblem } from '../lib/password'
+import { PasswordStrength } from '../components/PasswordStrength'
 import { Bone, Loading } from '../components/Skeleton'
 
 const inputClass =
@@ -92,10 +94,14 @@ function JoinForm({ token, invite }: { token: string; invite: Extract<Check, { s
     e.preventDefault()
     const address = (invite.email ?? email).trim()
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) return setProblem({ field: 'email', text: 'That doesn’t look like an email address.' })
-    if (password.length < 8) return setProblem({ field: 'password', text: 'Use at least 8 characters.' })
     if (confirm !== password) return setProblem({ field: 'confirm', text: 'The two passwords don’t match.' })
     setBusy(true)
     setProblem(null)
+    const weak = made ? null : await passwordProblem(password, [address, name])
+    if (weak) {
+      setBusy(false)
+      return setProblem({ field: 'password', text: weak })
+    }
     try {
       if (!made) {
         await joinCall('invite.accept', { token, name, email: address, password })
@@ -178,7 +184,7 @@ function JoinForm({ token, invite }: { token: string; invite: Extract<Check, { s
           aria-invalid={problem?.field === 'password' || undefined}
           className={inputClass}
         />
-        <span className="block text-xs text-faint">At least 8 characters.</span>
+        <PasswordStrength password={password} userInputs={[invite.email ?? email, name]} />
       </label>
 
       <label className="block space-y-1.5">

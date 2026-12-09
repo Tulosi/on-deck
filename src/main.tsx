@@ -58,8 +58,14 @@ idle(() => {
 watchForUpdates()
 answerWindowKind()
 
-// BASE_URL is "/" in dev and "/on-deck/" on GitHub Pages.
-const basename = import.meta.env.BASE_URL.replace(/\/$/, '')
+// BASE_URL is "/" in dev and "/on-deck/" on GitHub Pages. Kept with its trailing slash, so Home's address is
+// "/on-deck/", not "/on-deck": the installed app's scope is "/on-deck/", and anything outside it (even the address
+// without the slash) makes the browser show its own bar over the app.
+const basename = import.meta.env.BASE_URL
+// The router can't read the address without the slash (an old link or bookmark), so add it before it starts.
+if (basename !== '/' && window.location.pathname === basename.slice(0, -1)) {
+  history.replaceState(history.state, '', basename + window.location.search + window.location.hash)
+}
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

@@ -41,6 +41,7 @@ import { completion, seasonsOf } from '../lib/seasons'
 import { mediaLabels, type MediaType, type Priority, type UserItem } from '../types'
 import { playedOf } from '../lib/gameSource'
 import { Bone, BoneText, Loading } from '../components/Skeleton'
+import { TypesFilter } from '../components/TypeFilter'
 
 type Kind = MediaType
 const KINDS: { id: Kind; label: string }[] = [
@@ -51,11 +52,24 @@ const KINDS: { id: Kind; label: string }[] = [
 ]
 const color = (k: Kind) => `var(--s-${k})`
 
-/** The types the Logbook shows: the toolbar's type filter (?type=, as on Home); none picked means all of them. */
-export function useLogbookKinds(): Kind[] {
-  const [params] = useSearchParams()
+/**
+ * The Logbook's type filter, for both its tabs: Home's chips (All, then any mix of types), kept in the address as
+ * ?type= the way Home keeps it, so switching tabs or reloading keeps it. `picked` is what's chosen ([] = All);
+ * `kinds` is what to show.
+ */
+export function useLogbookTypes(): { picked: Kind[]; kinds: Kind[]; set: (ts: Kind[]) => void } {
+  const [params, setParams] = useSearchParams()
   const picked = parseFilters(params).types
-  return picked.length ? picked : KINDS.map((k) => k.id)
+  const set = (ts: Kind[]) =>
+    setParams(
+      (p) => {
+        p.delete('type')
+        if (ts.length) p.set('type', ts.join(','))
+        return p
+      },
+      { replace: true },
+    )
+  return { picked, kinds: picked.length ? picked : KINDS.map((k) => k.id), set }
 }
 
 const DONE = 'var(--color-accent-ink)'
@@ -891,7 +905,8 @@ export function Stats({ embedded = false }: { embedded?: boolean } = {}) {
   const styleOf = (id: CardId, d: Style) => prefs.styles[id] ?? d
   const setStyle = (id: CardId) => (s: Style) => setPrefs({ styles: { ...prefs.styles, [id]: s } })
   const show = (id: CardId) => !prefs.hidden.includes(id)
-  const picked = useLogbookKinds()
+  const types = useLogbookTypes()
+  const picked = types.kinds
   const kinds = KINDS.filter((k) => picked.includes(k.id))
   const pickedKey = picked.join()
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1111,6 +1126,7 @@ export function Stats({ embedded = false }: { embedded?: boolean } = {}) {
             ),
           }))}
         />
+        <TypesFilter value={types.picked} onChange={types.set} />
       </div>
 
       {customizing && (

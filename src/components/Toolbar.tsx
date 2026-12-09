@@ -763,7 +763,6 @@ function ArrangeSelects({ f, set, stacked }: { f: Filters; set: (next: Filters) 
 /**
  * The row under the search bar on browsing pages.
  * Library: type chips (any mix) · Filters · Sort · Group · labels switch (phones: Filters · Sort button · labels icon). Home: type pills · labels switch.
- * Logbook: the same type pills, for both its tabs (the poster labels switch is for pages with posters).
  */
 export function Toolbar() {
   const { pathname } = useLocation()
@@ -796,7 +795,7 @@ export function Toolbar() {
         )}
       </div>
       {pathname === '/' && <PickButton />}
-      {pathname !== '/logbook' && <LabelsButton />}
+      <LabelsButton />
     </div>
   )
 }

@@ -10,7 +10,8 @@ import { useItems } from '../lib/library'
 import { entryLabel, FINISHED_WORD, useHistoryLog } from '../lib/history'
 import { Cover } from '../components/Cover'
 import { VerdictMark } from '../components/HistoryCard'
-import { Stats, useLogbookKinds } from './Stats'
+import { Stats, useLogbookTypes } from './Stats'
+import { TypesFilter } from '../components/TypeFilter'
 import { type HistoryEntry, type UserItem } from '../types'
 
 const PAGE = 150
@@ -88,8 +89,9 @@ function Timeline() {
   usePageTitle('Logbook')
   const { allItems, isLoading: itemsLoading, isSample } = useItems()
   const { entries, isLoading } = useHistoryLog()
-  // The toolbar's type filter (?type=), shared with Stats and Home.
-  const types = useLogbookKinds()
+  // Home's type chips (?type=), shared with the Stats tab.
+  const typeFilter = useLogbookTypes()
+  const types = typeFilter.kinds
   const [finishedOnly, setFinishedOnly] = useState(false)
   const [shown, setShown] = useState(PAGE)
   const byId = useMemo(() => new Map(allItems.map((i) => [i.id, i])), [allItems])
@@ -149,7 +151,8 @@ function Timeline() {
           </>
         )}
       </p>
-      <div className="flex flex-wrap items-center justify-end gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <TypesFilter value={typeFilter.picked} onChange={typeFilter.set} />
         <div
           role="radiogroup"
           aria-label="Show"

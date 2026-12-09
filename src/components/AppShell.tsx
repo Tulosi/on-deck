@@ -22,8 +22,7 @@ import { useOnboardingRedirect } from '../lib/onboarding'
 
 /** Browsing pages get the toolbar row (display options now; filters and sorting later). */
 // (Not Collections: its list doesn't filter by type, so the pills there did nothing.)
-// The Logbook shares Home's type filter (?type=), so it gets the same toolbar.
-const TOOLBAR_PATHS = ['/', '/library', '/logbook']
+const TOOLBAR_PATHS = ['/', '/library']
 
 const bannerClass = 'border-b border-line bg-surface px-4 py-1.5 text-center text-xs text-muted md:px-6'
 

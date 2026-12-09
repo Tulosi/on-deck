@@ -210,8 +210,10 @@ serve(async (req) => {
       official_price: g.isFree ? null : (o?.price ?? null),
       official_url: g.isFree ? null : (o?.url ?? null),
       official_low: g.isFree ? null : (o?.low ?? null),
-      // Only overwrite key-shop values when gg.deals actually answered.
-      ...(ggAnswered || g.isFree
+      // Only write key-shop values when gg.deals actually answered (key-shop prices otherwise come from the
+      // GitHub job). Never per row: one upsert writes every column any row has, so a single row carrying the
+      // key-shop columns would blank them on all the others.
+      ...(ggAnswered
         ? {
             keyshop_price: g.isFree ? null : (k?.price ?? null),
             keyshop_low: g.isFree ? null : (k?.low ?? null),

@@ -62,6 +62,12 @@ answerWindowKind()
 // "/on-deck/", not "/on-deck": the installed app's scope is "/on-deck/", and anything outside it (even the address
 // without the slash) makes the browser show its own bar over the app.
 const basename = import.meta.env.BASE_URL
+// Firefox for Android loses the phone tab bar while a view transition runs (switching Library types, re-sorting,
+// opening a title): it vanishes for a moment. Without view transitions there, React just applies the change at
+// once (it falls back when the browser can't start one), and the bar stays put.
+if (/Android/.test(navigator.userAgent) && /Firefox\//.test(navigator.userAgent)) {
+  Object.defineProperty(document, 'startViewTransition', { value: undefined, configurable: true })
+}
 // The router can't read the address without the slash (an old link or bookmark), so add it before it starts.
 if (basename !== '/' && window.location.pathname === basename.slice(0, -1)) {
   history.replaceState(history.state, '', basename + window.location.search + window.location.hash)

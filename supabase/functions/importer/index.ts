@@ -65,9 +65,22 @@ const hours = (min: number) => (min < 60 ? `${min} min played` : `${Math.round(m
 const monthYear = (ms: number) => new Date(ms).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })
 
 /** "media:source:id" for every title in the user's library (archived included). */
+/**
+ * What's in the library: each title's key ("game:igdb:<id>" …), plus "steam:<appid>" and "gog:<id>" for games, so a
+ * game saved from Steam alone (before IGDB linked it) still counts when the same game turns up through IGDB.
+ */
 async function libraryKeys(userId: string): Promise<Set<string>> {
-  const { data } = await admin().from('user_items').select('title:titles(media_type, source, source_id)').eq('user_id', userId)
-  return new Set(((data ?? []) as unknown as Json[]).map((r) => `${r.title?.media_type}:${r.title?.source}:${r.title?.source_id}`))
+  const { data } = await admin()
+    .from('user_items')
+    .select('title:titles(media_type, source, source_id, external_ids)')
+    .eq('user_id', userId)
+  const out = new Set<string>()
+  for (const r of (data ?? []) as unknown as Json[]) {
+    out.add(`${r.title?.media_type}:${r.title?.source}:${r.title?.source_id}`)
+    if (r.title?.external_ids?.steam_appid) out.add(`steam:${r.title.external_ids.steam_appid}`)
+    if (r.title?.external_ids?.gog_id) out.add(`gog:${r.title.external_ids.gog_id}`)
+  }
+  return out
 }
 
 async function skippedKeys(userId: string): Promise<Set<string>> {
@@ -196,7 +209,7 @@ async function steamNew(userId: string) {
   for (const g of fresh) {
     const m = igdbOf.get(g.appid)
     const key = m ? `game:igdb:${m.id}` : ''
-    if (!m || lib.has(key)) {
+    if (!m || lib.has(key) || lib.has(`steam:${g.appid}`)) {
       autoSeen.push(g.appid)
       continue
     }
@@ -306,7 +319,7 @@ async function gogNew(userId: string) {
   for (const g of fresh) {
     const m = igdbOf.get(g.id)
     const key = m ? `game:igdb:${m.id}` : ''
-    if (!m || lib2.has(key)) {
+    if (!m || lib2.has(key) || lib2.has(`gog:${g.id}`)) {
       autoSeen.push(g.id)
       continue
     }

@@ -11,7 +11,7 @@
 // review %, Metacritic, Early Access, Steam user tags) · Steam store (co-op categories, free-to-play) ·
 // Steam Deck compatibility report. Steam/ITAD/Deck lookups fail soft — the game is still added.
 import { admin, HttpError, json, requireUser, serve } from '../_shared/http.ts'
-import { igdb, igdbImage, PC, type Json } from '../_shared/igdb.ts'
+import { igdb, igdbForStore, igdbImage, PC, type Json } from '../_shared/igdb.ts'
 import { steamItem, steamRow, steamSearch } from '../_shared/steamStore.ts'
 import { keyOrNull } from '../_shared/keys.ts'
 
@@ -340,6 +340,7 @@ async function add(igdbId: number) {
     refreshed_at: nowIso,
   }
 
+  if (steamAppId) await adoptSteamOnly(steamAppId, g.id)
   const { data, error } = await admin().from('titles').upsert(row, { onConflict: 'media_type,source,source_id' }).select().single()
   if (error) {
     console.error(error)
@@ -348,8 +349,51 @@ async function add(igdbId: number) {
   return json({ title: data })
 }
 
+/**
+ * A game saved from Steam alone (IGDB didn't link it to Steam then) becomes the IGDB game once IGDB knows it: the
+ * same row, so everyone's library entry, prices and notifications stay with it, and the game is never in a library
+ * twice (once from Steam, once from IGDB). Left alone if the IGDB game is already saved separately.
+ */
+async function adoptSteamOnly(steamAppId: string, igdbId: number) {
+  const db = admin()
+  const { data: steamOnly } = await db
+    .from('titles')
+    .select('id')
+    .eq('media_type', 'game')
+    .eq('source', 'steam')
+    .eq('source_id', String(steamAppId))
+    .maybeSingle()
+  if (!steamOnly) return
+  const { data: saved } = await db
+    .from('titles')
+    .select('id')
+    .eq('media_type', 'game')
+    .eq('source', 'igdb')
+    .eq('source_id', String(igdbId))
+    .maybeSingle()
+  if (saved) return
+  const { error } = await db
+    .from('titles')
+    .update({ source: 'igdb', source_id: String(igdbId) })
+    .eq('id', steamOnly.id)
+  if (error) console.error(error)
+}
+
 /** A game only Steam knows: built from Steam's store, plus IsThereAnyDeal's scores and tags when it has them. */
 async function addFromSteam(appId: number) {
+  // IGDB knows it now (it's saved with this Steam app id): that's the game, not a second Steam-only copy.
+  const { data: known } = await admin()
+    .from('titles')
+    .select()
+    .eq('media_type', 'game')
+    .eq('source', 'igdb')
+    .eq('external_ids->>steam_appid', String(appId))
+    .limit(1)
+    .maybeSingle()
+  if (known) return json({ title: known })
+  // IGDB has linked it to Steam since it was saved: save it as the IGDB game (which takes over the Steam-only row).
+  const match = (await igdbForStore(STEAM_SOURCE, [String(appId)])).get(String(appId))
+  if (match) return add(match.id)
   const item = await steamItem(appId)
   if (!item) throw new HttpError(404, 'steam_not_found')
   const itad = await itadInfo(String(appId))

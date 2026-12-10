@@ -125,8 +125,20 @@ export function ImportPage() {
     }
   }
 
-  const inLibrary = useMemo(() => new Set(allItems.map((i) => i.title.sourceKey)), [allItems])
   const list = useMemo(() => cands.data?.candidates ?? [], [cands.data])
+  // Candidates already in the library, by key. A game also counts by its Steam or GOG id: one saved from Steam
+  // alone (before IGDB linked it) has a different key from the same game found through IGDB.
+  const inLibrary = useMemo(() => {
+    const mine = new Set<string>()
+    for (const i of allItems) {
+      if (i.title.sourceKey) mine.add(i.title.sourceKey)
+      if (i.title.steamAppId) mine.add(`steam:${i.title.steamAppId}`)
+      if (i.title.gogId) mine.add(`gog:${i.title.gogId}`)
+    }
+    const has = (c: Candidate) =>
+      mine.has(c.key) || (!!c.appid && mine.has(`steam:${c.appid}`)) || (!!c.gogId && mine.has(`gog:${c.gogId}`))
+    return new Set(list.filter(has).map((c) => c.key))
+  }, [allItems, list])
   // Titles already in the library aren't shown at all (they'd only be noise to scroll past); just counted at the end.
   const pickable = useMemo(() => list.filter((c) => !inLibrary.has(c.key)), [list, inLibrary])
   const alreadyIn = list.length - pickable.length

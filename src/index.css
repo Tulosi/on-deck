@@ -177,8 +177,8 @@ textarea {
 .field-bare:focus-visible {
   outline: none;
 }
-/* Headings get focus after a page change (useRouteFocus) only so the next Tab starts there: no ring. */
-h1[tabindex='-1']:focus {
+/* Headings get focus after a page change (useRouteFocus), or a jump to a section, only so the next Tab starts there: no ring. */
+:is(h1, h2)[tabindex='-1']:focus {
   outline: none;
 }
 /* Options inside a box that scrolls or clips (segmented pickers): draw the ring inside, where it can't be cut off. */

@@ -56,16 +56,39 @@ export function Cover({ result, className }: { result: SearchResult; className: 
 }
 
 /** Add / Added button on result rows. */
-export function AddButton({ added, state, onAdd, large }: { added: boolean; state?: AddState; onAdd: () => void; large?: boolean }) {
+/**
+ * `name`: what it adds, so a screen reader hears "Add Hades" rather than ten "Add"s.
+ * `quiet`: an outline instead of the accent fill, where many sit under your own titles (the Library's search).
+ */
+export function AddButton({
+  added,
+  state,
+  onAdd,
+  large,
+  name,
+  quiet,
+}: {
+  added: boolean
+  state?: AddState
+  onAdd: () => void
+  large?: boolean
+  name?: string
+  quiet?: boolean
+}) {
   return (
     <button
       type="button"
       onClick={onAdd}
       disabled={added || state === 'adding'}
+      aria-label={name ? `${added ? 'Added' : 'Add'} ${name}` : undefined}
       className={clsx(
         'flex shrink-0 items-center gap-1 rounded-md font-medium',
         large ? 'h-10 px-5 text-sm' : 'h-8 px-3 text-xs',
-        added ? 'text-good' : 'bg-accent text-accent-fg hover:brightness-95 disabled:opacity-60',
+        added
+          ? 'text-good'
+          : quiet
+            ? 'border border-line text-fg hover:border-accent hover:text-accent-ink disabled:opacity-60'
+            : 'bg-accent text-accent-fg hover:brightness-95 disabled:opacity-60',
       )}
     >
       {state === 'adding' ? (
@@ -87,6 +110,7 @@ export function ResultRow({
   onAdd,
   href,
   onOpen,
+  quiet,
 }: {
   result: SearchResult
   onDeck: boolean
@@ -96,6 +120,8 @@ export function ResultRow({
   href: string
   /** Called when the link is followed (the top-bar dropdown closes). */
   onOpen?: () => void
+  /** A quieter Add button (see AddButton). */
+  quiet?: boolean
 }) {
   const TypeIcon = typeIcon(result.mediaType)
   const added = onDeck || state === 'added'
@@ -107,7 +133,7 @@ export function ResultRow({
         to={href}
         onClick={onOpen}
         className="flex min-w-0 flex-1 items-center gap-3 text-left"
-        aria-label={`${result.title}: open its page`}
+        aria-label={`${result.title}${result.year ? ` (${result.year})` : ''}: open its page`}
       >
         <Cover result={result} className="h-[60px] w-10" />
         <span className="min-w-0 flex-1">
@@ -124,7 +150,13 @@ export function ResultRow({
         </span>
         <ChevronRight className="size-4 shrink-0 text-faint max-sm:hidden" />
       </Link>
-      <AddButton added={added} state={state} onAdd={onAdd} />
+      <AddButton
+        added={added}
+        state={state}
+        onAdd={onAdd}
+        name={result.year ? `${result.title} (${result.year})` : result.title}
+        quiet={quiet}
+      />
     </li>
   )
 }

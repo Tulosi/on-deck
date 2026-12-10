@@ -1,6 +1,6 @@
 import clsx from 'clsx'
 import { usePageTitle } from '../lib/usePageTitle'
-import { useCallback, useId, useMemo, useState, ViewTransition, type ReactNode } from 'react'
+import { useCallback, useId, useMemo, useRef, useState, ViewTransition, type ReactNode, type RefObject } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { CheckSquare, ChevronDown, Eye, EyeOff, Layers, LayoutGrid, Loader2, Rows3, Sparkles, X } from 'lucide-react'
 import { BulkBar, SelectableCard } from '../components/BulkBar'
@@ -24,7 +24,7 @@ import { filterByTitle } from '../lib/fuzzy'
 import { useLibrarySearch } from '../lib/librarySearch'
 import { fullSearchHref } from '../components/SearchBox'
 import { AddFromSearch, sourceName, useAddCandidates, type AddCandidates } from '../components/AddFromSearch'
-import type { UserItem } from '../types'
+import type { MediaType, UserItem } from '../types'
 import { useItems } from '../lib/library'
 import { useFoldedSections, useLibraryView } from '../lib/libraryView'
 import { releaseInfo } from '../lib/release'
@@ -265,12 +265,21 @@ export function Library() {
   const total = inType.length + (f.archived === 'include' ? archivedCount : 0)
   const narrowing = activeCount(f) - (f.archived === 'include' ? 1 : 0)
   const meta = (narrowing > 0 || q) && f.archived !== 'only' ? `${results.length} of ${total}` : `${results.length}`
-  /** Every match, whatever the type and filters (archived ones too when that's where they are). */
-  const showAllMatches = () =>
-    set({ ...withTypes(clearFilters(f), []), archived: hiddenMatches.some((i) => i.archivedAt) ? 'include' : 'hide' })
+  /**
+   * The matches the page leaves out: to their type when they're all in one (Light No Fire from TV shows to Games),
+   * otherwise every type; filters off, and archived ones shown when that's where they are.
+   */
+  const showAllMatches = () => {
+    const types = [...new Set(hiddenMatches.map((i) => i.title.mediaType))]
+    set({
+      ...withTypes(clearFilters(f), types.length === 1 ? types : []),
+      archived: hiddenMatches.some((i) => i.archivedAt) ? 'include' : 'hide',
+    })
+  }
   const searchEverywhere = fullSearchHref(q, f.type ?? 'all')
   // Titles you don't have yet, from the catalogues, listed under the posters (or in their place when none match).
   const adds = useAddCandidates(q, f.type ?? 'all')
+  const addsHeading = useRef<HTMLHeadingElement>(null)
 
   if (isLoading) return <PageSkeleton />
   // Only what's on screen counts (a filter change can hide something you'd picked).
@@ -434,8 +443,16 @@ export function Library() {
         </div>
       )}
 
-      {q && (results.length > 0 || hiddenMatches.length > 0) && (
-        <SearchLine q={q} count={results.length} hidden={hiddenMatches} onShowAll={showAllMatches} adds={adds} />
+      {q && (
+        <SearchLine
+          q={q}
+          count={results.length}
+          hidden={hiddenMatches}
+          types={f.types}
+          onShowAll={showAllMatches}
+          adds={adds}
+          addsHeading={addsHeading}
+        />
       )}
       {inType.length === 0 && !q ? (
         <p className="py-16 text-center text-sm text-muted">
@@ -452,13 +469,10 @@ export function Library() {
         </p>
       ) : results.length === 0 && q && adds.enabled ? (
         // Not in the library (or not under these filters): what you could add takes the posters' place.
-        <AddFromSearch c={adds} lead />
+        <AddFromSearch c={adds} lead headingRef={addsHeading} />
       ) : results.length === 0 && q ? (
         // Signed out (the sample library): the full search page.
         <div className="flex flex-col items-center gap-3 py-16 text-center">
-          <p className="text-sm text-muted">
-            {hiddenMatches.length ? 'Nothing here' : 'Nothing in your library'} matches “{q}”.
-          </p>
           <Link
             to={searchEverywhere}
             className="flex h-9 items-center rounded-md bg-accent px-4 text-sm font-medium text-accent-fg hover:opacity-90"
@@ -518,7 +532,7 @@ export function Library() {
         </div>
       )}
 
-      {q && adds.enabled && results.length > 0 && <AddFromSearch c={adds} />}
+      {q && adds.enabled && results.length > 0 && <AddFromSearch c={adds} headingRef={addsHeading} />}
 
       {selecting && (
         <BulkBar
@@ -570,50 +584,90 @@ function searchTexts(i: UserItem): (string | undefined)[] {
   return [i.title.title, ...authors]
 }
 
+/** Where a title is when the page leaves it out: archived, under another type, or behind a filter. */
+function whyHidden(i: UserItem, types: readonly MediaType[]): 'archived' | MediaType | 'filters' {
+  if (i.archivedAt) return 'archived'
+  if (types.length && !types.includes(i.title.mediaType)) return i.title.mediaType
+  return 'filters'
+}
+
 /**
- * While the search box narrows the Library: how many match, the ones the type or filters leave out (with a way to
- * show them), and how many you could add, jumping down to them (on a phone they're often below the fold).
+ * While the search box narrows the Library: how many match (announced, "no matches" too), the ones the type or
+ * filters leave out and where they are (with a way to go there), and how many you could add, jumping down to them
+ * (on a phone they're often below the fold).
  */
 function SearchLine({
   q,
   count,
   hidden,
+  types,
   onShowAll,
   adds,
+  addsHeading,
 }: {
   q: string
   count: number
   hidden: UserItem[]
+  types: readonly MediaType[]
   onShowAll: () => void
   adds: AddCandidates
+  addsHeading: RefObject<HTMLHeadingElement | null>
 }) {
   const jump = () => {
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    document.getElementById('add-from-search')?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' })
+    const h = addsHeading.current
+    h?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' })
+    // Focus follows, so the next Tab lands on the first result rather than back among the posters.
+    h?.focus({ preventScroll: true })
   }
+  const scope = typesLabel(types)
+  const status =
+    count > 0
+      ? `${count} ${count === 1 ? 'match' : 'matches'} for “${q}”`
+      : hidden.length || types.length
+        ? `Nothing in ${scope ?? 'these filters'} matches “${q}”`
+        : `Nothing in your library matches “${q}”`
+
+  // "Light No Fire is in Games", "2 archived", "3 more hidden by your filters".
+  const reasons = [...new Set(hidden.map((i) => whyHidden(i, types)))]
+  const one = hidden.length === 1 ? hidden[0].title.title : null
+  const n = `${hidden.length}${count > 0 ? ' more' : ''}`
+  const where =
+    reasons.length !== 1
+      ? one
+        ? `${one} is elsewhere in your library`
+        : `${n} elsewhere in your library`
+      : reasons[0] === 'archived'
+        ? one
+          ? `${one} is archived`
+          : `${n} archived`
+        : reasons[0] === 'filters'
+          ? one
+            ? `${one} is hidden by your filters`
+            : `${n} hidden by your filters`
+          : one
+            ? `${one} is in ${typesLabel([reasons[0]])}`
+            : `${n} in ${typesLabel([reasons[0]])}`
+
+  const where2 = sourceName(adds.type)
   return (
-    <p className="-mt-2 mb-4 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm text-muted" role="status">
-      {count > 0 && (
-        <span>
-          {count} {count === 1 ? 'match' : 'matches'} for “{q}”
-        </span>
-      )}
+    <div className="-mt-2 mb-4 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm text-muted">
+      <span role="status">{status}</span>
       {hidden.length > 0 && (
-        <button type="button" onClick={onShowAll} className="text-accent-ink hover:underline">
-          {count > 0 ? `${hidden.length} more` : `${hidden.length} ${hidden.length === 1 ? 'match' : 'matches'}`} outside these filters
-          {hidden.length === 1 ? ` (${hidden[0].title.title})` : ''}: show {hidden.length === 1 ? 'it' : 'them'}
+        <button type="button" onClick={onShowAll} className="hit text-accent-ink hover:underline">
+          {where}: show {hidden.length === 1 ? 'it' : 'them'}
         </button>
       )}
       {count > 0 && adds.enabled && (adds.loading || adds.list.length > 0) && (
-        <button type="button" onClick={jump} className="text-accent-ink hover:underline">
-          {adds.list.length > 0 ? `${adds.list.length} to add from ${sourceName(adds.type)} ↓` : `Searching ${sourceName(adds.type)}…`}
+        <button type="button" onClick={jump} className="hit text-accent-ink hover:underline">
+          {adds.loading ? `Searching ${where2}…` : `${adds.list.length} to add from ${where2} ↓`}
         </button>
       )}
       {count > 0 && !adds.enabled && (
-        <Link to={fullSearchHref(q, adds.type)} className="text-accent-ink hover:underline">
-          Search {sourceName(adds.type)} to add more
+        <Link to={fullSearchHref(q, adds.type)} className="hit text-accent-ink hover:underline">
+          Search {where2} to add more
         </Link>
       )}
-    </p>
+    </div>
   )
 }

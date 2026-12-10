@@ -210,9 +210,11 @@ export function SearchBox() {
               return
             }
             if (e.key !== 'Escape') return
-            if (inLibrary) {
+            // Library: the first Escape clears and keeps you in the box to type again; the next one leaves it.
+            if (inLibrary && text) {
               setText('')
               setLibraryQ('')
+              return
             }
             close()
           }}

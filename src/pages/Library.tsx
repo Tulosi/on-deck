@@ -21,7 +21,9 @@ import {
   DEFAULT_SORT,
 } from '../lib/filters'
 import { filterByTitle } from '../lib/fuzzy'
+import { useLibrarySearch } from '../lib/librarySearch'
 import { fullSearchHref } from '../components/SearchBox'
+import { AddFromSearch, sourceName, useAddCandidates, type AddCandidates } from '../components/AddFromSearch'
 import type { UserItem } from '../types'
 import { useItems } from '../lib/library'
 import { useFoldedSections, useLibraryView } from '../lib/libraryView'
@@ -231,7 +233,8 @@ export function Library() {
   const editing = smartId ? collections.find((c) => c.id === smartId && c.rules != null) : undefined
 
   // What's typed in the top bar's search box: the posters narrow to matching titles as you type.
-  const q = (params.get('q') ?? '').trim()
+  // (Live from the box; the address's ?q= follows a moment later.)
+  const q = useLibrarySearch().trim()
 
   // Filtering, sorting and grouping a large library is the expensive part of this page:
   // only redo it when the library, the filters or the search change.
@@ -266,6 +269,8 @@ export function Library() {
   const showAllMatches = () =>
     set({ ...withTypes(clearFilters(f), []), archived: hiddenMatches.some((i) => i.archivedAt) ? 'include' : 'hide' })
   const searchEverywhere = fullSearchHref(q, f.type ?? 'all')
+  // Titles you don't have yet, from the catalogues, listed under the posters (or in their place when none match).
+  const adds = useAddCandidates(q, f.type ?? 'all')
 
   if (isLoading) return <PageSkeleton />
   // Only what's on screen counts (a filter change can hide something you'd picked).
@@ -430,14 +435,7 @@ export function Library() {
       )}
 
       {q && (results.length > 0 || hiddenMatches.length > 0) && (
-        <SearchLine
-          q={q}
-          count={results.length}
-          hidden={hiddenMatches}
-          onShowAll={showAllMatches}
-          everywhere={searchEverywhere}
-          where={f.type === 'book' ? 'Hardcover' : f.type === 'game' ? 'IGDB' : f.type ? 'TMDB' : 'TMDB, IGDB and Hardcover'}
-        />
+        <SearchLine q={q} count={results.length} hidden={hiddenMatches} onShowAll={showAllMatches} adds={adds} />
       )}
       {inType.length === 0 && !q ? (
         <p className="py-16 text-center text-sm text-muted">
@@ -452,8 +450,11 @@ export function Library() {
           Nothing archived{shown ? ` in ${typesLabel(f.types, true)}` : ''}. Archive a title from its page to keep it off Home and the
           Library without losing it.
         </p>
+      ) : results.length === 0 && q && adds.enabled ? (
+        // Not in the library (or not under these filters): what you could add takes the posters' place.
+        <AddFromSearch c={adds} lead />
       ) : results.length === 0 && q ? (
-        // Not in the library (or not under these filters): the way on is adding it.
+        // Signed out (the sample library): the full search page.
         <div className="flex flex-col items-center gap-3 py-16 text-center">
           <p className="text-sm text-muted">
             {hiddenMatches.length ? 'Nothing here' : 'Nothing in your library'} matches “{q}”.
@@ -517,6 +518,8 @@ export function Library() {
         </div>
       )}
 
+      {q && adds.enabled && results.length > 0 && <AddFromSearch c={adds} />}
+
       {selecting && (
         <BulkBar
           selected={selected}
@@ -569,23 +572,25 @@ function searchTexts(i: UserItem): (string | undefined)[] {
 
 /**
  * While the search box narrows the Library: how many match, the ones the type or filters leave out (with a way to
- * show them), and the way to search the catalogues to add something new.
+ * show them), and how many you could add, jumping down to them (on a phone they're often below the fold).
  */
 function SearchLine({
   q,
   count,
   hidden,
   onShowAll,
-  everywhere,
-  where,
+  adds,
 }: {
   q: string
   count: number
   hidden: UserItem[]
   onShowAll: () => void
-  everywhere: string
-  where: string
+  adds: AddCandidates
 }) {
+  const jump = () => {
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    document.getElementById('add-from-search')?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' })
+  }
   return (
     <p className="-mt-2 mb-4 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm text-muted" role="status">
       {count > 0 && (
@@ -599,9 +604,14 @@ function SearchLine({
           {hidden.length === 1 ? ` (${hidden[0].title.title})` : ''}: show {hidden.length === 1 ? 'it' : 'them'}
         </button>
       )}
-      {count > 0 && (
-        <Link to={everywhere} className="text-accent-ink hover:underline">
-          Search {where} to add more
+      {count > 0 && adds.enabled && (adds.loading || adds.list.length > 0) && (
+        <button type="button" onClick={jump} className="text-accent-ink hover:underline">
+          {adds.list.length > 0 ? `${adds.list.length} to add from ${sourceName(adds.type)} ↓` : `Searching ${sourceName(adds.type)}…`}
+        </button>
+      )}
+      {count > 0 && !adds.enabled && (
+        <Link to={fullSearchHref(q, adds.type)} className="text-accent-ink hover:underline">
+          Search {sourceName(adds.type)} to add more
         </Link>
       )}
     </p>

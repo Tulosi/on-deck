@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { useLocation, useNavigate, useNavigationType } from 'react-router-dom'
 import clsx from 'clsx'
 import { Loader2, Maximize2, Search, X } from 'lucide-react'
 import { useAuth } from '../lib/auth'
 import { FOCUS_SEARCH } from '../lib/focusSearch'
+import { setLibrarySearch } from '../lib/librarySearch'
 import { resultKey, type SearchResult } from '../lib/library'
 import { useDebounced, useSearch, type SearchType } from '../lib/search'
 import {
@@ -52,27 +53,52 @@ export function SearchBox() {
   // Type: the page's type filter when it has one (Home, Library and Calendar use ?type=; no ?type there means All
   // types, so search covers everything too), otherwise your last pick.
   const { pathname, search } = useLocation()
-  const [, setParams] = useSearchParams()
+  const navigateTo = useNavigate()
+  const navType = useNavigationType()
   const inLibrary = pathname === '/library'
-  // The Library's search (?q=): the box shows it, and coming back to it (Back) or leaving the Library updates the box.
+  // The Library's search (?q=), or null off the Library.
   const pageQ = inLibrary ? (new URLSearchParams(search).get('q') ?? '') : null
-  // Starts unset, so opening a Library link with ?q= puts its words in the box on the first render.
-  const [seenPageQ, setSeenPageQ] = useState<string | null | undefined>(undefined)
-  if (pageQ !== seenPageQ) {
-    setSeenPageQ(pageQ)
-    if (pageQ !== null && pageQ !== text) setText(pageQ)
-    else if (pageQ === null && seenPageQ) setText('')
+  // What the box has written to the address itself, so its own (late) writes aren't read back as new words.
+  const written = useRef(new Set<string>())
+  const urlTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const wasInLibrary = useRef(false)
+  // Words from elsewhere go into the box and the posters: opening a Library link with ?q=, Back/Forward. Leaving the
+  // Library empties both.
+  useEffect(() => {
+    if (pageQ === null) {
+      if (wasInLibrary.current) {
+        clearTimeout(urlTimer.current)
+        written.current.clear()
+        setText('')
+        setLibrarySearch('')
+      }
+      wasInLibrary.current = false
+      return
+    }
+    wasInLibrary.current = true
+    if (navType === 'REPLACE' && written.current.has(pageQ)) return
+    setText(pageQ)
+    setLibrarySearch(pageQ)
+  }, [pageQ, navType])
+  useEffect(() => () => clearTimeout(urlTimer.current), [])
+  /**
+   * Library: the posters narrow on every key (through the shared value); the address follows once you pause,
+   * replacing the entry, so Back doesn't step through each letter. Built from the address as it is then, so a
+   * filter changed meanwhile isn't undone.
+   */
+  const setLibraryQ = (v: string) => {
+    setLibrarySearch(v)
+    clearTimeout(urlTimer.current)
+    urlTimer.current = setTimeout(() => {
+      if (!/\/library\/?$/.test(window.location.pathname)) return
+      const p = new URLSearchParams(window.location.search)
+      if (v.trim()) p.set('q', v)
+      else p.delete('q')
+      written.current.add(v.trim() ? v : '')
+      const next = p.toString()
+      navigateTo({ search: next ? `?${next}` : '' }, { replace: true })
+    }, 400)
   }
-  /** Library: narrow the posters to these words (replacing the entry, so Back doesn't step through each letter). */
-  const setLibraryQ = (v: string) =>
-    setParams(
-      (p) => {
-        if (v.trim()) p.set('q', v)
-        else p.delete('q')
-        return p
-      },
-      { replace: true },
-    )
   const filterPage = pathname === '/' || pathname === '/library' || pathname === '/calendar'
   // Several types picked on the page (?type=game,movie): search them all.
   const rawType = new URLSearchParams(search).getAll('type').join(',') || null

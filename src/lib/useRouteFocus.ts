@@ -10,12 +10,17 @@ export function useRouteFocus() {
   const { pathname } = useLocation()
   const navType = useNavigationType()
   const first = useRef(true)
+  const lastPath = useRef(pathname)
 
   useEffect(() => {
     if (first.current) {
       first.current = false // first load: leave focus where the browser puts it
       return
     }
+    // Only a move to another page. The navigation type changes on its own too (the Library's search writes ?q= by
+    // replacing the entry): that mustn't pull focus out of the search box mid-word.
+    if (pathname === lastPath.current) return
+    lastPath.current = pathname
     if (navType === 'POP') return
     let frame = 0
     let tries = 0

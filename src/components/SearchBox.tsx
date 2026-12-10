@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import clsx from 'clsx'
 import { Loader2, Maximize2, Search, X } from 'lucide-react'
 import { useAuth } from '../lib/auth'
@@ -22,10 +22,22 @@ import {
 /** Full search page URL for a query and type. */
 export const fullSearchHref = (q: string, type: SearchType) => `/search?q=${encodeURIComponent(q)}${type !== 'all' ? `&type=${type}` : ''}`
 
+/** "Search your games…": the box's words on the Library, where it narrows what's shown. */
+const LIBRARY_PLACEHOLDER: Record<SearchType, string> = {
+  all: 'Search your library…',
+  movie: 'Search your movies…',
+  tv: 'Search your shows…',
+  game: 'Search your games…',
+  book: 'Search your books…',
+}
+
 /**
  * Top-bar search with a type picker (Movies · TV · Games · Books · All). Only the chosen type's source is
  * searched: TMDB for movies / TV, IGDB for PC games, Hardcover for books. The type follows the Library page
  * page you're on (?type=), else your last choice. "Open full results" (or Enter) goes to the full search page.
+ *
+ * On the Library it searches your library instead: the posters narrow as you type (?q=, forgiving of typos), like a
+ * library search in Steam or Spotify. The page links on to the catalogue search for adding something new.
  */
 export function SearchBox() {
   const { user } = useAuth()
@@ -40,6 +52,27 @@ export function SearchBox() {
   // Type: the page's type filter when it has one (Home, Library and Calendar use ?type=; no ?type there means All
   // types, so search covers everything too), otherwise your last pick.
   const { pathname, search } = useLocation()
+  const [, setParams] = useSearchParams()
+  const inLibrary = pathname === '/library'
+  // The Library's search (?q=): the box shows it, and coming back to it (Back) or leaving the Library updates the box.
+  const pageQ = inLibrary ? (new URLSearchParams(search).get('q') ?? '') : null
+  // Starts unset, so opening a Library link with ?q= puts its words in the box on the first render.
+  const [seenPageQ, setSeenPageQ] = useState<string | null | undefined>(undefined)
+  if (pageQ !== seenPageQ) {
+    setSeenPageQ(pageQ)
+    if (pageQ !== null && pageQ !== text) setText(pageQ)
+    else if (pageQ === null && seenPageQ) setText('')
+  }
+  /** Library: narrow the posters to these words (replacing the entry, so Back doesn't step through each letter). */
+  const setLibraryQ = (v: string) =>
+    setParams(
+      (p) => {
+        if (v.trim()) p.set('q', v)
+        else p.delete('q')
+        return p
+      },
+      { replace: true },
+    )
   const filterPage = pathname === '/' || pathname === '/library' || pathname === '/calendar'
   // Several types picked on the page (?type=game,movie): search them all.
   const rawType = new URLSearchParams(search).getAll('type').join(',') || null
@@ -138,20 +171,28 @@ export function SearchBox() {
           value={text}
           onChange={(e) => {
             setText(e.target.value)
-            setOpen(true)
+            if (inLibrary) setLibraryQ(e.target.value)
+            else setOpen(true)
           }}
-          onFocus={() => setOpen(true)}
+          onFocus={() => !inLibrary && setOpen(true)}
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
               e.preventDefault()
-              openFull()
+              // Library: the posters are already narrowed; Enter just puts the keyboard away to see them.
+              if (inLibrary) input.current?.blur()
+              else openFull()
               return
             }
             if (e.key !== 'Escape') return
+            if (inLibrary) {
+              setText('')
+              setLibraryQ('')
+            }
             close()
           }}
-          placeholder={current.placeholder}
-          aria-label={current.placeholder.replace('…', '')}
+          placeholder={inLibrary ? LIBRARY_PLACEHOLDER[type] : current.placeholder}
+          aria-label={(inLibrary ? LIBRARY_PLACEHOLDER[type] : current.placeholder).replace('…', '')}
+          aria-controls={inLibrary ? 'main' : undefined}
           enterKeyHint="search"
           aria-keyshortcuts="/ Meta+K Control+K"
           className="field-bare w-full bg-transparent text-fg outline-none placeholder:text-faint [&::-webkit-search-cancel-button]:appearance-none"
@@ -161,6 +202,7 @@ export function SearchBox() {
             type="button"
             onClick={() => {
               setText('')
+              if (inLibrary) setLibraryQ('')
               input.current?.focus()
             }}
             aria-label="Clear search"
@@ -178,11 +220,12 @@ export function SearchBox() {
       {/* Phones: dim the page behind the panel; tapping it closes search. */}
       {/* (Rendered on <body>: the top bar's backdrop blur would otherwise trap a fixed element inside the bar.) */}
       {open &&
+        !inLibrary &&
         createPortal(
           <div className="fixed inset-x-0 top-14 bottom-0 z-10 bg-black/60 sm:hidden" onClick={close} aria-hidden="true" />,
           document.body,
         )}
-      {open && (
+      {open && !inLibrary && (
         <div className="absolute inset-x-0 top-11 z-40 max-h-[70vh] overflow-y-auto overscroll-contain rounded-xl border border-line bg-surface shadow-2xl shadow-black/40 max-sm:fixed max-sm:inset-x-3 max-sm:top-14">
           {/* Type picker + close */}
           <div className="sticky top-0 z-10 flex items-center gap-1 border-b border-line bg-surface py-2 pr-2 pl-3">

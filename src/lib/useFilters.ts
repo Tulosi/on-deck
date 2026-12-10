@@ -4,7 +4,8 @@ import { filtersToParams, parseFilters, type Filters } from './filters'
 
 /**
  * Library filters from the URL, plus a setter that writes them back (each change is a history entry).
- * `smart=<collection id>` (editing a smart collection's rules) and `view=progress` survive filter changes.
+ * `smart=<collection id>` (editing a smart collection's rules), `view=progress` and `q` (the search box) survive filter
+ * changes.
  */
 export function useFilters(): [Filters, (next: Filters) => void] {
   const [params, setParams] = useSearchParams()
@@ -18,6 +19,9 @@ export function useFilters(): [Filters, (next: Filters) => void] {
       if (smart) p.set('smart', smart)
       const view = params.get('view')
       if (view) p.set('view', view)
+      // What's typed in the search box (the Library narrows to it) stays while you change filters.
+      const q = params.get('q')
+      if (q) p.set('q', q)
       setParams(p)
     },
   ]

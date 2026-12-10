@@ -16,9 +16,13 @@ import {
   clearFilters,
   groupItems,
   sortItems,
+  withTypes,
   type Filters,
   DEFAULT_SORT,
 } from '../lib/filters'
+import { filterByTitle } from '../lib/fuzzy'
+import { fullSearchHref } from '../components/SearchBox'
+import type { UserItem } from '../types'
 import { useItems } from '../lib/library'
 import { useFoldedSections, useLibraryView } from '../lib/libraryView'
 import { releaseInfo } from '../lib/release'
@@ -131,9 +135,15 @@ function ActiveFilters({
  * so very long lists skip it and simply re-lay out.
  */
 const REORDER_MAX = 60
-function Reorderable({ on, children }: { on: boolean; children: React.ReactNode }) {
+// Not while searching: typing changes the list on every key, so it re-lays out at once (as Steam's library search does).
+function Reorderable({ on, quiet, children }: { on: boolean; quiet: boolean; children: React.ReactNode }) {
   return on ? (
-    <ViewTransition default="none" update="reorder" enter="card-in" exit="card-out">
+    <ViewTransition
+      default="none"
+      update={quiet ? 'none' : 'reorder'}
+      enter={quiet ? 'none' : 'card-in'}
+      exit={quiet ? 'none' : 'card-out'}
+    >
       {children}
     </ViewTransition>
   ) : (
@@ -220,26 +230,42 @@ export function Library() {
   const smartId = params.get('smart')
   const editing = smartId ? collections.find((c) => c.id === smartId && c.rules != null) : undefined
 
+  // What's typed in the top bar's search box: the posters narrow to matching titles as you type.
+  const q = (params.get('q') ?? '').trim()
+
   // Filtering, sorting and grouping a large library is the expensive part of this page:
-  // only redo it when the library or the filters change.
-  const { inType, results, archivedCount, preReleaseCount, groups } = useMemo(() => {
+  // only redo it when the library, the filters or the search change.
+  const { inType, results, archivedCount, preReleaseCount, groups, hiddenMatches } = useMemo(() => {
     const inType = f.types.length ? items.filter((i) => f.types.includes(i.title.mediaType)) : items
     // allItems, so the Archived filter can bring archived titles back (applyFilters hides them by default).
-    const results = sortItems(applyFilters(allItems, f), f.sort, f.sortRev)
+    const results = sortItems(filterByTitle(applyFilters(allItems, f), q, searchTexts), f.sort, f.sortRev)
+    // Matches the type or filters leave out (Light No Fire while you're on TV shows), to offer them.
+    const hiddenMatches = q ? filterByTitle(allItems, q, searchTexts).filter((i) => !results.includes(i)) : []
     const archivedCount = allItems.filter((i) => i.archivedAt && (!f.types.length || f.types.includes(i.title.mediaType))).length
     // Games: how many aren't out yet, for the Hide/Show pre-release toggle.
     const preReleaseCount = f.type === 'game' ? inType.filter((i) => releaseInfo(i.title).preRelease).length : 0
     // Progress view: grouped by status unless another grouping is picked.
     const group = rows && f.group === 'none' ? 'status' : f.group
-    return { inType, results, archivedCount, preReleaseCount, groups: groupItems(results, group, f.type, f.group !== 'none' && f.groupRev) }
-  }, [items, allItems, f, rows])
+    return {
+      inType,
+      results,
+      archivedCount,
+      preReleaseCount,
+      hiddenMatches,
+      groups: groupItems(results, group, f.type, f.group !== 'none' && f.groupRev),
+    }
+  }, [items, allItems, f, rows, q])
 
   const hidesPreRelease = f.release.length === 1 && f.release[0] === 'released'
   // "20 of 28" while filters narrow the list. Showing archived titles isn't narrowing, so it isn't counted, and the
   // total takes them in (it was "56 of 49").
   const total = inType.length + (f.archived === 'include' ? archivedCount : 0)
   const narrowing = activeCount(f) - (f.archived === 'include' ? 1 : 0)
-  const meta = narrowing > 0 && f.archived !== 'only' ? `${results.length} of ${total}` : `${results.length}`
+  const meta = (narrowing > 0 || q) && f.archived !== 'only' ? `${results.length} of ${total}` : `${results.length}`
+  /** Every match, whatever the type and filters (archived ones too when that's where they are). */
+  const showAllMatches = () =>
+    set({ ...withTypes(clearFilters(f), []), archived: hiddenMatches.some((i) => i.archivedAt) ? 'include' : 'hide' })
+  const searchEverywhere = fullSearchHref(q, f.type ?? 'all')
 
   if (isLoading) return <PageSkeleton />
   // Only what's on screen counts (a filter change can hide something you'd picked).
@@ -403,7 +429,17 @@ export function Library() {
         </div>
       )}
 
-      {inType.length === 0 ? (
+      {q && (results.length > 0 || hiddenMatches.length > 0) && (
+        <SearchLine
+          q={q}
+          count={results.length}
+          hidden={hiddenMatches}
+          onShowAll={showAllMatches}
+          everywhere={searchEverywhere}
+          where={f.type === 'book' ? 'Hardcover' : f.type === 'game' ? 'IGDB' : f.type ? 'TMDB' : 'TMDB, IGDB and Hardcover'}
+        />
+      )}
+      {inType.length === 0 && !q ? (
         <p className="py-16 text-center text-sm text-muted">
           {!isSample && (f.type === 'game' || f.type === 'book')
             ? f.type === 'book'
@@ -416,6 +452,19 @@ export function Library() {
           Nothing archived{shown ? ` in ${typesLabel(f.types, true)}` : ''}. Archive a title from its page to keep it off Home and the
           Library without losing it.
         </p>
+      ) : results.length === 0 && q ? (
+        // Not in the library (or not under these filters): the way on is adding it.
+        <div className="flex flex-col items-center gap-3 py-16 text-center">
+          <p className="text-sm text-muted">
+            {hiddenMatches.length ? 'Nothing here' : 'Nothing in your library'} matches “{q}”.
+          </p>
+          <Link
+            to={searchEverywhere}
+            className="flex h-9 items-center rounded-md bg-accent px-4 text-sm font-medium text-accent-fg hover:opacity-90"
+          >
+            Search to add “{q}”
+          </Link>
+        </div>
       ) : results.length === 0 ? (
         <p className="py-16 text-center text-sm text-muted">
           Nothing matches these filters.{' '}
@@ -443,7 +492,7 @@ export function Library() {
       ) : f.group === 'none' ? (
         <div className={grid}>
           {results.map((item) => (
-            <Reorderable key={item.id} on={results.length <= REORDER_MAX}>
+            <Reorderable key={item.id} on={results.length <= REORDER_MAX} quiet={!!q}>
               {card(item)}
             </Reorderable>
           ))}
@@ -458,7 +507,7 @@ export function Library() {
               </h2>
               <div className={grid}>
                 {g.items.map((item) => (
-                  <Reorderable key={item.id} on={results.length <= REORDER_MAX}>
+                  <Reorderable key={item.id} on={results.length <= REORDER_MAX} quiet={!!q}>
                     {card(item)}
                   </Reorderable>
                 ))}
@@ -509,5 +558,52 @@ function ToggleChip({ on, onClick, hide, show }: { on: boolean; onClick: () => v
       <Icon className="size-3.5" />
       {on ? show : hide}
     </button>
+  )
+}
+
+/** The search box's words, matched against the title (and a book's authors, so "sanderson" finds his books). */
+function searchTexts(i: UserItem): (string | undefined)[] {
+  const authors = i.title.mediaType === 'book' && Array.isArray(i.title.details?.authors) ? (i.title.details.authors as string[]) : []
+  return [i.title.title, ...authors]
+}
+
+/**
+ * While the search box narrows the Library: how many match, the ones the type or filters leave out (with a way to
+ * show them), and the way to search the catalogues to add something new.
+ */
+function SearchLine({
+  q,
+  count,
+  hidden,
+  onShowAll,
+  everywhere,
+  where,
+}: {
+  q: string
+  count: number
+  hidden: UserItem[]
+  onShowAll: () => void
+  everywhere: string
+  where: string
+}) {
+  return (
+    <p className="-mt-2 mb-4 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm text-muted" role="status">
+      {count > 0 && (
+        <span>
+          {count} {count === 1 ? 'match' : 'matches'} for “{q}”
+        </span>
+      )}
+      {hidden.length > 0 && (
+        <button type="button" onClick={onShowAll} className="text-accent-ink hover:underline">
+          {count > 0 ? `${hidden.length} more` : `${hidden.length} ${hidden.length === 1 ? 'match' : 'matches'}`} outside these filters
+          {hidden.length === 1 ? ` (${hidden[0].title.title})` : ''}: show {hidden.length === 1 ? 'it' : 'them'}
+        </button>
+      )}
+      {count > 0 && (
+        <Link to={everywhere} className="text-accent-ink hover:underline">
+          Search {where} to add more
+        </Link>
+      )}
+    </p>
   )
 }

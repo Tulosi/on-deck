@@ -705,33 +705,35 @@ function SortButton({ f, set }: { f: Filters; set: (next: Filters) => void }) {
       {open && (
         <div className="vt-chrome-filters pop-in origin-top fixed inset-x-3 top-28 z-40 max-h-[70vh] overflow-y-auto overscroll-contain rounded-xl border border-line bg-surface p-4 shadow-2xl shadow-black/40">
           <div className="mb-3 flex items-center justify-between">
-            <p className="text-sm font-semibold text-fg">Sort and group</p>
+            <p className="text-sm font-semibold text-fg">Group and sort</p>
             <button type="button" aria-label="Close" onClick={close} className="hit text-muted hover:text-fg">
               <X className="size-4" />
             </button>
           </div>
-          <p id="sort-by" className="mb-1.5 text-xs font-medium text-muted">
-            Sort by
-          </p>
-          <div role="radiogroup" aria-labelledby="sort-by" className="flex flex-wrap gap-1.5">
-            <Choice on={f.sort === 'off'} label="Default" note={null} onClick={() => set({ ...f, sort: 'off' })} />
-            {sortOptions(f).map((o) => (
-              <Choice
-                key={o}
-                on={f.sort === o}
-                label={sortLabel(o, f.types)}
-                note={sortNote(f, o)}
-                onClick={() => set({ ...f, sort: o })}
-              />
-            ))}
-          </div>
-          <div className="mt-2 border-t border-line pt-4">
+          <div>
             <p id="group-by" className="mb-1.5 text-xs font-medium text-muted">
               Group by
             </p>
             <div role="radiogroup" aria-labelledby="group-by" className="flex flex-wrap gap-1.5">
               {groupOptions(f).map((g) => (
                 <Choice key={g} on={f.group === g} label={LABELS.group[g]} onClick={() => set(withGroup(f, g))} />
+              ))}
+            </div>
+          </div>
+          <div className="mt-2 border-t border-line pt-4">
+            <p id="sort-by" className="mb-1.5 text-xs font-medium text-muted">
+              Sort by
+            </p>
+            <div role="radiogroup" aria-labelledby="sort-by" className="flex flex-wrap gap-1.5">
+              <Choice on={f.sort === 'off'} label="Default" note={null} onClick={() => set({ ...f, sort: 'off' })} />
+              {sortOptions(f).map((o) => (
+                <Choice
+                  key={o}
+                  on={f.sort === o}
+                  label={sortLabel(o, f.types)}
+                  note={sortNote(f, o)}
+                  onClick={() => set({ ...f, sort: o })}
+                />
               ))}
             </div>
             <SwitchRow
@@ -749,8 +751,26 @@ function SortButton({ f, set }: { f: Filters; set: (next: Filters) => void }) {
 function ArrangeSelects({ f, set, stacked }: { f: Filters; set: (next: Filters) => void; stacked?: boolean }) {
   return (
     <div className={stacked ? 'flex flex-wrap items-center gap-2' : 'hidden items-center gap-1.5 sm:flex'}>
-      {/* Each dropdown keeps its reverse button beside it, so they wrap as pairs on phones. Sort is in the toolbar
+      {/* Each dropdown keeps its reverse button beside it, so they wrap as pairs on phones. Group comes first, since it sets the sections the sort then orders inside. Sort is in the toolbar
           from small tablets up; Group only from wide screens up (below that it's in the Filters panel). */}
+      <div className={clsx('shrink-0 items-center gap-1', stacked ? 'flex' : 'hidden lg:flex')}>
+        <SelectBox
+          aria-label="Group by"
+          face={stacked ? 'Group: Release year' : f.group === 'none' ? 'Group' : `Group: ${LABELS.group[f.group]}`}
+          value={f.group === 'none' ? OFF : f.group}
+          onChange={(e) => set(withGroup(f, e.target.value === OFF ? 'none' : (e.target.value as GroupKey)))}
+        >
+          {/* Like Sort: while off it reads just "Group"; "Group: Default" in the list goes back to it. */}
+          <option value={OFF} hidden>
+            Group
+          </option>
+          {groupOptions(f).map((g) => (
+            <option key={g} value={g}>
+              {`Group: ${LABELS.group[g]}`}
+            </option>
+          ))}
+        </SelectBox>
+      </div>
       <div className={clsx('shrink-0 items-center gap-1', stacked ? 'flex sm:hidden' : 'flex')}>
         {/* Off reads just "Sort" (nothing picked); "Sort: Default" in the list goes back to it. */}
         <SelectBox
@@ -773,24 +793,6 @@ function ArrangeSelects({ f, set, stacked }: { f: Filters; set: (next: Filters) 
             <option key={s} value={s} disabled={!!sortNote(f, s) && f.sort !== s}>
               Sort: {sortLabel(s, f.types)}
               {sortNote(f, s) ? ` (${sortNote(f, s)})` : ''}
-            </option>
-          ))}
-        </SelectBox>
-      </div>
-      <div className={clsx('shrink-0 items-center gap-1', stacked ? 'flex' : 'hidden lg:flex')}>
-        <SelectBox
-          aria-label="Group by"
-          face={stacked ? 'Group: Release year' : f.group === 'none' ? 'Group' : `Group: ${LABELS.group[f.group]}`}
-          value={f.group === 'none' ? OFF : f.group}
-          onChange={(e) => set(withGroup(f, e.target.value === OFF ? 'none' : (e.target.value as GroupKey)))}
-        >
-          {/* Like Sort: while off it reads just "Group"; "Group: Default" in the list goes back to it. */}
-          <option value={OFF} hidden>
-            Group
-          </option>
-          {groupOptions(f).map((g) => (
-            <option key={g} value={g}>
-              {`Group: ${LABELS.group[g]}`}
             </option>
           ))}
         </SelectBox>

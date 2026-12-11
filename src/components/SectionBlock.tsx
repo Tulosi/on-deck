@@ -15,6 +15,7 @@ export function SectionBlock({
   onToggle,
   letter,
   anchor,
+  top = 'top-[6.5rem] sm:top-[6.25rem]',
   children,
 }: {
   label?: string
@@ -27,6 +28,8 @@ export function SectionBlock({
   letter?: boolean
   /** The id the A–Z rail scrolls to. */
   anchor?: string
+  /** Where the heading sticks: under the app toolbar by default; a page without one passes `top-0`. */
+  top?: string
   children: ReactNode
 }) {
   const id = useId()
@@ -46,7 +49,8 @@ export function SectionBlock({
       {/* Phones: the toolbar is 3rem under the 3.5rem top bar; from sm up it is 2.75rem. */}
       <h2
         className={clsx(
-          'sticky top-[6.5rem] z-[5] -mx-1 flex items-center gap-3 bg-bg/95 px-1 py-1.5 tracking-tight text-fg sm:top-[6.25rem]',
+          'sticky z-[5] -mx-1 flex items-center gap-3 bg-bg/95 px-1 py-1.5 tracking-tight text-fg',
+          top,
           letter ? 'text-xl font-semibold' : 'text-lg font-semibold',
         )}
       >

@@ -2,7 +2,7 @@ import clsx from 'clsx'
 import { usePageTitle } from '../lib/usePageTitle'
 import { useCallback, useMemo, useRef, useState, ViewTransition, type RefObject } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { CheckSquare, Eye, EyeOff, Layers, LayoutGrid, Loader2, Rows3, Sparkles, X } from 'lucide-react'
+import { CheckSquare, Eye, EyeOff, Layers, LayoutGrid, Loader2, Rows3, Share2, Sparkles, X } from 'lucide-react'
 import { BulkBar, SelectableCard } from '../components/BulkBar'
 import { PageHeader } from '../components/PageHeader'
 import { PageSkeleton } from '../components/LazyPage'
@@ -32,6 +32,10 @@ import type { MediaType, UserItem } from '../types'
 import { useItems } from '../lib/library'
 import { useFoldedSections, useLibraryView } from '../lib/libraryView'
 import { sectionsFor, type Section } from '../lib/sections'
+import { copyText, shareUrl, useShareActions } from '../lib/shares'
+import { shareableView } from '../lib/sharedView'
+import { supabase } from '../lib/supabase'
+import { toast } from '../lib/toast'
 import { releaseInfo } from '../lib/release'
 import { statusLabelFor } from '../lib/statusLabels'
 import { rulesFrom, useFilters } from '../lib/useFilters'
@@ -180,6 +184,24 @@ export function Library() {
   // Select mode: tap cards to pick several, then act on them from the bar at the bottom.
   const [selecting, setSelecting] = useState(false)
   const [picked, setPicked] = useState<Set<string>>(() => new Set())
+  // Share: a read-only link that carries this view's filters, group and sort (opened later, it applies them live).
+  const { getOrCreate } = useShareActions()
+  const shareThisView = async () => {
+    const v = shareableView(f)
+    try {
+      const link = await getOrCreate.mutateAsync({ mediaType: v.mediaType, view: v.view || null })
+      const url = shareUrl(link.token)
+      const copied = await copyText(url)
+      toast({
+        message:
+          `${copied ? 'Link copied.' : `Copy this link: ${url}`} Viewers see this view, read-only.` +
+          (v.leftOut.length ? ` Not included: ${v.leftOut.join(', ')}.` : ''),
+        duration: 8000,
+      })
+    } catch {
+      toast({ message: 'Couldn’t make the link. Please try again.', tone: 'error' })
+    }
+  }
   const stopSelecting = useCallback(() => {
     setSelecting(false)
     setPicked(new Set())
@@ -343,6 +365,18 @@ export function Library() {
             </button>
           ))}
         </div>
+        {!isSample && supabase && (
+          <button
+            type="button"
+            onClick={shareThisView}
+            disabled={getOrCreate.isPending}
+            aria-label="Share this view"
+            title="Share this view: a read-only link with these filters, group and sort"
+            className="hit grid size-9 shrink-0 place-items-center rounded-md border border-line text-muted hover:border-accent hover:text-fg disabled:opacity-60"
+          >
+            {getOrCreate.isPending ? <Loader2 className="size-3.5 animate-spin" /> : <Share2 className="size-3.5" />}
+          </button>
+        )}
       </PageHeader>
       {sectionNote && <p className="-mt-2 mb-4 text-sm text-muted">{sectionNote}</p>}
       {editing && (

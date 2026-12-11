@@ -66,12 +66,13 @@ The layout:
   - Emby has no buttons.
 - **No overflow** at any width.
 
-## 5. Still open (for the real build)
+## 5. Status of the open items (checked against the code, 2026-12-11)
 
-- **Last-sync times** are sample text. On Deck doesn't store them yet, so each connection needs a "last synced" time that its sync updates.
-- **Error states:** the real build should keep production's result line under each form, for a bad address, a private Steam or GOG profile, or an unreachable server.
-- **Plex server choice:** "1 of 2 servers" has no way to switch. That matches production today.
-- **Card width:** at 1280px and wider, the cards stay in the 672px Settings column. Widening only Connections would give the cards more room.
-- **Reviewer's questions worth a thought:**
-  - Should Import live here at all, or only on Home or Import?
-  - Should Emby and Jellyfin share one slot with a switch, instead of Emby showing as blocked?
+This section used to list what was open for the real build. Checked against the code on Dec 11, 2026:
+
+- **Last-sync times: built.** Commit `759b22e` rebuilt Settings → Connections "with real sync times". Plex, Jellyfin (which also covers Emby), Steam and GOG each stamp `profiles.<service>_synced_at` when a sync reaches the service (`stampSynced` in `supabase/functions/_shared/activity.ts`). The page shows "Synced 5 min ago", or "Not synced yet" with no stamp. Seerr isn't a stamped service.
+- **Error states:** the real forms have result lines under them (`role="status"`). Each error case (bad address, private Steam or GOG profile, unreachable server) has not been re-tested since the rebuild.
+- **Plex server choice:** partly done. Commit `29e2452` lets you pick which of your Plex servers to track a title from, saved per title. The connection card itself only lists the server names (up to two, then "and N more"); I found no switcher there.
+- **Card width: done.** Connections widens from 1024px (up to 64rem) in `29e2452`.
+- **Emby and Jellyfin:** settled as separate items again (`5f6357f`): while one is linked, the other has no buttons and says "Disconnect X to set up Y".
+- **Where Import lives:** open. Each connected item has its own import link; there's no separate decision recorded.

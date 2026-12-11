@@ -26,6 +26,8 @@ export interface Section {
   label: string
   /** The range a band covers, small and quiet beside the label ("under 10h"). */
   hint?: string
+  /** Letters (or years) a merged band stands for; the rail jumps here for each. Just `key` when the band isn't merged. */
+  covers?: string[]
   items: UserItem[]
 }
 
@@ -153,8 +155,114 @@ export function sectionsFor(sorted: UserItem[], sort: SortKey, type: MediaType |
   const out = [...map.values()]
   const blank = out.findIndex((s) => s.key === BLANK)
   if (blank >= 0) out.push(out.splice(blank, 1)[0])
-  return out
+  return mergeSparse(out, sort)
 }
 
 /** The A–Z rail's order: "#" first, the "Other" scripts last. */
 export const RAIL_LETTERS = ['#', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ', BLANK]
+
+/** A band with fewer titles than this joins its neighbours, so a small library isn't a header per title. */
+const MIN_BAND = 4
+
+/**
+ * Sparse neighbours become one band: B, E, G, H → "B–H" while each has only a title or two. Letters merge with
+ * letters, single years with single years and decades with decades; "#", "Other", "Upcoming" and the blank band
+ * stay as they are. A big library keeps one band per letter, since every letter reaches the minimum.
+ */
+export function mergeSparse(sections: Section[], sort: SortKey): Section[] {
+  const kind = (s: Section): string | null => {
+    if (sort === 'title') return /^[A-Z]$/.test(s.key) ? 'letter' : null
+    if (sort === 'release') return /^\d{4}$/.test(s.key) ? 'year' : /^d\d+$/.test(s.key) ? 'decade' : null
+    return null
+  }
+  const label = (run: Section[]) => {
+    const labels = run.map((r) => r.label).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
+    return labels[0] === labels[labels.length - 1] ? labels[0] : `${labels[0]}–${labels[labels.length - 1]}`
+  }
+  const out: Section[] = []
+  let run: Section[] = []
+  const count = (r: Section[]) => r.reduce((n, x) => n + x.items.length, 0)
+  const flush = () => {
+    if (!run.length) return
+    out.push(
+      run.length === 1
+        ? run[0]
+        : { key: run[0].key, label: label(run), covers: run.flatMap((r) => r.covers ?? [r.key]), items: run.flatMap((r) => r.items) },
+    )
+    run = []
+  }
+  for (const s of sections) {
+    const k = kind(s)
+    if (!k || (run.length && kind(run[0]) !== k)) flush()
+    if (!k) {
+      out.push(s)
+      continue
+    }
+    run.push(s)
+    if (count(run) >= MIN_BAND) flush()
+  }
+  // A short tail joins the band before it (when it's the same kind), or stands alone.
+  if (run.length) {
+    const prev = out[out.length - 1]
+    if (prev && kind(prev) === kind(run[0])) {
+      out[out.length - 1] = {
+        key: prev.key,
+        label: label([prev, ...run]),
+        covers: [...(prev.covers ?? [prev.key]), ...run.flatMap((r) => r.covers ?? [r.key])],
+        items: [...prev.items, ...run.flatMap((r) => r.items)],
+      }
+    } else flush()
+  }
+  return out
+}
+
+const shortDate = (t: number) => {
+  const d = new Date(t)
+  return new Intl.DateTimeFormat(
+    undefined,
+    d.getFullYear() === new Date().getFullYear() ? { month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' },
+  ).format(d)
+}
+
+/** The value a sort orders by, as short text for a List row ("Steam 96%", "~14h to beat"), or null when it has none (or says it itself). */
+export function sortValueText(i: UserItem, sort: SortKey): string | null {
+  switch (sort) {
+    case 'score': {
+      const sc = i.title.score
+      if (sc) return `${sc.label} ${sc.value}`
+      return i.title.ratings?.imdb ? `IMDb ${i.title.ratings.imdb}` : null
+    }
+    case 'priority':
+      return i.priority ? `${LABELS.priority[i.priority]} priority` : null
+    case 'added':
+      return i.addedAt ? `Added ${shortDate(Date.parse(i.addedAt))}` : null
+    case 'played': {
+      const t = lastPlayedOf(i)
+      const verb = i.title.mediaType === 'game' ? 'Played' : i.title.mediaType === 'book' ? 'Read' : 'Watched'
+      return t && t > 1 ? `${verb} ${shortDate(t)}` : null
+    }
+    case 'release': {
+      const d = i.title.releaseDate
+      const t = d && /^\d{4}-\d{2}-\d{2}/.test(d) ? Date.parse(d) : NaN
+      return Number.isFinite(t) ? shortDate(t) : i.title.year ? String(i.title.year) : null
+    }
+    case 'length': {
+      const h = hoursToBeat(i)
+      return h == null ? null : `~${Math.round(h)}h to beat`
+    }
+    case 'price': {
+      const p = priceOf(i)
+      return p === 0 ? 'Free' : (i.price?.amount ?? null)
+    }
+    case 'discount': {
+      const d = discountOf(i)
+      return d && d >= 1 ? `−${Math.floor(d)}%` : null
+    }
+    case 'progress': {
+      const w = watchedShare(i)
+      return w == null ? null : `${Math.floor(w * 100)}% watched`
+    }
+    default:
+      return null
+  }
+}

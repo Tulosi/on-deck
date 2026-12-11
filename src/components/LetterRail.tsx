@@ -10,7 +10,7 @@ export const letterAnchor = (key: string) => `letter-${key === '—' ? 'other' :
  * letter). A letter with no titles goes to the next one that has some. It sits between the toolbar and the bottom nav
  * and, on short screens, shows every other letter. Only shown from 40 titles up: a short list doesn't need it.
  */
-export function LetterRail({ present }: { present: Set<string> }) {
+export function LetterRail({ present }: { present: Map<string, string> }) {
   const [bubble, setBubble] = useState<string | null>(null)
   const last = useRef<string | null>(null)
   const letters = RAIL_LETTERS.filter((l) => l !== '—' || present.has('—'))
@@ -19,7 +19,7 @@ export function LetterRail({ present }: { present: Set<string> }) {
     const at = RAIL_LETTERS.indexOf(l)
     const target = RAIL_LETTERS.slice(at).find((x) => present.has(x)) ?? [...RAIL_LETTERS].reverse().find((x) => present.has(x))
     if (!target) return
-    const el = document.getElementById(letterAnchor(target))
+    const el = document.getElementById(letterAnchor(present.get(target) ?? target))
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     el?.scrollIntoView({ behavior: opts.smooth && !reduce ? 'smooth' : 'auto', block: 'start' })
     if (opts.focus) el?.querySelector<HTMLElement>('h2 button')?.focus({ preventScroll: true })

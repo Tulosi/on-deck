@@ -28,6 +28,8 @@ import {
   type SortKey,
   sortLabel,
   sectionsReversed,
+  withGroup,
+  sortAppliesTo,
   toggleReverse,
 } from '../lib/filters'
 import { useItems } from '../lib/library'
@@ -569,13 +571,7 @@ function ReverseButton({ on, label, onClick, className }: { on: boolean; label: 
 }
 
 /** Sorts that mean something here: Price and Length for games, Progress for shows (each also under All). */
-const sortOptions = (f: Filters) =>
-  LABELS.options.SORTS.filter(
-    (s) =>
-      f.sort === s ||
-      !f.type ||
-      (['price', 'discount', 'length'].includes(s) ? f.type === 'game' : s === 'progress' ? f.type === 'tv' : true),
-  )
+const sortOptions = (f: Filters) => LABELS.options.SORTS.filter((s) => f.sort === s || !f.type || sortAppliesTo(f.type, s))
 /** Why a sort doesn't apply to the types showing, or null when it does. Under All it still shows, greyed, with the reason. */
 const sortNote = (f: Filters, s: SortKey) =>
   f.type ? null : ['price', 'discount', 'length'].includes(s) ? 'Games only' : s === 'progress' ? 'TV only' : null
@@ -646,12 +642,13 @@ function Choice({ on, label, onClick, note }: { on: boolean; label: string; onCl
       className={clsx(
         'flex h-9 items-center gap-1 rounded-md border px-3 text-xs transition-colors',
         on ? 'border-accent bg-accent/15 text-fg' : 'border-line text-muted hover:border-faint hover:text-fg',
-        off && 'cursor-not-allowed opacity-50 hover:border-line hover:text-muted',
+        off && 'cursor-not-allowed hover:border-line hover:text-muted',
       )}
     >
       {on && <Check className="size-3" aria-hidden="true" />}
-      {label}
-      {note && <span className="text-faint">· {note}</span>}
+      {/* The chip dims, but the reason stays readable. */}
+      <span className={clsx(off && 'opacity-60')}>{label}</span>
+      {note && <span className="text-muted">· {note}</span>}
     </button>
   )
 }
@@ -709,7 +706,7 @@ function SortButton({ f, set }: { f: Filters; set: (next: Filters) => void }) {
             </p>
             <div role="radiogroup" aria-labelledby="group-by" className="flex flex-wrap gap-1.5">
               {groupOptions(f).map((g) => (
-                <Choice key={g} on={f.group === g} label={LABELS.group[g]} onClick={() => set({ ...f, group: g })} />
+                <Choice key={g} on={f.group === g} label={LABELS.group[g]} onClick={() => set(withGroup(f, g))} />
               ))}
             </div>
             <SwitchRow
@@ -749,7 +746,7 @@ function ArrangeSelects({ f, set, stacked }: { f: Filters; set: (next: Filters) 
         <select
           aria-label="Group by"
           value={f.group}
-          onChange={(e) => set({ ...f, group: e.target.value as GroupKey })}
+          onChange={(e) => set(withGroup(f, e.target.value as GroupKey))}
           className={selectClass}
           style={stacked ? undefined : fitTo(`Group: ${LABELS.group[f.group]}`)}
         >

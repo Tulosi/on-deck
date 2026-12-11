@@ -258,6 +258,10 @@ export function Library() {
   // Alphabetical sections are single letters (mono face); the A–Z rail comes in once the list is long enough to want it.
   const byLetter = f.group === 'none' && f.sort === 'title'
   const showRail = byLetter && results.length >= 40
+  // Which section each letter's rail button goes to (a merged "B–H" band answers for all its letters).
+  const railLetters = new Map(sections.flatMap((sec) => (sec.covers ?? [sec.key]).map((l) => [l, sec.key] as const)))
+  // Folds are remembered per page (All, Games…), since the same band name holds different titles on each.
+  const foldPage = f.types.length ? f.types.join('+') : 'all'
   // What the sections mean when it isn't obvious: a group is set (the sort now orders inside each), or scores of
   // different kinds share one scale.
   const sortNote =
@@ -464,7 +468,7 @@ export function Library() {
       ) : (
         <div className={clsx(rows ? 'max-w-5xl space-y-8' : 'space-y-10', showRail && 'pr-7 md:pr-10')}>
           {sections.map((sec) => {
-            const foldKey = f.group === 'none' ? `sort:${f.sort}:${sec.key}` : `${f.group}:${sec.key}`
+            const foldKey = `${foldPage}:${f.group === 'none' ? `sort:${f.sort}` : f.group}:${sec.key}`
             return (
               <SectionBlock
                 key={sec.key}
@@ -477,7 +481,7 @@ export function Library() {
                 anchor={byLetter ? letterAnchor(sec.key) : undefined}
               >
                 {rows ? (
-                  <ProgressRows items={sec.items} />
+                  <ProgressRows items={sec.items} sort={f.sort} />
                 ) : (
                   <div className={grid}>
                     {sec.items.map((item) => (
@@ -492,7 +496,7 @@ export function Library() {
           })}
         </div>
       )}
-      {showRail && <LetterRail present={new Set(sections.map((s) => s.key))} />}
+      {showRail && <LetterRail present={railLetters} />}
 
       {q && adds.enabled && results.length > 0 && <AddFromSearch c={adds} headingRef={addsHeading} />}
 

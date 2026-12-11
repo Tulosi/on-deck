@@ -59,7 +59,7 @@ export function SectionBlock({
           {hint && <span className="text-sm font-normal text-muted">{hint}</span>}
           <span className="font-mono text-xs font-normal text-faint tabular-nums">
             {count}
-            <span className="sr-only"> titles</span>
+            <span className="sr-only">{count === 1 ? ' title' : ' titles'}</span>
           </span>
         </button>
         <span aria-hidden="true" className="h-px flex-1 bg-line" />

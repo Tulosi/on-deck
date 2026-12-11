@@ -2,7 +2,8 @@ import { Link } from 'react-router-dom'
 import clsx from 'clsx'
 import { BookOpen, Film, Gamepad2, Star, ThumbsDown, ThumbsUp, Tv, type LucideIcon } from 'lucide-react'
 import { upNext } from '../lib/home'
-import { hoursToBeat } from '../lib/filters'
+import { hoursToBeat, type SortKey } from '../lib/filters'
+import { sortValueText } from '../lib/sections'
 import { markWatched } from '../lib/markWatched'
 import { useUpdateItem } from '../lib/library'
 import { usePlexWatch } from '../lib/integrations'
@@ -127,17 +128,17 @@ function MarkButton({
  * Desktop: icon, title, where, next, a thin bar, and the one-tap step. Phone: title and next on the left, where (and
  * the step) on the right, the bar underneath. The whole row opens the title.
  */
-export function ProgressRows({ items }: { items: UserItem[] }) {
+export function ProgressRows({ items, sort }: { items: UserItem[]; sort?: SortKey }) {
   return (
     <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface">
       {items.map((item) => (
-        <ProgressRow key={item.id} item={item} />
+        <ProgressRow key={item.id} item={item} sort={sort} />
       ))}
     </ul>
   )
 }
 
-function ProgressRow({ item: stored }: { item: UserItem }) {
+function ProgressRow({ item: stored, sort }: { item: UserItem; sort?: SortKey }) {
   const update = useUpdateItem()
   // A row that would offer Mark watched asks Plex itself whether it has the show (as the title page does). Seerr
   // says "processing" while a requested season is still arriving, so a show you watch on Plex could otherwise get
@@ -150,6 +151,8 @@ function ProgressRow({ item: stored }: { item: UserItem }) {
   const Icon = typeIcon[title.mediaType]
   const opinion = item.favourite ? Star : item.verdict === 'liked' ? ThumbsUp : item.verdict === 'disliked' ? ThumbsDown : null
   const OpinionIcon = opinion
+  // The value the list is sorted by, so the order inside a band can be read ("Steam 96%", "~14h to beat").
+  const sorted = sort ? sortValueText(item, sort) : null
   return (
     <li className="group relative grid grid-cols-[1rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 px-3 py-2.5 hover:bg-raised/50 sm:px-4 md:grid-cols-[1rem_minmax(0,1fr)_6.5rem_minmax(0,11rem)_7rem_5.5rem]">
       <Icon className="size-4 text-faint" strokeWidth={1.75} />
@@ -172,8 +175,16 @@ function ProgressRow({ item: stored }: { item: UserItem }) {
           )}
         </Link>
         {/* Phone: what's next sits under the title. */}
-        <p className={clsx('truncate text-xs md:hidden', line.ready ? 'text-good' : 'text-muted')}>{line.next ?? title.byline ?? ' '}</p>
-        <p className="hidden truncate text-xs text-muted md:block">{title.byline ?? title.year ?? ' '}</p>
+        <p className={clsx('truncate text-xs md:hidden', line.ready ? 'text-good' : 'text-muted')}>
+          {sorted && <span className="font-mono text-fg/80">{sorted}</span>}
+          {sorted && (line.next ?? title.byline) ? ' · ' : ''}
+          {line.next ?? title.byline ?? (sorted ? '' : ' ')}
+        </p>
+        <p className="hidden truncate text-xs text-muted md:block">
+          {sorted && <span className="font-mono text-fg/80">{sorted}</span>}
+          {sorted && (title.byline ?? title.year) ? ' · ' : ''}
+          {title.byline ?? title.year ?? (sorted ? '' : ' ')}
+        </p>
       </div>
 
       <div className="flex items-center justify-end gap-3 md:justify-start">

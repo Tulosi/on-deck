@@ -158,6 +158,15 @@ export function parseFilters(p: URLSearchParams): Filters {
   if (coop.neg) neg.coop = true
   // "cancelled" was its own option; it now counts as ended.
   const tvStatus = type === 'tv' ? [...new Set(incList((p.get('tvstatus') ?? '').replace(/cancelled/g, 'ended'), TV_STATUS))] : []
+  // "updated" (Last updated, any edit) became Last watched / played / read; old links and smart collections keep working.
+  const asked = p.get('sort') === 'updated' ? 'played' : p.get('sort')
+  let sort: SortKey = (SORTS as string[]).includes(asked ?? '') ? (asked as SortKey) : DEFAULT_SORT
+  // A sort that means nothing inside this one type (Price on Books, Progress on Movies) falls back to the default.
+  if (type && !sortAppliesTo(type, sort)) sort = DEFAULT_SORT
+  // Group by type is only offered across types; inside one type it falls back to no grouping.
+  const group: GroupKey =
+    (GROUPS as string[]).includes(p.get('group') ?? '') && !(type && p.get('group') === 'type') ? (p.get('group') as GroupKey) : 'none'
+  const grouped = group !== 'none'
   return {
     type,
     types,
@@ -182,18 +191,12 @@ export function parseFilters(p: URLSearchParams): Filters {
     deal: isGame ? incList(p.get('deal'), DEAL) : [],
     length: isGame ? incList(p.get('length'), LENGTH) : [],
     maxPrice: isGame ? int(p.get('maxprice')) : null,
-    // "updated" (Last updated, any edit) became Last watched / played / read; old links and smart collections keep working.
-    sort:
-      p.get('sort') === 'updated'
-        ? 'played'
-        : (SORTS as string[]).includes(p.get('sort') ?? '')
-          ? (p.get('sort') as SortKey)
-          : DEFAULT_SORT,
-    // Group by type is only offered across types; inside one type it falls back to no grouping.
-    group:
-      (GROUPS as string[]).includes(p.get('group') ?? '') && !(type && p.get('group') === 'type') ? (p.get('group') as GroupKey) : 'none',
-    sortRev: p.get('sortrev') === '1',
-    groupRev: p.get('grouprev') === '1',
+    sort,
+    group,
+    // One Reverse flips the sections: the sort's own order when ungrouped, the groups' order when grouped. The
+    // other stays off, so a stale flag can't come back when you switch.
+    sortRev: p.get('sortrev') === '1' && !grouped,
+    groupRev: p.get('grouprev') === '1' && grouped,
   }
 }
 
@@ -232,7 +235,7 @@ export function filtersToParams(f: Filters): URLSearchParams {
   }
   if (f.sort !== DEFAULT_SORT) set('sort', f.sort)
   if (f.group !== 'none') set('group', f.group)
-  if (f.sortRev) set('sortrev', 1)
+  if (f.group === 'none' && f.sortRev) set('sortrev', 1)
   if (f.group !== 'none' && f.groupRev) set('grouprev', 1)
   return p
 }
@@ -513,6 +516,13 @@ const byTitle = (a: UserItem, b: UserItem) =>
  * One Reverse control flips the sections: the sort's own order when sections come from the sort (Group: Same as sort),
  * the groups' order when a group is picked. Titles inside a group keep the sort's normal direction.
  */
+/** Whether a sort means something inside one type: Price, Discount % and Length are for games, Progress for shows. */
+export const sortAppliesTo = (type: MediaType, sort: SortKey) =>
+  ['price', 'discount', 'length'].includes(sort) ? type === 'game' : sort === 'progress' ? type === 'tv' : true
+
+/** Picking a group starts the Reverse over, so a flag left from the other mode can't come back or leak into a saved collection. */
+export const withGroup = (f: Filters, group: GroupKey): Filters => ({ ...f, group, sortRev: false, groupRev: false })
+
 export const sortReversed = (f: Pick<Filters, 'group' | 'sortRev'>) => f.group === 'none' && f.sortRev
 export const sectionsReversed = (f: Pick<Filters, 'group' | 'sortRev' | 'groupRev'>) => (f.group === 'none' ? f.sortRev : f.groupRev)
 /** Flips the one Reverse control. */

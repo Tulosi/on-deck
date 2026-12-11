@@ -1,13 +1,15 @@
 import clsx from 'clsx'
 import { usePageTitle } from '../lib/usePageTitle'
-import { useCallback, useId, useMemo, useRef, useState, ViewTransition, type ReactNode, type RefObject } from 'react'
+import { useCallback, useMemo, useRef, useState, ViewTransition, type RefObject } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { CheckSquare, ChevronDown, Eye, EyeOff, Layers, LayoutGrid, Loader2, Rows3, Sparkles, X } from 'lucide-react'
+import { CheckSquare, Eye, EyeOff, Layers, LayoutGrid, Loader2, Rows3, Sparkles, X } from 'lucide-react'
 import { BulkBar, SelectableCard } from '../components/BulkBar'
 import { PageHeader } from '../components/PageHeader'
 import { PageSkeleton } from '../components/LazyPage'
 import { PosterCard } from '../components/PosterCard'
 import { ProgressRows } from '../components/ProgressRows'
+import { SectionBlock } from '../components/SectionBlock'
+import { LetterRail, letterAnchor } from '../components/LetterRail'
 import {
   LABELS,
   typesLabel,
@@ -16,6 +18,9 @@ import {
   clearFilters,
   groupItems,
   sortItems,
+  sortLabel,
+  sortReversed,
+  sectionsReversed,
   withTypes,
   type Filters,
   DEFAULT_SORT,
@@ -27,6 +32,7 @@ import { AddFromSearch, sourceName, useAddCandidates, type AddCandidates } from 
 import type { MediaType, UserItem } from '../types'
 import { useItems } from '../lib/library'
 import { useFoldedSections, useLibraryView } from '../lib/libraryView'
+import { sectionsFor, type Section } from '../lib/sections'
 import { releaseInfo } from '../lib/release'
 import { statusLabelFor } from '../lib/statusLabels'
 import { rulesFrom, useFilters } from '../lib/useFilters'
@@ -153,53 +159,6 @@ function Reorderable({ on, quiet, children }: { on: boolean; quiet: boolean; chi
   )
 }
 
-/** One Progress view section: a heading that folds it shut or opens it, then its rows. */
-function ProgressSection({
-  label,
-  count,
-  folded,
-  onToggle,
-  children,
-}: {
-  label?: string
-  count: number
-  folded: boolean
-  onToggle: () => void
-  children: ReactNode
-}) {
-  const id = useId()
-  if (!label) return <section>{children}</section>
-  return (
-    <section className="space-y-2">
-      <h2 className="text-base font-semibold tracking-tight text-fg">
-        <button
-          type="button"
-          aria-expanded={!folded}
-          aria-controls={id}
-          onClick={onToggle}
-          className="hit group/fold -ml-1 flex items-baseline gap-2 rounded-md px-1 text-left hover:text-fg"
-        >
-          <ChevronDown
-            aria-hidden="true"
-            className={clsx(
-              'size-4 shrink-0 self-center text-faint transition-transform duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] group-hover/fold:text-muted',
-              folded && '-rotate-90',
-            )}
-          />
-          {label}
-          <span className="font-mono text-xs font-normal text-faint">{count}</span>
-        </button>
-      </h2>
-      <div id={id} hidden={folded}>
-        {children}
-      </div>
-    </section>
-  )
-}
-
-/** Progress view: status groups in the order you'd act on them. */
-const ROW_ORDER = ['in_progress', 'caught_up', 'stalled', 'wanted', 'completed', 'dropped']
-
 export function Library() {
   const { items, allItems, isLoading, isSample } = useItems()
   const [f, set] = useFilters()
@@ -238,26 +197,29 @@ export function Library() {
 
   // Filtering, sorting and grouping a large library is the expensive part of this page:
   // only redo it when the library, the filters or the search change.
-  const { inType, results, archivedCount, preReleaseCount, groups, hiddenMatches } = useMemo(() => {
+  const { inType, results, archivedCount, preReleaseCount, sections, hiddenMatches } = useMemo(() => {
     const inType = f.types.length ? items.filter((i) => f.types.includes(i.title.mediaType)) : items
     // allItems, so the Archived filter can bring archived titles back (applyFilters hides them by default).
-    const results = sortItems(filterByTitle(applyFilters(allItems, f), q, searchTexts), f.sort, f.sortRev)
+    const results = sortItems(filterByTitle(applyFilters(allItems, f), q, searchTexts), f.sort, sortReversed(f))
     // Matches the type or filters leave out (Light No Fire while you're on TV shows), to offer them.
     const hiddenMatches = q ? filterByTitle(allItems, q, searchTexts).filter((i) => !results.includes(i)) : []
     const archivedCount = allItems.filter((i) => i.archivedAt && (!f.types.length || f.types.includes(i.title.mediaType))).length
     // Games: how many aren't out yet, for the Hide/Show pre-release toggle.
     const preReleaseCount = f.type === 'game' ? inType.filter((i) => releaseInfo(i.title).preRelease).length : 0
-    // Progress view: grouped by status unless another grouping is picked.
-    const group = rows && f.group === 'none' ? 'status' : f.group
+    // Group by decides the sections when one is picked; otherwise the sort cuts them (A, B, C… · 90–100%, 80–89%…).
+    const sections: Section[] =
+      f.group === 'none'
+        ? sectionsFor(results, f.sort, f.type)
+        : groupItems(results, f.group, f.type, f.groupRev).map(({ key, label, items }) => ({ key, label, items }))
     return {
       inType,
       results,
       archivedCount,
       preReleaseCount,
       hiddenMatches,
-      groups: groupItems(results, group, f.type, f.group !== 'none' && f.groupRev),
+      sections,
     }
-  }, [items, allItems, f, rows, q])
+  }, [items, allItems, f, q])
 
   const hidesPreRelease = f.release.length === 1 && f.release[0] === 'released'
   // "20 of 28" while filters narrow the list. Showing archived titles isn't narrowing, so it isn't counted, and the
@@ -293,12 +255,23 @@ export function Library() {
 
   const shown = typesLabel(f.types)
   const title = pageTitle
+  // Alphabetical sections are single letters (mono face); the A–Z rail comes in once the list is long enough to want it.
+  const byLetter = f.group === 'none' && f.sort === 'title'
+  const showRail = byLetter && results.length >= 40
+  // What the sections mean when it isn't obvious: a group is set (the sort now orders inside each), or scores of
+  // different kinds share one scale.
+  const sortNote =
+    f.group !== 'none'
+      ? `${sortLabel(f.sort, f.types)}, within each group`
+      : f.sort === 'score' && f.types.length !== 1
+        ? 'Scores on one 0–100 scale: IMDb × 10, Steam %, Hardcover × 20'
+        : null
 
   return (
     <div>
       <PageHeader title={title} meta={meta}>
         {/* Only once something differs from the defaults (choosing a type alone doesn't count). */}
-        {!isSample && !editing && (activeCount(f) > 0 || f.sort !== DEFAULT_SORT || f.sortRev) && (
+        {!isSample && !editing && (activeCount(f) > 0 || f.sort !== DEFAULT_SORT || sectionsReversed(f)) && (
           <button
             type="button"
             onClick={() => setSaving((v) => !v)}
@@ -338,7 +311,7 @@ export function Library() {
         <div role="radiogroup" aria-label="Show as" className="flex rounded-md border border-line p-0.5 text-xs">
           {[
             { on: false, label: 'Covers', icon: LayoutGrid },
-            { on: true, label: 'Progress', icon: Rows3 },
+            { on: true, label: 'List', icon: Rows3 },
           ].map((v) => (
             <button
               key={v.label}
@@ -360,6 +333,7 @@ export function Library() {
           ))}
         </div>
       </PageHeader>
+      {sortNote && <p className="-mt-2 mb-4 text-xs text-muted">{sortNote}</p>}
       {editing && (
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-accent/60 bg-accent/5 px-4 py-3">
           <p className="text-sm text-fg">
@@ -487,50 +461,38 @@ export function Library() {
             Clear filters
           </button>
         </p>
-      ) : rows ? (
-        <div className="max-w-5xl space-y-8">
-          {/* What you're in the middle of leads; then what's next to start; finished last. */}
-          {(f.group === 'none' ? [...groups].sort((x, y) => ROW_ORDER.indexOf(x.key) - ROW_ORDER.indexOf(y.key)) : groups).map((g) => (
-            // Each section folds shut from its heading (remembered on this device), so a long Finished list can
-            // stay out of the way. Folding is instant: it's a tap you'll make often.
-            <ProgressSection
-              key={g.key}
-              label={g.label}
-              count={g.items.length}
-              folded={folded.has(`${f.group === 'none' ? 'status' : f.group}:${g.key}`)}
-              onToggle={() => toggleFold(`${f.group === 'none' ? 'status' : f.group}:${g.key}`)}
-            >
-              <ProgressRows items={g.items} />
-            </ProgressSection>
-          ))}
-        </div>
-      ) : f.group === 'none' ? (
-        <div className={grid}>
-          {results.map((item) => (
-            <Reorderable key={item.id} on={results.length <= REORDER_MAX} quiet={!!q}>
-              {card(item)}
-            </Reorderable>
-          ))}
-        </div>
       ) : (
-        <div className="space-y-10">
-          {groups.map((g) => (
-            <section key={g.key} className="space-y-3">
-              <h2 className="flex items-baseline gap-3 text-lg font-semibold tracking-tight text-fg">
-                {g.label}
-                <span className="font-mono text-xs font-normal text-faint">{g.items.length}</span>
-              </h2>
-              <div className={grid}>
-                {g.items.map((item) => (
-                  <Reorderable key={item.id} on={results.length <= REORDER_MAX} quiet={!!q}>
-                    {card(item)}
-                  </Reorderable>
-                ))}
-              </div>
-            </section>
-          ))}
+        <div className={clsx(rows ? 'max-w-5xl space-y-8' : 'space-y-10', showRail && 'pr-7 md:pr-10')}>
+          {sections.map((sec) => {
+            const foldKey = f.group === 'none' ? `sort:${f.sort}:${sec.key}` : `${f.group}:${sec.key}`
+            return (
+              <SectionBlock
+                key={sec.key}
+                label={sec.label}
+                hint={sec.hint}
+                count={sec.items.length}
+                folded={folded.has(foldKey)}
+                onToggle={() => toggleFold(foldKey)}
+                letter={byLetter}
+                anchor={byLetter ? letterAnchor(sec.key) : undefined}
+              >
+                {rows ? (
+                  <ProgressRows items={sec.items} />
+                ) : (
+                  <div className={grid}>
+                    {sec.items.map((item) => (
+                      <Reorderable key={item.id} on={results.length <= REORDER_MAX} quiet={!!q}>
+                        {card(item)}
+                      </Reorderable>
+                    ))}
+                  </div>
+                )}
+              </SectionBlock>
+            )
+          })}
         </div>
       )}
+      {showRail && <LetterRail present={new Set(sections.map((s) => s.key))} />}
 
       {q && adds.enabled && results.length > 0 && <AddFromSearch c={adds} headingRef={addsHeading} />}
 

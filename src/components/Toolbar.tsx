@@ -27,6 +27,8 @@ import {
   type GroupKey,
   type SortKey,
   sortLabel,
+  sectionsReversed,
+  toggleReverse,
 } from '../lib/filters'
 import { useItems } from '../lib/library'
 import { statusFilterOptionsFor, statusLabelFor, statusWords } from '../lib/statusLabels'
@@ -574,6 +576,9 @@ const sortOptions = (f: Filters) =>
       !f.type ||
       (['price', 'discount', 'length'].includes(s) ? f.type === 'game' : s === 'progress' ? f.type === 'tv' : true),
   )
+/** Why a sort doesn't apply to the types showing, or null when it does. Under All it still shows, greyed, with the reason. */
+const sortNote = (f: Filters, s: SortKey) =>
+  f.type ? null : ['price', 'discount', 'length'].includes(s) ? 'Games only' : s === 'progress' ? 'TV only' : null
 /** Grouping by type only means something across types (Library), not inside Movies, TV and so on. */
 const groupOptions = (f: Filters) => LABELS.options.GROUPS.filter((g) => g !== 'type' || !f.type)
 
@@ -628,20 +633,25 @@ function SwitchRow({ label, on, onChange, disabled }: { label: string; on: boole
 }
 
 /** One choice of a single-choice list, styled like the Filters panel's options. */
-function Choice({ on, label, onClick }: { on: boolean; label: string; onClick: () => void }) {
+function Choice({ on, label, onClick, note }: { on: boolean; label: string; onClick: () => void; note?: string | null }) {
+  // A note means the choice doesn't apply here (e.g. "Games only"): shown, but not selectable unless it is already on.
+  const off = !!note && !on
   return (
     <button
       type="button"
       role="radio"
       aria-checked={on}
-      onClick={onClick}
+      aria-disabled={off}
+      onClick={off ? undefined : onClick}
       className={clsx(
         'flex h-9 items-center gap-1 rounded-md border px-3 text-xs transition-colors',
         on ? 'border-accent bg-accent/15 text-fg' : 'border-line text-muted hover:border-faint hover:text-fg',
+        off && 'cursor-not-allowed opacity-50 hover:border-line hover:text-muted',
       )}
     >
       {on && <Check className="size-3" aria-hidden="true" />}
       {label}
+      {note && <span className="text-faint">· {note}</span>}
     </button>
   )
 }
@@ -656,7 +666,7 @@ function SortButton({ f, set }: { f: Filters; set: (next: Filters) => void }) {
   const wrap = useRef<HTMLDivElement>(null)
   const close = useCallback(() => setOpen(false), [])
   useDismiss(open, close, wrap)
-  const changed = f.sort !== DEFAULT_SORT || f.sortRev || f.group !== 'none'
+  const changed = f.sort !== DEFAULT_SORT || sectionsReversed(f) || f.group !== 'none'
   return (
     <div ref={wrap} className="relative sm:hidden">
       <button
@@ -684,29 +694,28 @@ function SortButton({ f, set }: { f: Filters; set: (next: Filters) => void }) {
           </p>
           <div role="radiogroup" aria-labelledby="sort-by" className="flex flex-wrap gap-1.5">
             {sortOptions(f).map((o) => (
-              <Choice key={o} on={f.sort === o} label={sortLabel(o, f.types)} onClick={() => set({ ...f, sort: o })} />
+              <Choice
+                key={o}
+                on={f.sort === o}
+                label={sortLabel(o, f.types)}
+                note={sortNote(f, o)}
+                onClick={() => set({ ...f, sort: o })}
+              />
             ))}
           </div>
-          <SwitchRow label="Reverse order" on={f.sortRev} onChange={(on) => set({ ...f, sortRev: on })} />
           <div className="mt-2 border-t border-line pt-4">
             <p id="group-by" className="mb-1.5 text-xs font-medium text-muted">
               Group by
             </p>
             <div role="radiogroup" aria-labelledby="group-by" className="flex flex-wrap gap-1.5">
               {groupOptions(f).map((g) => (
-                <Choice
-                  key={g}
-                  on={f.group === g}
-                  label={g === 'none' ? 'None' : LABELS.group[g]}
-                  onClick={() => set({ ...f, group: g })}
-                />
+                <Choice key={g} on={f.group === g} label={LABELS.group[g]} onClick={() => set({ ...f, group: g })} />
               ))}
             </div>
             <SwitchRow
-              label="Reverse groups"
-              on={f.groupRev}
-              disabled={f.group === 'none'}
-              onChange={(on) => set({ ...f, groupRev: on })}
+              label={f.group === 'none' ? 'Reverse order' : 'Reverse groups'}
+              on={sectionsReversed(f)}
+              onChange={() => set(toggleReverse(f))}
             />
           </div>
         </div>
@@ -729,12 +738,12 @@ function ArrangeSelects({ f, set, stacked }: { f: Filters; set: (next: Filters) 
           style={stacked ? undefined : fitTo(`Sort: ${sortLabel(f.sort, f.types)}`)}
         >
           {sortOptions(f).map((s) => (
-            <option key={s} value={s}>
+            <option key={s} value={s} disabled={!!sortNote(f, s) && f.sort !== s}>
               Sort: {sortLabel(s, f.types)}
+              {sortNote(f, s) ? ` (${sortNote(f, s)})` : ''}
             </option>
           ))}
         </select>
-        <ReverseButton on={f.sortRev} label="Reverse sort order" onClick={() => set({ ...f, sortRev: !f.sortRev })} />
       </div>
       <div className={clsx('shrink-0 items-center gap-1', stacked ? 'flex' : 'hidden lg:flex')}>
         <select
@@ -742,18 +751,20 @@ function ArrangeSelects({ f, set, stacked }: { f: Filters; set: (next: Filters) 
           value={f.group}
           onChange={(e) => set({ ...f, group: e.target.value as GroupKey })}
           className={selectClass}
-          style={stacked ? undefined : fitTo(f.group === 'none' ? 'No grouping' : `Group: ${LABELS.group[f.group]}`)}
+          style={stacked ? undefined : fitTo(`Group: ${LABELS.group[f.group]}`)}
         >
           {groupOptions(f).map((g) => (
             <option key={g} value={g}>
-              {g === 'none' ? 'No grouping' : `Group: ${LABELS.group[g]}`}
+              {`Group: ${LABELS.group[g]}`}
             </option>
           ))}
         </select>
-        {f.group !== 'none' && (
-          <ReverseButton on={f.groupRev} label="Reverse group order" onClick={() => set({ ...f, groupRev: !f.groupRev })} />
-        )}
       </div>
+      <ReverseButton
+        on={sectionsReversed(f)}
+        label={f.group === 'none' ? 'Reverse sort order' : 'Reverse group order'}
+        onClick={() => set(toggleReverse(f))}
+      />
     </div>
   )
 }

@@ -5,7 +5,7 @@ import { filtersToParams, parseFilters, type Filters } from './filters'
 
 /**
  * Library filters from the URL, plus a setter that writes them back (each change is a history entry).
- * `smart=<collection id>` (editing a smart collection's rules), `view=progress` and `q` (the search box) survive filter
+ * `smart=<collection id>` (editing a smart collection's rules), `view=list` and `q` (the search box) survive filter
  * changes.
  */
 export function useFilters(): [Filters, (next: Filters) => void] {

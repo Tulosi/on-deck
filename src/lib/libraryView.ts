@@ -3,9 +3,10 @@ import { useSearchParams } from 'react-router-dom'
 import type { MediaType } from '../types'
 
 /**
- * Covers or Progress, remembered per Library page (All, Movies, TV, Games, Books) on this device. Covers until you
- * pick otherwise. The address says it too (`?view=progress` or `?view=covers`), so a bookmark or shared link opens the
- * same view; when the address names one, it wins.
+ * Covers or List ("rows" inside: saved choices from when the List was called Progress still work), remembered per
+ * Library page (All, Movies, TV, Games, Books) on this device. Covers until you pick otherwise. The address says it too
+ * (`?view=list` or `?view=covers`; older links say `?view=progress`, which opens the List), so a bookmark or shared link
+ * opens the same view; when the address names one, it wins.
  */
 export type LibraryView = 'covers' | 'rows'
 
@@ -38,7 +39,7 @@ export function useLibraryView(type: MediaType | null): [LibraryView, (v: Librar
       setParams(
         (p) => {
           const q = new URLSearchParams(p)
-          q.set('view', v === 'rows' ? 'progress' : 'covers')
+          q.set('view', v === 'rows' ? 'list' : 'covers')
           return q
         },
         { replace: true },
@@ -46,7 +47,8 @@ export function useLibraryView(type: MediaType | null): [LibraryView, (v: Librar
     },
     [page, setParams],
   )
-  const view: LibraryView = inUrl === 'progress' ? 'rows' : inUrl === 'covers' ? 'covers' : saved[page] === 'rows' ? 'rows' : 'covers'
+  const view: LibraryView =
+    inUrl === 'list' || inUrl === 'progress' ? 'rows' : inUrl === 'covers' ? 'covers' : saved[page] === 'rows' ? 'rows' : 'covers'
   return [view, set]
 }
 
@@ -61,7 +63,7 @@ const readFolded = (): string[] => {
 }
 
 /**
- * Which Progress view sections are folded shut ("status:completed", "type:game"), remembered on this device. All
+ * Which sections are folded shut ("status:completed", "sort:score:80"), remembered on this device. All
  * open by default.
  */
 export function useFoldedSections(): [Set<string>, (key: string) => void] {

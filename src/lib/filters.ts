@@ -493,7 +493,7 @@ export function lengthBucket(i: UserItem): LengthFilter | null {
  * A release date to sort on: the full date, or the year when that's all there is. A year alone ("2027") counts as
  * the end of that year, so it comes after the dated releases in it ("2027-02-01").
  */
-const releaseKey = (i: UserItem) => {
+export const releaseKey = (i: UserItem) => {
   const d = i.title.releaseDate ?? (i.title.year ? String(i.title.year) : null)
   return d && /^\d{4}$/.test(d) ? `${d}-99` : d
 }
@@ -509,45 +509,57 @@ const byTitle = (a: UserItem, b: UserItem) =>
  * Sorts by `sort`; `reverse` flips it. Titles without the value being sorted on (no price, no release date, no
  * score…) stay at the end either way, newest added first, so reversing never buries the list under blanks.
  */
+/**
+ * One Reverse control flips the sections: the sort's own order when sections come from the sort (Group: Same as sort),
+ * the groups' order when a group is picked. Titles inside a group keep the sort's normal direction.
+ */
+export const sortReversed = (f: Pick<Filters, 'group' | 'sortRev'>) => f.group === 'none' && f.sortRev
+export const sectionsReversed = (f: Pick<Filters, 'group' | 'sortRev' | 'groupRev'>) => (f.group === 'none' ? f.sortRev : f.groupRev)
+/** Flips the one Reverse control. */
+export const toggleReverse = <T extends Pick<Filters, 'group' | 'sortRev' | 'groupRev'>>(f: T): T =>
+  f.group === 'none' ? { ...f, sortRev: !f.sortRev } : { ...f, groupRev: !f.groupRev }
+
+/** What each sort reads from a title (also what the sections are cut from, so a title sorts and sections the same way). */
+export const priceOf = (i: UserItem) => (i.gamePrice?.isFree ? 0 : i.gamePrice ? (cheapest(i.gamePrice)?.price ?? null) : null)
+export const discountOf = (i: UserItem) => {
+  const b = i.gamePrice && !i.gamePrice.isFree ? cheapest(i.gamePrice) : null
+  return b ? (b.discountPct ?? 0) + (b.atLow ? 0.5 : 0) : null
+}
+// When you last watched, played or read it: Steam's (or GOG's, when it tracks the game) last-played date for games when it has one; otherwise,
+// only if there's a sign you've actually started it, your last real activity in On Deck (status or episode
+// changes, Plex watches). Last activity alone isn't enough: it's set when a title is added. Nor is any status past
+// Want to: Waiting for 1.0 (games) and Dropped can be set on something you never started. Never → the end.
+export const lastPlayedOf = (i: UserItem) => {
+  const type = i.title.mediaType
+  const play = type === 'game' ? playedOf(i) : null
+  const steam = play && play.minutes !== 0 ? Date.parse(play.lastPlayed ?? '') : NaN
+  if (steam > 0) return steam
+  const started =
+    !!i.startedAt ||
+    i.progress === 'in_progress' ||
+    i.progress === 'completed' ||
+    i.progress === 'stalled' ||
+    (type === 'game' && (play?.minutes ?? 0) > 0) ||
+    // Shows: caught up means you've seen everything out; an episode pointer or a season marked Watched counts too.
+    (type === 'tv' &&
+      (i.progress === 'caught_up' ||
+        !!i.tvProgress ||
+        Object.values(i.seasonOverrides ?? {}).includes('watched') ||
+        Object.values(i.episodeOverrides ?? {}).includes(true)))
+  if (!started) return null
+  // Started but no date at all: still ahead of everything never started.
+  return Date.parse(i.lastActivityAt ?? i.startedAt ?? i.completedAt ?? '') || 1
+}
+// Shows: share of the aired episodes watched (ignored seasons count as done, as on the show page).
+export const watchedShare = (i: UserItem) => {
+  if (i.title.mediaType !== 'tv') return null
+  const c = completion(i, seasonsOf(i))
+  return c.aired ? (c.watched + c.ignored) / c.aired : null
+}
+
 export function sortItems(items: UserItem[], sort: SortKey, reverse = false): UserItem[] {
   const added = (i: UserItem) => (i.addedAt ? Date.parse(i.addedAt) : 0)
   const byAddedDesc = (a: UserItem, b: UserItem) => added(b) - added(a)
-  const priceOf = (i: UserItem) => (i.gamePrice?.isFree ? 0 : i.gamePrice ? (cheapest(i.gamePrice)?.price ?? null) : null)
-  const off = (i: UserItem) => {
-    const b = i.gamePrice && !i.gamePrice.isFree ? cheapest(i.gamePrice) : null
-    return b ? (b.discountPct ?? 0) + (b.atLow ? 0.5 : 0) : null
-  }
-  // When you last watched, played or read it: Steam's (or GOG's, when it tracks the game) last-played date for games when it has one; otherwise,
-  // only if there's a sign you've actually started it, your last real activity in On Deck (status or episode
-  // changes, Plex watches). Last activity alone isn't enough: it's set when a title is added. Nor is any status past
-  // Want to: Waiting for 1.0 (games) and Dropped can be set on something you never started. Never → the end.
-  const played = (i: UserItem) => {
-    const type = i.title.mediaType
-    const play = type === 'game' ? playedOf(i) : null
-    const steam = play && play.minutes !== 0 ? Date.parse(play.lastPlayed ?? '') : NaN
-    if (steam > 0) return steam
-    const started =
-      !!i.startedAt ||
-      i.progress === 'in_progress' ||
-      i.progress === 'completed' ||
-      i.progress === 'stalled' ||
-      (type === 'game' && (play?.minutes ?? 0) > 0) ||
-      // Shows: caught up means you've seen everything out; an episode pointer or a season marked Watched counts too.
-      (type === 'tv' &&
-        (i.progress === 'caught_up' ||
-          !!i.tvProgress ||
-          Object.values(i.seasonOverrides ?? {}).includes('watched') ||
-          Object.values(i.episodeOverrides ?? {}).includes(true)))
-    if (!started) return null
-    // Started but no date at all: still ahead of everything never started.
-    return Date.parse(i.lastActivityAt ?? i.startedAt ?? i.completedAt ?? '') || 1
-  }
-  // Shows: share of the aired episodes watched (ignored seasons count as done, as on the show page).
-  const through = (i: UserItem) => {
-    if (i.title.mediaType !== 'tv') return null
-    const c = completion(i, seasonsOf(i))
-    return c.aired ? (c.watched + c.ignored) / c.aired : null
-  }
   const num = (v: (i: UserItem) => number | null, dir: 1 | -1) => ({
     has: (i: UserItem) => v(i) != null,
     cmp: (a: UserItem, b: UserItem) => dir * (v(a)! - v(b)!),
@@ -578,16 +590,16 @@ export function sortItems(items: UserItem[], sort: SortKey, reverse = false): Us
       case 'price': // cheapest first (free = 0)
         return num(priceOf, 1)
       case 'discount': // biggest discount off Steam's full price first (historical lows break ties)
-        return num(off, -1)
+        return num(discountOf, -1)
       case 'played': {
-        const p = num(played, -1)
+        const p = num(lastPlayedOf, -1)
         return { has: p.has, cmp: (a: UserItem, b: UserItem) => p.cmp(a, b) || byAddedDesc(a, b) }
       }
       case 'length': // shortest first
         return num(hoursToBeat, 1)
       case 'progress': {
         // furthest through first; ties, most recently watched first
-        const p = num(through, -1)
+        const p = num(watchedShare, -1)
         const active = (i: UserItem) => Date.parse(i.lastActivityAt ?? i.updatedAt ?? '') || 0
         return { has: p.has, cmp: (a: UserItem, b: UserItem) => p.cmp(a, b) || active(b) - active(a) }
       }
@@ -680,7 +692,7 @@ export const LABELS = {
     added: 'Recently added',
     release: 'Release date',
     score: 'Score',
-    title: 'Title',
+    title: 'Alphabetical',
     played: 'Last activity',
     price: 'Price',
     discount: 'Discount %',
@@ -695,7 +707,7 @@ export const LABELS = {
     LengthFilter,
     string
   >,
-  group: { none: 'No grouping', status: 'Status', type: 'Type', priority: 'Priority', year: 'Release year' } as Record<GroupKey, string>,
+  group: { none: 'Same as sort', status: 'Status', type: 'Type', priority: 'Priority', year: 'Release year' } as Record<GroupKey, string>,
   options: {
     COOP,
     DECK,

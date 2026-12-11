@@ -144,9 +144,11 @@ function ActiveFilters({
  */
 const REORDER_MAX = 60
 // Not while searching: typing changes the list on every key, so it re-lays out at once (as Steam's library search does).
-function Reorderable({ on, quiet, children }: { on: boolean; quiet: boolean; children: React.ReactNode }) {
+function Reorderable({ id, on, quiet, children }: { id: string; on: boolean; quiet: boolean; children: React.ReactNode }) {
   return on ? (
+    // Named by title, so a card glides from one section to another instead of fading out and in.
     <ViewTransition
+      name={`lib-${id}`}
       default="none"
       update={quiet ? 'none' : 'reorder'}
       enter={quiet ? 'none' : 'card-in'}
@@ -257,16 +259,17 @@ export function Library() {
   const title = pageTitle
   // Alphabetical sections are single letters (mono face); the A–Z rail comes in once the list is long enough to want it.
   const byLetter = f.group === 'none' && f.sort === 'title'
-  const showRail = byLetter && results.length >= 40
+  // By the size of the list you're in, not the matches, so typing in the search box doesn't shift the grid.
+  const showRail = byLetter && (q ? inType.length : results.length) >= 40
   // Which section each letter's rail button goes to (a merged "B–H" band answers for all its letters).
   const railLetters = new Map(sections.flatMap((sec) => (sec.covers ?? [sec.key]).map((l) => [l, sec.key] as const)))
   // Folds are remembered per page (All, Games…), since the same band name holds different titles on each.
   const foldPage = f.types.length ? f.types.join('+') : 'all'
   // What the sections mean when it isn't obvious: a group is set (the sort now orders inside each), or scores of
   // different kinds share one scale.
-  const sortNote =
+  const sectionNote =
     f.group !== 'none'
-      ? `${sortLabel(f.sort, f.types)}, within each group`
+      ? `${sortLabel(f.sort, f.types)} orders the titles inside each group. Reverse flips the groups.`
       : f.sort === 'score' && f.types.length !== 1
         ? 'Scores on one 0–100 scale: IMDb × 10, Steam %, Hardcover × 20'
         : null
@@ -337,7 +340,7 @@ export function Library() {
           ))}
         </div>
       </PageHeader>
-      {sortNote && <p className="-mt-2 mb-4 text-xs text-muted">{sortNote}</p>}
+      {sectionNote && <p className="-mt-2 mb-4 text-sm text-muted">{sectionNote}</p>}
       {editing && (
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-accent/60 bg-accent/5 px-4 py-3">
           <p className="text-sm text-fg">
@@ -475,7 +478,8 @@ export function Library() {
                 label={sec.label}
                 hint={sec.hint}
                 count={sec.items.length}
-                folded={folded.has(foldKey)}
+                // Searching opens every section, so a match is never hidden under a shut heading.
+                folded={folded.has(foldKey) && !q}
                 onToggle={() => toggleFold(foldKey)}
                 letter={byLetter}
                 anchor={byLetter ? letterAnchor(sec.key) : undefined}
@@ -485,7 +489,7 @@ export function Library() {
                 ) : (
                   <div className={grid}>
                     {sec.items.map((item) => (
-                      <Reorderable key={item.id} on={results.length <= REORDER_MAX} quiet={!!q}>
+                      <Reorderable key={item.id} id={item.id} on={results.length <= REORDER_MAX} quiet={!!q}>
                         {card(item)}
                       </Reorderable>
                     ))}

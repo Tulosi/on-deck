@@ -31,6 +31,8 @@ export interface Section {
   items: UserItem[]
 }
 
+/** lastPlayedOf's answer for "started, but no date at all". */
+const UNDATED = 1
 const DAY = 86_400_000
 const BLANK = '—'
 const monthName = new Intl.DateTimeFormat(undefined, { month: 'long' })
@@ -45,7 +47,7 @@ export function scoreBandLabel(lo: number, type: MediaType | null): string {
   if (type === 'book') {
     return ({ 90: '4.5–5 ★', 80: '4.0–4.4 ★', 70: '3.5–3.9 ★', 60: '3.0–3.4 ★', 0: 'Below 3.0 ★' } as Record<number, string>)[lo] ?? ''
   }
-  return lo === 0 ? 'Below 60' : lo === 90 ? '90–100' : `${lo}–${lo + 9}`
+  return lo === 0 ? 'Below 60 pts' : lo === 90 ? '90–100 pts' : `${lo}–${lo + 9} pts`
 }
 
 /** Price bands, lowest first (Price sorts cheapest first). */
@@ -72,7 +74,12 @@ export function sectionsFor(sorted: UserItem[], sort: SortKey, type: MediaType |
   const keyOf = (i: UserItem): [string, string, string?] => {
     switch (sort) {
       case 'title': {
-        const first = titleSortKey(i.title.title).normalize('NFD').replace(/[̀-ͯ]/g, '')[0] ?? ''
+        const first =
+          [
+            ...titleSortKey(i.title.title)
+              .normalize('NFD')
+              .replace(/[\u0300-\u036f]/g, ''),
+          ][0] ?? ''
         const c = first.toUpperCase()
         if (/[A-Z]/.test(c)) return [c, c]
         // Digits and symbols are "#"; any other script (Japanese, Cyrillic…) gets its own "Other".
@@ -91,7 +98,7 @@ export function sectionsFor(sorted: UserItem[], sort: SortKey, type: MediaType |
       case 'played': {
         const t = lastPlayedOf(i)
         // Started but with no date at all: lastPlayedOf says 1; that's "Earlier", not never.
-        return t == null ? [BLANK, type === 'game' ? 'Never played' : 'Not started'] : t <= 1 ? ['older', 'Earlier'] : dateBand(t, '')
+        return t == null ? [BLANK, 'Not started'] : t <= UNDATED ? ['older', 'Started, no date'] : dateBand(t, '')
       }
       case 'release': {
         const k = releaseKey(i)
@@ -126,7 +133,7 @@ export function sectionsFor(sorted: UserItem[], sort: SortKey, type: MediaType |
       }
       case 'discount': {
         const d = discountOf(i)
-        if (d == null) return [BLANK, 'No price']
+        if (d == null) return i.gamePrice?.isFree ? ['free', 'Free'] : [BLANK, 'No price']
         const pct = Math.floor(d)
         if (pct <= 0) return ['none', 'Not on sale']
         const lo = Math.min(80, Math.floor(pct / 20) * 20)
@@ -135,9 +142,9 @@ export function sectionsFor(sorted: UserItem[], sort: SortKey, type: MediaType |
       case 'progress': {
         const share = watchedShare(i)
         if (share == null) return [BLANK, 'No episodes yet']
-        const pct = Math.round(share * 100)
-        if (pct >= 100) return ['100', 'Caught up']
-        if (pct === 0) return ['0', 'Not started']
+        if (share >= 1) return ['100', 'Caught up']
+        if (share <= 0) return ['0', 'Not started']
+        const pct = Math.max(1, Math.floor(share * 100))
         const lo = pct >= 80 ? 80 : pct >= 60 ? 60 : pct >= 40 ? 40 : pct >= 20 ? 20 : 1
         return [String(lo), `${lo}–${lo === 1 ? 19 : lo + 19}%`]
       }
@@ -239,7 +246,7 @@ export function sortValueText(i: UserItem, sort: SortKey): string | null {
     case 'played': {
       const t = lastPlayedOf(i)
       const verb = i.title.mediaType === 'game' ? 'Played' : i.title.mediaType === 'book' ? 'Read' : 'Watched'
-      return t && t > 1 ? `${verb} ${shortDate(t)}` : null
+      return t && t > UNDATED ? `${verb} ${shortDate(t)}` : null
     }
     case 'release': {
       const d = i.title.releaseDate

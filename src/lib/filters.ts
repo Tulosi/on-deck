@@ -509,10 +509,6 @@ const byTitle = (a: UserItem, b: UserItem) =>
   titleSortKey(a.title.title).localeCompare(titleSortKey(b.title.title), undefined, { sensitivity: 'base', numeric: true })
 
 /**
- * Sorts by `sort`; `reverse` flips it. Titles without the value being sorted on (no price, no release date, no
- * score…) stay at the end either way, newest added first, so reversing never buries the list under blanks.
- */
-/**
  * One Reverse control flips the sections: the sort's own order when sections come from the sort (Group: Same as sort),
  * the groups' order when a group is picked. Titles inside a group keep the sort's normal direction.
  */
@@ -567,6 +563,10 @@ export const watchedShare = (i: UserItem) => {
   return c.aired ? (c.watched + c.ignored) / c.aired : null
 }
 
+/**
+ * Sorts by `sort`; `reverse` flips it. Titles without the value being sorted on (no price, no release date, no
+ * score…) stay at the end either way, newest added first, so reversing never buries the list under blanks.
+ */
 export function sortItems(items: UserItem[], sort: SortKey, reverse = false): UserItem[] {
   const added = (i: UserItem) => (i.addedAt ? Date.parse(i.addedAt) : 0)
   const byAddedDesc = (a: UserItem, b: UserItem) => added(b) - added(a)
@@ -574,15 +574,15 @@ export function sortItems(items: UserItem[], sort: SortKey, reverse = false): Us
     has: (i: UserItem) => v(i) != null,
     cmp: (a: UserItem, b: UserItem) => dir * (v(a)! - v(b)!),
   })
-  // Release date: out now, newest first, then not out yet, soonest first. Reversed: oldest first, upcoming still
-  // after (soonest first). No date at all → the end, as with the other sorts.
+  // Release date: not out yet first (soonest first, so what's coming is on top), then out now, newest first.
+  // Reversed: oldest first, upcoming still on top. No date at all → the end, as with the other sorts.
   if (sort === 'release') {
     const dated = items.filter((i) => releaseKey(i))
     const upcoming = (i: UserItem) => releaseInfo(i.title).preRelease
     const out = dated.filter((i) => !upcoming(i)).sort((a, b) => releaseKey(b)!.localeCompare(releaseKey(a)!))
     if (reverse) out.reverse()
     const soon = dated.filter(upcoming).sort((a, b) => releaseKey(a)!.localeCompare(releaseKey(b)!))
-    return [...out, ...soon, ...items.filter((i) => !releaseKey(i)).sort(byAddedDesc)]
+    return [...soon, ...out, ...items.filter((i) => !releaseKey(i)).sort(byAddedDesc)]
   }
   const how: { has?: (i: UserItem) => boolean; cmp: (a: UserItem, b: UserItem) => number } = (() => {
     switch (sort) {
@@ -653,7 +653,9 @@ export function groupItems(items: UserItem[], group: GroupKey, type: MediaType |
       case 'priority':
         return [i.priority ?? 'none', PRIORITY_LABEL[i.priority ?? 'none']]
       case 'year':
-        return [String(i.title.year ?? '—'), i.title.year ? String(i.title.year) : 'No date']
+        // The release date's year when there is one (a game due in 2027 has no "year" yet), else the title's year.
+        const y = releaseKey(i)?.slice(0, 4) ?? null
+        return [y ?? '—', y ?? 'No date']
     }
   }
   const map = new Map<string, Group>()

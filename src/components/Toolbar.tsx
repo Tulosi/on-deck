@@ -596,15 +596,14 @@ function useDismiss(open: boolean, close: () => void, wrap: RefObject<HTMLElemen
 }
 
 /** On / off switch on a row of its own ("Reverse order"). */
-function SwitchRow({ label, on, onChange, disabled }: { label: string; on: boolean; onChange: (on: boolean) => void; disabled?: boolean }) {
+function SwitchRow({ label, on, onChange }: { label: string; on: boolean; onChange: (on: boolean) => void }) {
   return (
     <button
       type="button"
       role="switch"
       aria-checked={on}
-      disabled={disabled}
       onClick={() => onChange(!on)}
-      className="flex h-11 w-full items-center justify-between text-sm text-fg disabled:text-faint"
+      className="flex h-11 w-full items-center justify-between text-sm text-fg"
     >
       <span className="flex items-center gap-2">
         <ArrowDownUp className="size-3.5 text-muted" aria-hidden="true" />
@@ -640,7 +639,7 @@ function Choice({ on, label, onClick, note }: { on: boolean; label: string; onCl
       aria-disabled={off}
       onClick={off ? undefined : onClick}
       className={clsx(
-        'flex h-9 items-center gap-1 rounded-md border px-3 text-xs transition-colors',
+        'flex h-11 items-center gap-1 rounded-md border px-3 text-xs transition-colors sm:h-9',
         on ? 'border-accent bg-accent/15 text-fg' : 'border-line text-muted hover:border-faint hover:text-fg',
         off && 'cursor-not-allowed hover:border-line hover:text-muted',
       )}
@@ -675,8 +674,9 @@ function SortButton({ f, set }: { f: Filters; set: (next: Filters) => void }) {
           open || changed ? 'border-accent text-fg' : 'border-line text-muted hover:text-fg',
         )}
       >
-        <ArrowDownUp className="size-3.5" aria-hidden="true" />
-        Sort
+        <ArrowDownUp className="size-3.5 shrink-0" aria-hidden="true" />
+        {/* Names the sort when it isn't the default, so you can see what the list follows. */}
+        <span className="max-w-[7.5rem] truncate">{f.sort === DEFAULT_SORT ? 'Sort' : `Sort: ${sortLabel(f.sort, f.types)}`}</span>
       </button>
       {open && (
         <div className="vt-chrome-filters pop-in origin-top fixed inset-x-3 top-28 z-40 max-h-[70vh] overflow-y-auto overscroll-contain rounded-xl border border-line bg-surface p-4 shadow-2xl shadow-black/40">
@@ -732,7 +732,9 @@ function ArrangeSelects({ f, set, stacked }: { f: Filters; set: (next: Filters) 
           value={f.sort}
           onChange={(e) => set({ ...f, sort: e.target.value as SortKey })}
           className={selectClass}
-          style={stacked ? undefined : fitTo(`Sort: ${sortLabel(f.sort, f.types)}`)}
+          style={
+            stacked ? undefined : fitTo(`Sort: ${sortLabel(f.sort, f.types)}${sortNote(f, f.sort) ? ` (${sortNote(f, f.sort)})` : ''}`)
+          }
         >
           {sortOptions(f).map((s) => (
             <option key={s} value={s} disabled={!!sortNote(f, s) && f.sort !== s}>

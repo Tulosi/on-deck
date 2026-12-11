@@ -13,25 +13,29 @@ export const letterAnchor = (key: string) => `letter-${key === '—' ? 'other' :
 export function LetterRail({ present }: { present: Map<string, string> }) {
   const [bubble, setBubble] = useState<string | null>(null)
   const last = useRef<string | null>(null)
+  const shownBubble = useRef('')
+  if (bubble) shownBubble.current = bubble
   const letters = RAIL_LETTERS.filter((l) => l !== '—' || present.has('—'))
 
-  const jump = (l: string, opts: { focus?: boolean; smooth?: boolean } = {}) => {
+  const jump = (l: string, opts: { focus?: boolean } = {}) => {
     const at = RAIL_LETTERS.indexOf(l)
     const target = RAIL_LETTERS.slice(at).find((x) => present.has(x)) ?? [...RAIL_LETTERS].reverse().find((x) => present.has(x))
     if (!target) return
     const el = document.getElementById(letterAnchor(present.get(target) ?? target))
-    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    el?.scrollIntoView({ behavior: opts.smooth && !reduce ? 'smooth' : 'auto', block: 'start' })
+    // Always instant: a jump you make by key or finger repeats often, and a glide would be slower than the keystroke.
+    el?.scrollIntoView({ behavior: 'auto', block: 'start' })
     if (opts.focus) el?.querySelector<HTMLElement>('h2 button')?.focus({ preventScroll: true })
   }
   const letterAt = (e: PointerEvent<HTMLElement>) => {
     const r = e.currentTarget.getBoundingClientRect()
-    const i = Math.min(letters.length - 1, Math.max(0, Math.floor(((e.clientY - r.top) / r.height) * letters.length)))
-    return letters[i]
+    // On short screens every other letter is hidden, so the strip is divided among the ones showing.
+    const shown = window.matchMedia('(max-height: 700px)').matches ? letters.filter((_, n) => n % 2 === 0) : letters
+    const i = Math.min(shown.length - 1, Math.max(0, Math.floor(((e.clientY - r.top) / r.height) * shown.length)))
+    return shown[i]
   }
   // Scrubbing jumps only when the letter changes, and without easing (each smooth scroll would cancel the last).
   const scrub = (e: PointerEvent<HTMLElement>) => {
-    if (e.pointerType === 'mouse' && e.buttons === 0) return
+    if (e.pointerType !== 'touch' && e.buttons === 0) return
     const l = letterAt(e)
     if (l === last.current) return
     last.current = l
@@ -62,25 +66,29 @@ export function LetterRail({ present }: { present: Map<string, string> }) {
             key={l}
             type="button"
             // Keyboard (detail 0) only: a pointer press is handled by the strip, so it doesn't jump twice.
-            onClick={(e) => e.detail === 0 && jump(l, { focus: true, smooth: true })}
+            onClick={(e) => e.detail === 0 && present.has(l) && jump(l, { focus: true })}
             aria-label={l === '—' ? 'Jump to other' : present.has(l) ? `Jump to ${l}` : `No titles under ${l}; jumps to the next letter`}
             aria-disabled={!present.has(l)}
+            tabIndex={present.has(l) ? 0 : -1}
             className={clsx(
-              'grid min-h-0 flex-1 place-items-center rounded font-mono text-[10px] leading-none outline-offset-[-2px] focus-visible:outline-2 focus-visible:outline-accent',
+              'grid min-h-0 flex-1 place-items-center rounded font-mono text-[10px] leading-none outline-offset-[-2px] focus-visible:outline-2 focus-visible:outline-accent active:bg-line/60',
               present.has(l) ? 'font-semibold text-accent-ink' : 'text-faint',
-              n % 2 === 1 && '[@media(max-height:700px)]:invisible [@media(max-height:700px)]:flex-[0.2]',
+              n % 2 === 1 && '[@media(max-height:700px)]:hidden',
             )}
           >
             {l === '—' ? '…' : l}
           </button>
         ))}
       </nav>
-      {bubble && (
+      {shownBubble.current && (
         <div
           aria-hidden="true"
-          className="pointer-events-none fixed top-1/2 right-12 z-30 grid size-14 -translate-y-1/2 place-items-center rounded-2xl bg-raised font-mono text-3xl font-semibold text-fg shadow-lg"
+          className={clsx(
+            'pointer-events-none fixed top-1/2 right-12 z-30 grid size-14 -translate-y-1/2 place-items-center rounded-2xl bg-raised font-mono text-3xl font-semibold text-fg shadow-lg transition-opacity duration-100 motion-reduce:transition-none',
+            bubble ? 'opacity-100' : 'opacity-0',
+          )}
         >
-          {bubble === '—' ? '…' : bubble}
+          {shownBubble.current === '—' ? '…' : shownBubble.current}
         </div>
       )}
     </>

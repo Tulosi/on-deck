@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from 'react'
+import { useId, useRef, type ReactNode } from 'react'
 import clsx from 'clsx'
 import { ChevronDown } from 'lucide-react'
 
@@ -30,14 +30,23 @@ export function SectionBlock({
   children: ReactNode
 }) {
   const id = useId()
+  const section = useRef<HTMLElement>(null)
+  // Folding a long section whose heading is pinned under the toolbar would leave the page somewhere unrelated:
+  // bring the (now short) section back into view.
+  const toggle = () => {
+    if (!folded && section.current && section.current.getBoundingClientRect().top < 100) {
+      requestAnimationFrame(() => section.current?.scrollIntoView({ block: 'start' }))
+    }
+    onToggle()
+  }
   // No label: one flat section (a sort with nothing to cut by).
   if (!label) return <section>{children}</section>
   return (
-    <section id={anchor} className="scroll-mt-32 space-y-2">
+    <section ref={section} id={anchor} className="scroll-mt-32 space-y-2">
       {/* Phones: the toolbar is 3rem under the 3.5rem top bar; from sm up it is 2.75rem. */}
       <h2
         className={clsx(
-          'sticky top-[6.5rem] z-[5] -mx-1 flex items-center gap-3 bg-bg/90 px-1 py-1.5 tracking-tight text-fg backdrop-blur sm:top-[6.25rem]',
+          'sticky top-[6.5rem] z-[5] -mx-1 flex items-center gap-3 bg-bg/95 px-1 py-1.5 tracking-tight text-fg sm:top-[6.25rem]',
           letter ? 'text-xl font-semibold' : 'text-lg font-semibold',
         )}
       >
@@ -45,13 +54,13 @@ export function SectionBlock({
           type="button"
           aria-expanded={!folded}
           aria-controls={id}
-          onClick={onToggle}
-          className="hit group/fold -ml-1 flex items-baseline gap-2 rounded-md px-1 text-left hover:text-fg"
+          onClick={toggle}
+          className="hit group/fold -ml-1 flex items-baseline gap-2 rounded-md px-1 text-left transition-transform duration-100 ease-out active:scale-[0.98] motion-reduce:transition-none"
         >
           <ChevronDown
             aria-hidden="true"
             className={clsx(
-              'size-4 shrink-0 self-center text-faint transition-transform duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] group-hover/fold:text-muted',
+              'size-4 shrink-0 self-center text-faint transition-transform duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none group-hover/fold:text-muted',
               folded && '-rotate-90',
             )}
           />
@@ -64,8 +73,9 @@ export function SectionBlock({
         </button>
         <span aria-hidden="true" className="h-px flex-1 bg-line" />
       </h2>
+      {/* A folded section isn't mounted at all, so its rows and posters cost nothing while shut. */}
       <div id={id} hidden={folded}>
-        {children}
+        {!folded && children}
       </div>
     </section>
   )

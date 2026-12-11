@@ -11,7 +11,7 @@ import {
 } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import clsx from 'clsx'
-import { ArrowDownUp, Check, Search, SlidersHorizontal, Tag, TagX, X } from 'lucide-react'
+import { ArrowDownUp, Check, ChevronDown, Search, SlidersHorizontal, Tag, TagX, X } from 'lucide-react'
 import { useChipModeControl } from '../lib/chips'
 import {
   DEFAULT_SORT,
@@ -86,8 +86,6 @@ function LabelsButton() {
 // ─── Type pills (Layer 1) ──────────────────────────────────────────────────
 
 const selectClass = 'h-11 sm:h-7 rounded-md border border-line bg-surface px-2 text-xs text-fg outline-none focus:border-accent'
-/** A select as wide as the option showing (not its longest option), so the toolbar row fits. */
-const fitTo = (text: string) => ({ width: `calc(${text.length * 0.82}ch + 2.5rem)` }) // 2.5rem: padding plus the native arrow
 
 // ─── Filters panel ─────────────────────────────────────────────────────────
 //
@@ -571,6 +569,8 @@ function ReverseButton({ on, label, onClick, className }: { on: boolean; label: 
 }
 
 /** Sorts that mean something here: Price and Length for games, Progress for shows (each also under All). */
+/** The select's value while no sort is on (its closed face reads "Sort"). */
+const OFF = '__off'
 const sortOptions = (f: Filters) => LABELS.options.SORTS.filter((s) => f.sort === s || !f.type || sortAppliesTo(f.type, s))
 /** Why a sort doesn't apply to the types showing, or null when it does. Under All it still shows, greyed, with the reason. */
 const sortNote = (f: Filters, s: SortKey) =>
@@ -593,6 +593,30 @@ function useDismiss(open: boolean, close: () => void, wrap: RefObject<HTMLElemen
       document.removeEventListener('keydown', onKey)
     }
   }, [open, close, wrap])
+}
+
+/**
+ * A compact dropdown sized to the words showing: 10px before the label, 6px between it and the chevron, 10px after.
+ * (The native arrow can't be placed, so it's drawn here.) A hidden copy of the label sets the width.
+ */
+function SelectBox({ face, className, children, ...rest }: { face: string } & React.SelectHTMLAttributes<HTMLSelectElement>) {
+  return (
+    <div className="relative inline-grid h-11 shrink-0 items-stretch sm:h-7">
+      <span aria-hidden="true" className="invisible col-start-1 row-start-1 pr-8 pl-2.5 text-xs whitespace-nowrap">
+        {face}
+      </span>
+      <select
+        {...rest}
+        className={clsx(
+          'absolute inset-0 h-full w-full cursor-pointer font-[inherit] tracking-[inherit] appearance-none rounded-md border border-line bg-surface pr-[1.875rem] pl-2.5 text-xs text-fg outline-none focus:border-accent',
+          className,
+        )}
+      >
+        {children}
+      </select>
+      <ChevronDown aria-hidden="true" className="pointer-events-none absolute top-1/2 right-2.5 size-3.5 -translate-y-1/2 text-muted" />
+    </div>
+  )
 }
 
 /** On / off switch on a row of its own ("Reverse order"). */
@@ -690,6 +714,7 @@ function SortButton({ f, set }: { f: Filters; set: (next: Filters) => void }) {
             Sort by
           </p>
           <div role="radiogroup" aria-labelledby="sort-by" className="flex flex-wrap gap-1.5">
+            <Choice on={f.sort === 'off'} label="Default" note={null} onClick={() => set({ ...f, sort: 'off' })} />
             {sortOptions(f).map((o) => (
               <Choice
                 key={o}
@@ -727,37 +752,48 @@ function ArrangeSelects({ f, set, stacked }: { f: Filters; set: (next: Filters) 
       {/* Each dropdown keeps its reverse button beside it, so they wrap as pairs on phones. Sort is in the toolbar
           from small tablets up; Group only from wide screens up (below that it's in the Filters panel). */}
       <div className={clsx('shrink-0 items-center gap-1', stacked ? 'flex sm:hidden' : 'flex')}>
-        <select
+        {/* Off reads just "Sort" (nothing picked); "Sort: Default" in the list goes back to it. */}
+        <SelectBox
           aria-label="Sort by"
-          value={f.sort}
-          onChange={(e) => set({ ...f, sort: e.target.value as SortKey })}
-          className={selectClass}
-          style={
-            stacked ? undefined : fitTo(`Sort: ${sortLabel(f.sort, f.types)}${sortNote(f, f.sort) ? ` (${sortNote(f, f.sort)})` : ''}`)
+          face={
+            stacked
+              ? 'Sort: Discount % (Games only)'
+              : f.sort === 'off'
+                ? 'Sort'
+                : `Sort: ${sortLabel(f.sort, f.types)}${sortNote(f, f.sort) ? ` (${sortNote(f, f.sort)})` : ''}`
           }
+          value={f.sort === 'off' ? OFF : f.sort}
+          onChange={(e) => set({ ...f, sort: e.target.value === OFF || e.target.value === 'off' ? 'off' : (e.target.value as SortKey) })}
         >
+          <option value={OFF} hidden>
+            Sort
+          </option>
+          <option value="off">Sort: Default</option>
           {sortOptions(f).map((s) => (
             <option key={s} value={s} disabled={!!sortNote(f, s) && f.sort !== s}>
               Sort: {sortLabel(s, f.types)}
               {sortNote(f, s) ? ` (${sortNote(f, s)})` : ''}
             </option>
           ))}
-        </select>
+        </SelectBox>
       </div>
       <div className={clsx('shrink-0 items-center gap-1', stacked ? 'flex' : 'hidden lg:flex')}>
-        <select
+        <SelectBox
           aria-label="Group by"
-          value={f.group}
-          onChange={(e) => set(withGroup(f, e.target.value as GroupKey))}
-          className={selectClass}
-          style={stacked ? undefined : fitTo(`Group: ${LABELS.group[f.group]}`)}
+          face={stacked ? 'Group: Release year' : f.group === 'none' ? 'Group' : `Group: ${LABELS.group[f.group]}`}
+          value={f.group === 'none' ? OFF : f.group}
+          onChange={(e) => set(withGroup(f, e.target.value === OFF ? 'none' : (e.target.value as GroupKey)))}
         >
+          {/* Like Sort: while off it reads just "Group"; "Group: Default" in the list goes back to it. */}
+          <option value={OFF} hidden>
+            Group
+          </option>
           {groupOptions(f).map((g) => (
             <option key={g} value={g}>
               {`Group: ${LABELS.group[g]}`}
             </option>
           ))}
-        </select>
+        </SelectBox>
       </div>
       <ReverseButton
         on={sectionsReversed(f)}

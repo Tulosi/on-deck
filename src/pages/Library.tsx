@@ -269,7 +269,9 @@ export function Library() {
   // different kinds share one scale.
   const sectionNote =
     f.group !== 'none'
-      ? `${sortLabel(f.sort, f.types)} orders the titles inside each group. Reverse flips the groups.`
+      ? f.sort === 'off'
+        ? null
+        : `${sortLabel(f.sort, f.types)} orders the titles inside each group. Reverse flips the groups.`
       : f.sort === 'score' && f.types.length !== 1
         ? 'Scores on one 0–100 scale: IMDb × 10, Steam %, Hardcover × 20'
         : null

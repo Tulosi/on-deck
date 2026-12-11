@@ -22,7 +22,8 @@ export type AddedFilter = '7d' | '30d' | '90d' | '365d'
 /** Ended includes cancelled shows (old links with "cancelled" read as ended). Upcoming: hasn't premiered yet. */
 export type TvStatusFilter = 'airing' | 'returning' | 'upcoming' | 'ended'
 export type TvProgressFilter = 'not_started' | 'midway' | 'caught_up'
-export type SortKey = 'priority' | 'added' | 'release' | 'score' | 'title' | 'played' | 'price' | 'discount' | 'length' | 'progress'
+/** 'off' is no sort chosen: newest added first, with no section headings. */
+export type SortKey = 'off' | 'priority' | 'added' | 'release' | 'score' | 'title' | 'played' | 'price' | 'discount' | 'length' | 'progress'
 /** How a game is played: alone, with others at all, together against the game (co-op), on one screen, or against each other. */
 export type CoopFilter = 'single' | 'multi' | 'coop' | 'local' | 'pvp'
 export type DeckFilter = 'verified' | 'playable' | 'unsupported'
@@ -95,9 +96,9 @@ const AVAILABILITY: AvailabilityFilter[] = ['available', 'unavailable']
 const ADDED: AddedFilter[] = ['7d', '30d', '90d', '365d']
 const TV_STATUS: TvStatusFilter[] = ['airing', 'returning', 'upcoming', 'ended']
 const TV_PROGRESS: TvProgressFilter[] = ['not_started', 'midway', 'caught_up']
-/** Sort when none is chosen: date added, newest first. */
-export const DEFAULT_SORT: SortKey = 'added'
-const SORTS: SortKey[] = ['added', 'priority', 'release', 'score', 'title', 'played', 'price', 'discount', 'length', 'progress']
+/** Sort when none is chosen: off, which lists newest added first and cuts no sections. */
+export const DEFAULT_SORT: SortKey = 'off'
+const SORTS: SortKey[] = ['off', 'added', 'priority', 'release', 'score', 'title', 'played', 'price', 'discount', 'length', 'progress']
 const LENGTH: LengthFilter[] = ['short', 'medium', 'long', 'epic']
 const COOP: CoopFilter[] = ['single', 'multi', 'coop', 'local', 'pvp']
 const DECK: DeckFilter[] = ['verified', 'playable', 'unsupported']
@@ -509,7 +510,7 @@ const byTitle = (a: UserItem, b: UserItem) =>
   titleSortKey(a.title.title).localeCompare(titleSortKey(b.title.title), undefined, { sensitivity: 'base', numeric: true })
 
 /**
- * One Reverse control flips the sections: the sort's own order when sections come from the sort (Group: Same as sort),
+ * One Reverse control flips the sections: the sort's own order when sections come from the sort (Group: Default),
  * the groups' order when a group is picked. Titles inside a group keep the sort's normal direction.
  */
 /** Whether a sort means something inside one type: Price, Discount % and Length are for games, Progress for shows. */
@@ -591,6 +592,7 @@ export function sortItems(items: UserItem[], sort: SortKey, reverse = false): Us
           has: (i: UserItem) => !!i.priority,
           cmp: (a: UserItem, b: UserItem) => PRIORITY_RANK[a.priority!] - PRIORITY_RANK[b.priority!] || byAddedDesc(a, b),
         }
+      case 'off':
       case 'added':
         return { cmp: byAddedDesc }
       case 'score':
@@ -700,6 +702,7 @@ export const LABELS = {
   tvStatus: { airing: 'Airing', returning: 'Returning', upcoming: 'Upcoming', ended: 'Ended' } as Record<TvStatusFilter, string>,
   tvProgress: { not_started: 'Not started', midway: 'Mid-way', caught_up: 'Caught up' } as Record<TvProgressFilter, string>,
   sort: {
+    off: 'Default',
     priority: 'Priority',
     added: 'Recently added',
     release: 'Release date',
@@ -719,7 +722,7 @@ export const LABELS = {
     LengthFilter,
     string
   >,
-  group: { none: 'Same as sort', status: 'Status', type: 'Type', priority: 'Priority', year: 'Release year' } as Record<GroupKey, string>,
+  group: { none: 'Default', status: 'Status', type: 'Type', priority: 'Priority', year: 'Release year' } as Record<GroupKey, string>,
   options: {
     COOP,
     DECK,
@@ -734,7 +737,8 @@ export const LABELS = {
     ADDED,
     TV_STATUS,
     TV_PROGRESS,
-    SORTS,
+    // The dropdown lists "Default order" itself, first, so it isn't one of the sorts to pick.
+    SORTS: SORTS.filter((x) => x !== 'off'),
     GROUPS,
   },
 }

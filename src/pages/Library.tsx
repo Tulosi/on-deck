@@ -163,6 +163,8 @@ function Reorderable({ id, on, quiet, children }: { id: string; on: boolean; qui
 export function Library() {
   const { items, allItems, isLoading, isSample } = useItems()
   const [f, set] = useFilters()
+  // The date bands (This week, Last month…) are cut from today's date, so a tab left open overnight redoes them.
+  const today = new Date().toDateString()
   const pageTitle =
     f.archived === 'only' ? (f.types.length ? `Archived ${typesLabel(f.types, true)}` : 'Archive') : (typesLabel(f.types) ?? 'Library')
   usePageTitle(pageTitle)
@@ -199,6 +201,7 @@ export function Library() {
   // Filtering, sorting and grouping a large library is the expensive part of this page:
   // only redo it when the library, the filters or the search change.
   const { inType, results, archivedCount, preReleaseCount, sections, hiddenMatches } = useMemo(() => {
+    void today
     const inType = f.types.length ? items.filter((i) => f.types.includes(i.title.mediaType)) : items
     // allItems, so the Archived filter can bring archived titles back (applyFilters hides them by default).
     const results = sortItems(filterByTitle(applyFilters(allItems, f), q, searchTexts), f.sort, f.sortRev)
@@ -220,7 +223,7 @@ export function Library() {
       hiddenMatches,
       sections,
     }
-  }, [items, allItems, f, q])
+  }, [items, allItems, f, q, today])
 
   const hidesPreRelease = f.release.length === 1 && f.release[0] === 'released'
   // "20 of 28" while filters narrow the list. Showing archived titles isn't narrowing, so it isn't counted, and the

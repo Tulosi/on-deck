@@ -165,8 +165,9 @@ export function parseFilters(p: URLSearchParams): Filters {
   // A sort that means nothing inside this one type (Price on Books, Progress on Movies) falls back to the default.
   if (type && !sortAppliesTo(type, sort)) sort = DEFAULT_SORT
   // Group by type is only offered across types; inside one type it falls back to no grouping.
-  const group: GroupKey =
-    (GROUPS as string[]).includes(p.get('group') ?? '') && !(type && p.get('group') === 'type') ? (p.get('group') as GroupKey) : 'none'
+  // Old Progress-view links (?view=progress) were grouped by status, so they still open that way.
+  const askedGroup = p.get('group') ?? (p.get('view') === 'progress' ? 'status' : '')
+  const group: GroupKey = (GROUPS as string[]).includes(askedGroup) && !(type && askedGroup === 'type') ? (askedGroup as GroupKey) : 'none'
   const grouped = group !== 'none'
   return {
     type,

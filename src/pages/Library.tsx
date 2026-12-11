@@ -19,8 +19,7 @@ import {
   groupItems,
   sortItems,
   sortLabel,
-  sortReversed,
-  sectionsReversed,
+  anyReversed,
   withTypes,
   type Filters,
   DEFAULT_SORT,
@@ -202,7 +201,7 @@ export function Library() {
   const { inType, results, archivedCount, preReleaseCount, sections, hiddenMatches } = useMemo(() => {
     const inType = f.types.length ? items.filter((i) => f.types.includes(i.title.mediaType)) : items
     // allItems, so the Archived filter can bring archived titles back (applyFilters hides them by default).
-    const results = sortItems(filterByTitle(applyFilters(allItems, f), q, searchTexts), f.sort, sortReversed(f))
+    const results = sortItems(filterByTitle(applyFilters(allItems, f), q, searchTexts), f.sort, f.sortRev)
     // Matches the type or filters leave out (Light No Fire while you're on TV shows), to offer them.
     const hiddenMatches = q ? filterByTitle(allItems, q, searchTexts).filter((i) => !results.includes(i)) : []
     const archivedCount = allItems.filter((i) => i.archivedAt && (!f.types.length || f.types.includes(i.title.mediaType))).length
@@ -271,7 +270,7 @@ export function Library() {
     f.group !== 'none'
       ? f.sort === 'off'
         ? null
-        : `${sortLabel(f.sort, f.types)} orders the titles inside each group. Reverse flips the groups.`
+        : `${sortLabel(f.sort, f.types)} orders the titles inside each group.`
       : f.sort === 'score' && f.types.length !== 1
         ? 'Scores on one 0–100 scale: IMDb × 10, Steam %, Hardcover × 20'
         : null
@@ -280,7 +279,7 @@ export function Library() {
     <div>
       <PageHeader title={title} meta={meta}>
         {/* Only once something differs from the defaults (choosing a type alone doesn't count). */}
-        {!isSample && !editing && (activeCount(f) > 0 || f.sort !== DEFAULT_SORT || sectionsReversed(f)) && (
+        {!isSample && !editing && (activeCount(f) > 0 || f.sort !== DEFAULT_SORT || anyReversed(f)) && (
           <button
             type="button"
             onClick={() => setSaving((v) => !v)}

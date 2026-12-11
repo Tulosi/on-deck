@@ -194,9 +194,8 @@ export function parseFilters(p: URLSearchParams): Filters {
     maxPrice: isGame ? int(p.get('maxprice')) : null,
     sort,
     group,
-    // One Reverse flips the sections: the sort's own order when ungrouped, the groups' order when grouped. The
-    // other stays off, so a stale flag can't come back when you switch.
-    sortRev: p.get('sortrev') === '1' && !grouped,
+    sortRev: p.get('sortrev') === '1',
+    // Only means something with a group picked, so a stale flag can't come back later.
     groupRev: p.get('grouprev') === '1' && grouped,
   }
 }
@@ -236,7 +235,7 @@ export function filtersToParams(f: Filters): URLSearchParams {
   }
   if (f.sort !== DEFAULT_SORT) set('sort', f.sort)
   if (f.group !== 'none') set('group', f.group)
-  if (f.group === 'none' && f.sortRev) set('sortrev', 1)
+  if (f.sortRev) set('sortrev', 1)
   if (f.group !== 'none' && f.groupRev) set('grouprev', 1)
   return p
 }
@@ -509,22 +508,18 @@ export const titleSortKey = (title: string) => title.trim().replace(/^(the|an|a)
 const byTitle = (a: UserItem, b: UserItem) =>
   titleSortKey(a.title.title).localeCompare(titleSortKey(b.title.title), undefined, { sensitivity: 'base', numeric: true })
 
-/**
- * One Reverse control flips the sections: the sort's own order when sections come from the sort (Group: Default),
- * the groups' order when a group is picked. Titles inside a group keep the sort's normal direction.
- */
 /** Whether a sort means something inside one type: Price, Discount % and Length are for games, Progress for shows. */
 export const sortAppliesTo = (type: MediaType, sort: SortKey) =>
   ['price', 'discount', 'length'].includes(sort) ? type === 'game' : sort === 'progress' ? type === 'tv' : true
 
-/** Picking a group starts the Reverse over, so a flag left from the other mode can't come back or leak into a saved collection. */
-export const withGroup = (f: Filters, group: GroupKey): Filters => ({ ...f, group, sortRev: false, groupRev: false })
+/** Picking a group starts its own Reverse over; the sort's Reverse stays as it was. */
+export const withGroup = (f: Filters, group: GroupKey): Filters => ({ ...f, group, groupRev: false })
 
-export const sortReversed = (f: Pick<Filters, 'group' | 'sortRev'>) => f.group === 'none' && f.sortRev
-export const sectionsReversed = (f: Pick<Filters, 'group' | 'sortRev' | 'groupRev'>) => (f.group === 'none' ? f.sortRev : f.groupRev)
-/** Flips the one Reverse control. */
-export const toggleReverse = <T extends Pick<Filters, 'group' | 'sortRev' | 'groupRev'>>(f: T): T =>
-  f.group === 'none' ? { ...f, sortRev: !f.sortRev } : { ...f, groupRev: !f.groupRev }
+/**
+ * Two Reverses: the sort's (flips the sort's order, in every group when grouped; with no group the sections follow it)
+ * and the group's (flips the order of the groups, only when a group is picked).
+ */
+export const anyReversed = (f: Pick<Filters, 'group' | 'sortRev' | 'groupRev'>) => f.sortRev || (f.group !== 'none' && f.groupRev)
 
 /** What each sort reads from a title (also what the sections are cut from, so a title sorts and sections the same way). */
 export const priceOf = (i: UserItem) => (i.gamePrice?.isFree ? 0 : i.gamePrice ? (cheapest(i.gamePrice)?.price ?? null) : null)

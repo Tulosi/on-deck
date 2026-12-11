@@ -34,6 +34,7 @@ export function useFilters(): [Filters, (next: Filters) => void] {
 export function rulesFrom(f: Filters): string {
   const p = filtersToParams(f)
   p.delete('group')
+  p.delete('grouprev')
   p.delete('smart')
   return p.toString()
 }

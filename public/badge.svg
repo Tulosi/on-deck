@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- Android's status-bar badge: only the shape counts (it's drawn in one colour), so the OD in white on
+       nothing, the play button cut out of the D. Rendered to badge-96.png for push notifications. -->
+  <defs>
+    <mask id="play">
+      <rect width="100" height="100" fill="#fff"/>
+      <polygon points="68.45,40.34 68.45,59.66 84.09,50" fill="#000" stroke="#000" stroke-width="4.14" stroke-linejoin="round"/>
+    </mask>
+  </defs>
+  <g transform="translate(8 8) scale(0.84) translate(1 0)">
+    <circle cx="28" cy="50" r="18.48" fill="none" stroke="#fff" stroke-width="13.04"/>
+    <path d="M57 26 H71 A24 24 0 0 1 71 74 H57 Z" fill="#fff" mask="url(#play)"/>
+  </g>
+</svg>

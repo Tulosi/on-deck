@@ -10,12 +10,16 @@ self.addEventListener('push', (event) => {
     data = { body: event.data ? event.data.text() : '' }
   }
   const scope = self.registration.scope
+  // The ?v= makes phones fetch the current logo: they kept the old one under the bare name (HTTP and service
+  // worker caches). Bump it when the icon changes. The badge is Android's status-bar glyph: one colour, so a
+  // white OD on nothing (public/badge.svg) rather than the app tile, which shows as a plain square there.
+  const ICON = 'icon-192.png?v=2'
   event.waitUntil(
     self.registration.showNotification(data.title || 'On Deck', {
       body: data.body || '',
       tag: data.tag || undefined,
-      icon: new URL('icon-192.png', scope).href,
-      badge: new URL('icon-192.png', scope).href,
+      icon: new URL(ICON, scope).href,
+      badge: new URL('badge-96.png', scope).href,
       data: { url: new URL(data.url || '', scope).href },
     }),
   )

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Android's adaptive-icon mask (a circle, squircle…) cuts this to its own shape: the colour runs edge to edge and
+       the mark stays inside the central safe zone (a circle 80% of the width). -->
+  <rect width="512" height="512" fill="#1e1812"/>
+  <g transform="translate(71 71) scale(3.7) translate(1 0)">
+    <circle cx="28" cy="50" r="18.48" fill="none" stroke="#f2ece2" stroke-width="13.04"/>
+    <path d="M57 26 H71 A24 24 0 0 1 71 74 H57 Z" fill="#f4e04d"/>
+    <polygon points="68.45,40.34 68.45,59.66 84.09,50" fill="#1e1812" stroke="#1e1812" stroke-width="4.14" stroke-linejoin="round"/>
+  </g>
+</svg>

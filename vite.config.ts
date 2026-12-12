@@ -80,6 +80,10 @@ export default defineConfig(({ mode }) => {
             { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },
             { src: 'icon-512.png', sizes: '512x512', type: 'image/png' },
             { src: 'icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' },
+            // Android cuts the home-screen icon to its own shape (a circle…): these fill the whole canvas, so no tile
+            // shows inside the shape. The mark stays in the middle 80% (the safe zone).
+            { src: 'icon-maskable-192.png', sizes: '192x192', type: 'image/png', purpose: 'maskable' },
+            { src: 'icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
           ],
         },
       }),

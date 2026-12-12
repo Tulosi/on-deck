@@ -5,7 +5,7 @@ import clsx from 'clsx'
 import { friendlyError, useProfile, useUpdateProfile } from '../lib/integrations'
 import { BUILTIN_COLLECTIONS } from '../lib/collections'
 import { useNavLayout } from '../lib/navLayout'
-import { usePush } from '../lib/push'
+import { readTapLog, usePush, type TapLog } from '../lib/push'
 import { undoable } from '../lib/toast'
 import { Bone, BoneText, Loading } from '../components/Skeleton'
 
@@ -70,6 +70,10 @@ export type AlertSettings = { price_low?: boolean; deep_discount?: boolean; deep
 export function PushControls() {
   const push = usePush()
   const [tested, setTested] = useState<string | null>(null)
+  const [tap, setTap] = useState<TapLog | null>(null)
+  useEffect(() => {
+    void readTapLog().then(setTap)
+  }, [])
   // Removed devices hide at once; the delete waits for the Undo window to pass.
   const [hidden, setHidden] = useState<Set<string>>(new Set())
   const others = push.devices.filter((d) => d.endpoint !== push.endpoint && !hidden.has(d.id))
@@ -109,6 +113,16 @@ export function PushControls() {
                 {tested ?? ''}
               </span>
             </div>
+          )}
+          {push.enabled && tap && (
+            <details className="ml-7 text-xs text-muted">
+              <summary className="cursor-pointer">Last notification tap, {new Date(tap.at).toLocaleString()}</summary>
+              <ul className="mt-1 space-y-0.5 pl-4">
+                {tap.steps.map((st, i) => (
+                  <li key={i}>{st}</li>
+                ))}
+              </ul>
+            </details>
           )}
           {push.busy && (
             <div className="ml-7">

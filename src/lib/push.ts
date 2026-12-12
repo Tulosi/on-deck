@@ -250,7 +250,13 @@ export function usePush() {
  */
 export function answerWindowKind() {
   if (!('serviceWorker' in navigator)) return
-  navigator.serviceWorker.addEventListener('message', (e: MessageEvent<{ type?: string }>) => {
+  navigator.serviceWorker.addEventListener('message', (e: MessageEvent<{ type?: string; url?: string }>) => {
+    // A tapped notification's page, when the worker couldn't move this window itself: go there if it isn't already.
+    if (e.data?.type === 'open-url' && e.data.url) {
+      const to = new URL(e.data.url, location.href)
+      if (to.origin === location.origin && to.href !== location.href) location.assign(to.href)
+      return
+    }
     if (e.data?.type !== 'window-kind' || !e.ports[0]) return
     const installed =
       matchMedia('(display-mode: standalone)').matches ||
@@ -258,4 +264,20 @@ export function answerWindowKind() {
       (navigator as Navigator & { standalone?: boolean }).standalone === true
     e.ports[0].postMessage({ installed })
   })
+}
+
+export interface TapLog {
+  at: string
+  url: string
+  steps: string[]
+}
+
+/** What the last notification tap did (kept by the service worker, public/push-sw.js), or null if none yet. */
+export async function readTapLog(): Promise<TapLog | null> {
+  try {
+    const res = await (await caches.open('tap-log')).match('tap-log')
+    return res ? ((await res.json()) as TapLog) : null
+  } catch {
+    return null
+  }
 }

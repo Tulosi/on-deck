@@ -66,3 +66,9 @@ Agreed 2026-11-23. Built in groups, in this order. Decisions from the planning Q
   lost, including a one-click signed "Update now" in Admin with a copy-paste command as the fallback; see `docs/ADMIN-BUILD-PLAN.md` → At 1.0.
 - **Onboarding:** new-user onboarding through the features and account links (Plex, Steam, Seerr…, including
   Group F's import); a separate admin onboarding for self-hosting.
+- **Weekly email (side feature, parked Dec 13, 2026):** an opt-in Sunday-evening email: this past week (finished,
+  episodes watched with progress, new ratings and priorities, added, out this week) and the week ahead (releases and
+  airings). Offered in the setup guide's notifications step and switched on or off in Settings → Notifications.
+  Mock: `docs/mocks/weekly-digest.html` (sample data). Not built: it needs an outside SMTP provider (Admin → Email), which
+  most homelab installs won't have, and a weekly snapshot of episode progress and priorities (nothing logs those today).
+  Push and the in-app bell cover the same ground without email.

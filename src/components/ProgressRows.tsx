@@ -132,13 +132,13 @@ export function ProgressRows({ items, sort }: { items: UserItem[]; sort?: SortKe
   return (
     <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface">
       {items.map((item) => (
-        <ProgressRow key={item.id} item={item} sort={sort} />
+        <ProgressRow key={item.id} item={item} sort={sort} long={items.length > 60} />
       ))}
     </ul>
   )
 }
 
-function ProgressRow({ item: stored, sort }: { item: UserItem; sort?: SortKey }) {
+function ProgressRow({ item: stored, sort, long }: { item: UserItem; sort?: SortKey; long: boolean }) {
   const update = useUpdateItem()
   // A row that would offer Mark watched asks Plex itself whether it has the show (as the title page does). Seerr
   // says "processing" while a requested season is still arriving, so a show you watch on Plex could otherwise get
@@ -154,7 +154,12 @@ function ProgressRow({ item: stored, sort }: { item: UserItem; sort?: SortKey })
   // The value the list is sorted by, so the order inside a band can be read ("Steam 96%", "~14h to beat").
   const sorted = sort ? sortValueText(item, sort) : null
   return (
-    <li className="group relative grid grid-cols-[1rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 px-3 py-2.5 hover:bg-raised/50 sm:px-4 md:grid-cols-[1rem_minmax(0,1fr)_6.5rem_minmax(0,11rem)_7rem_5.5rem]">
+    <li
+      className={clsx(
+        long && 'cv-row',
+        'group relative grid grid-cols-[1rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 px-3 py-2.5 hover:bg-raised/50 sm:px-4 md:grid-cols-[1rem_minmax(0,1fr)_6.5rem_minmax(0,11rem)_7rem_5.5rem]',
+      )}
+    >
       <Icon className="size-4 text-faint" strokeWidth={1.75} />
 
       <div className="min-w-0">

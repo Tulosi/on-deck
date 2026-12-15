@@ -62,7 +62,7 @@ tappable, chunk-load failures auto-reload once.
     suffixes, but a public DNS name that resolves to a private address (or rebinding) passes. Low exposure on
     Supabase's network, but worth resolving and checking the IP before fetch, or running via an allowlist, and
     treating it as mandatory for the self-hosted container (where internal services are reachable).
-11. **Library renders every row.** 110 titles gives 2.4k DOM nodes, fine; at several hundred, list and cover grids
+11. **Library renders every row (partly done).** Cover grids already use `content-visibility` past 60 titles; the list view now does too (Dec 15). 110 titles gives 2.4k DOM nodes, fine; at several hundred, list and cover grids
     will cost real time on phones. React Compiler isn't on and only 1 `memo` exists. Fix when needed:
     `content-visibility: auto` on sections (cheap, one rule), then windowing for >500 titles.
 

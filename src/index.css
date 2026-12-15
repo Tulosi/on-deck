@@ -599,6 +599,12 @@ details[open]::details-content {
   contain-intrinsic-size: auto 320px;
 }
 
+/* Long list view: rows off screen aren't laid out or painted until they scroll near (57px tall until measured). */
+.cv-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 57px;
+}
+
 /* Books: the page slider (BookProgress). Filled up to --fill in the accent; a round thumb. */
 .page-range {
   appearance: none;

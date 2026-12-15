@@ -7,7 +7,7 @@ import { finalSeasonOf, pickSource, plexPatch, type PlexItemState } from '../../
 import { useAuth } from './auth'
 import { callFn, plexWatchKey, tmdbRef, useJellyfinStatus, usePlexStatus, type PlexWatch } from './integrations'
 import { useItems, useUpdateItem } from './library'
-import { isDue, markRun } from './checkTimes'
+import { CHECK_EVERY_MS, isDue, markRun } from './checkTimes'
 import type { UserItem } from '../types'
 
 /** An item's current state, in the shape the shared Plex rules take. */
@@ -33,6 +33,8 @@ function syncable(i: UserItem): boolean {
 }
 
 const PER_PASS = 6
+/** After a read fails (a server that's down), the next check is due this much later, not an hour later. */
+const RETRY_MS = 5 * 60_000
 const NEW_MS = 15 * 60_000
 /** Items already checked this session (the daily job covers the rest over time). */
 const checked = new Set<string>()
@@ -92,6 +94,7 @@ export function usePlexBackgroundSync() {
     running.current = true
 
     void (async () => {
+      let down = false
       try {
         for (const item of batch) {
           const ref = tmdbRef(item.title)!
@@ -110,11 +113,23 @@ export function usePlexBackgroundSync() {
               : null,
           ])
           const source = pickSource(item.watchSource, p, j)
+          // A server that didn't answer (null), with no other server having the title: leave the title as it is, and
+          // look again soon. (An answer of "not on this server" isn't a failure.)
+          if (!source && ((linked.plex && !p) || (linked.jellyfin && !j))) {
+            down = true
+            if (!forcing) checked.delete(item.id)
+            continue
+          }
           const w = source === 'jellyfin' ? j : source === 'plex' ? p : null
           const patch = plexPatch(plexStateOf(item), w)
           if (patch) await update(item, { ...patch, fromPlex: true }).catch(() => undefined)
         }
       } finally {
+        // Due again in RETRY_MS if anything couldn't be read (when due is true markRun above stamped it as just run).
+        if (down) {
+          markRun(user.id, 'plex', Date.now() - CHECK_EVERY_MS + RETRY_MS)
+          forcing = false // "Check now" doesn't keep hammering a server that isn't answering
+        }
         running.current = false
         if (forcing) setPass((n) => n + 1)
       }

@@ -34,7 +34,7 @@ export function MovieProgressSection({
     return (
       <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
         <span className="text-bad">
-          {sourceName} sync failed: {friendlyError(error)}
+          {sourceName} sync failed: {friendlyError(error)} Your saved status is unchanged.
         </span>
         <button type="button" onClick={onRefresh} disabled={loading} className={pillButton}>
           <RefreshCw className={clsx('size-3', loading && 'animate-spin')} /> Sync from {sourceName}

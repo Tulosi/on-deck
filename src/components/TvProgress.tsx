@@ -193,13 +193,13 @@ export function TvProgressSection({
     note = (
       <>
         <span className="text-bad">
-          {sourceName} sync failed: {friendlyError(error)}
+          {sourceName} sync failed: {friendlyError(error)} Your last saved progress is shown.
         </span>
         {syncButton}
       </>
     )
   } else if (watch?.configured && !watch.found && watch.reason === 'no_reachable_server') {
-    note = <>Couldn’t reach your Plex server {syncButton}</>
+    note = <>Couldn’t reach your Plex server. Your last saved progress is shown. {syncButton}</>
   } else if (!showPicker && checkingPlex) {
     note = 'Checking your watch history…'
   }
@@ -234,7 +234,7 @@ export function TvProgressSection({
           </div>
           {error ? (
             <p className="text-xs text-bad">
-              {sourceName} sync failed: {friendlyError(error)}
+              {sourceName} sync failed: {friendlyError(error)} Your last saved progress is shown.
             </p>
           ) : null}
         </>

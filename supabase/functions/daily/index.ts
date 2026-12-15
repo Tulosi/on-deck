@@ -218,6 +218,9 @@ async function syncPlex(db: ReturnType<typeof admin>, userId: string, hasTime: (
       break
     }
     const source = pickSource(r.watch_source, plexW, jellyW)
+    // A server that didn't answer, with no other server having the title: not checked. Leave it as it is and don't mark
+    // it checked, so the next run looks again.
+    if (!source && (plexW === null || jellyW === null)) continue
     const w = source === 'jellyfin' ? jellyW : source === 'plex' ? plexW : null
     const patch = plexPatch(
       {

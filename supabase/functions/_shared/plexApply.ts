@@ -15,6 +15,8 @@ export interface PlexWatchResult {
   configured?: boolean
   found?: boolean
   lastWatched?: { season: number; episode: number } | null
+  /** TV: how many episodes the server listed (0 = the list came back empty). */
+  plexEpisodes?: number
   /** TV: episode numbers on the server per season, and the ones watched there (older function versions: absent). */
   have?: Record<string, number[]>
   seen?: Record<string, number[]>
@@ -98,6 +100,9 @@ export function plexPatch(item: PlexItemState, w: PlexWatchResult | null | undef
 
   const target = w.lastWatched ?? null
   const cur = item.tvProgress
+  // A read with no episodes at all (a server that's still starting up, a half-answered request) says nothing about
+  // what you've watched: keep what's saved. A real "nothing watched" still lists the episodes, just all unwatched.
+  if (!target && cur && (w.plexEpisodes === 0 || (!!w.have && Object.keys(w.have).length === 0))) return null
   const same = (!target && !cur) || (!!target && !!cur && target.season === cur.season && target.episode === cur.episode)
   const ticks = syncedTicks(item, target, w)
   const newTicks = !!ticks && !sameTicks(ticks, item.episodeOverrides ?? {})

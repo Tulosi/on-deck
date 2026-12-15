@@ -9,6 +9,8 @@
 // then reads which episodes *this user* has watched (Plex keeps watch state per user). With more than one server
 // that has it, `server` (a Plex machine id, the title's "Track from" choice) picks which; otherwise your own
 // servers come first. `servers` lists every one that has it.
+// An outage (no server answers, or the episode list can't be read) is a 502 plex_unreachable, never an empty answer:
+// callers keep what they have saved.
 // Caller must be signed in. The Plex token never leaves the server.
 // Side effect: when Plex has a later "last watched" time than the library entry's last_activity_at, it's saved,
 // so Home's Continue reflects when you actually watched (not when the sync ran).
@@ -101,6 +103,8 @@ serve(async (req) => {
     }),
   )
   mark('search')
+  // No server answered at all: that's an outage, not "not on Plex" (an empty answer would read as "nothing watched").
+  if (!found.some(Boolean)) throw new HttpError(502, 'plex_unreachable')
   const hits = found.filter((f): f is { server: Server; uri: string; show: Json } => !!f?.show)
   if (found.some(Boolean)) later(stampSynced(user.id, 'plex'))
   // How long each step took (ms from the start), when asked for: for checking speed.
@@ -119,6 +123,8 @@ serve(async (req) => {
     if (isMovie) {
       // Fresh read: this user's view count / resume point (search results can be stale or partial).
       const full = await plexGet(uri, `/library/metadata/${show.ratingKey}`, server.token)
+      // The search hit can be stale or partial, so a failed fresh read is an outage, not a reason to guess.
+      if (!full) throw new HttpError(502, 'plex_unreachable')
       const m = full?.MediaContainer?.Metadata?.[0] ?? show
       const offset = Number(m.viewOffset ?? 0)
       const duration = Number(m.duration ?? 0)
@@ -139,6 +145,8 @@ serve(async (req) => {
     }
 
     const leaves = await plexGet(uri, `/library/metadata/${show.ratingKey}/allLeaves`, server.token)
+    // The episode list didn't come back: say so, rather than answer "nothing watched" from an empty list.
+    if (!leaves) throw new HttpError(502, 'plex_unreachable')
     const episodes = ((leaves?.MediaContainer?.Metadata ?? []) as Json[]).filter((e) => (e.parentIndex ?? 0) > 0)
     const watched = episodes.filter((e) => (e.viewCount ?? 0) > 0)
     noteActivity(episodes)

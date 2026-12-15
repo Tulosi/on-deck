@@ -8,6 +8,7 @@ import { readIntegration, writeIntegration } from '../supabase/functions/_shared
 import { createAccount, signupMode } from '../supabase/functions/_shared/people.ts'
 import { pushToUser } from '../supabase/functions/_shared/push.ts'
 import { HttpError } from '../supabase/functions/_shared/http.ts'
+import { saveTitle } from '../supabase/functions/_shared/titles.ts'
 
 /** A fake Supabase client that records each chained call and answers with `reply`. */
 function fakeClient(reply: (calls: string[]) => unknown = () => ({ data: null, error: null })) {
@@ -236,4 +237,29 @@ Deno.test('hosted store: people are listed with their disabled state, and failur
   assertEquals(await bad.accounts.person('u'), null)
   assertEquals(await bad.pushSubscriptions.count('u'), null)
   await bad.services.removeStatus('x') // best effort
+})
+
+Deno.test('titles: the hosted calls for saving and looking up, and a failed save is answered as title_save_failed', async () => {
+  const f = fakeClient(() => ({ data: { id: 't', ratings: { tmdb: 8 } }, error: null }))
+  const s = createSupabaseStore(() => f.client)
+  assertEquals(await s.titles.save({ source_id: '1' }), { id: 't', ratings: { tmdb: 8 } })
+  assertEquals(f.last(), 'from("titles").upsert({"source_id":"1"}, {"onConflict":"media_type,source,source_id"}).select().single()')
+  assertEquals(await s.titles.ratingsOf('movie', 'tmdb', '5'), { tmdb: 8 })
+  assertEquals(
+    f.last(),
+    'from("titles").select("ratings").eq("media_type", "movie").eq("source", "tmdb").eq("source_id", "5").maybeSingle()',
+  )
+  await s.titles.gameBySteamAppId('620')
+  assertEquals(
+    f.last(),
+    'from("titles").select().eq("media_type", "game").eq("source", "igdb").eq("external_ids->>steam_appid", "620").limit(1).maybeSingle()',
+  )
+  await s.titles.adoptAsIgdb('t', '99')
+  assertEquals(f.last(), 'from("titles").update({"source":"igdb","source_id":"99"}).eq("id", "t")')
+
+  recordingStore({ titles: { save: () => Promise.reject(new Error('db')) } })
+  const err = await assertRejects(() => saveTitle({}), HttpError)
+  assertEquals([err.message, err.status], ['title_save_failed', 500])
+  recordingStore({ titles: { save: (r: unknown) => Promise.resolve({ saved: r }) } })
+  assertEquals(await saveTitle({ a: 1 }), { saved: { a: 1 } })
 })

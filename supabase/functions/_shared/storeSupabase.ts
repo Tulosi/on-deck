@@ -8,6 +8,36 @@ const SYNC_COLUMNS: SyncColumn[] = ['plex_synced_at', 'jellyfin_synced_at', 'ste
 export function createSupabaseStore(client: () => SupabaseClient): ServerStore {
   return {
     titles: {
+      async save(row) {
+        const { data, error } = await client().from('titles').upsert(row, { onConflict: 'media_type,source,source_id' }).select().single()
+        if (error) throw error
+        return data
+      },
+      async ratingsOf(mediaType, source, sourceId) {
+        const { data } = await client()
+          .from('titles')
+          .select('ratings')
+          .eq('media_type', mediaType)
+          .eq('source', source)
+          .eq('source_id', sourceId)
+          .maybeSingle()
+        return data?.ratings ?? null
+      },
+      async gameBySteamAppId(appId) {
+        const { data } = await client()
+          .from('titles')
+          .select()
+          .eq('media_type', 'game')
+          .eq('source', 'igdb')
+          .eq('external_ids->>steam_appid', appId)
+          .limit(1)
+          .maybeSingle()
+        return data ?? null
+      },
+      async adoptAsIgdb(titleId, igdbId) {
+        const { error } = await client().from('titles').update({ source: 'igdb', source_id: igdbId }).eq('id', titleId)
+        if (error) console.error(error)
+      },
       async idBySource(mediaType, source, sourceId) {
         const { data } = await client()
           .from('titles')

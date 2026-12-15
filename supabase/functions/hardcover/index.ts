@@ -7,7 +7,8 @@
 //                                             author: { videos: [], similar } (nothing stored)
 // Hardcover's terms: server-side only, so the token never reaches the browser. Its token: HARDCOVER_TOKEN (Admin → Services, or the server secret)
 // (personal tokens expire — see docs/API-KEYS.md).
-import { admin, HttpError, json, requireUser, serve } from '../_shared/http.ts'
+import { HttpError, json, requireUser, serve } from '../_shared/http.ts'
+import { saveTitle } from '../_shared/titles.ts'
 import { key } from '../_shared/keys.ts'
 
 // deno-lint-ignore no-explicit-any
@@ -238,12 +239,7 @@ async function add(hardcoverId: number) {
     refreshed_at: nowIso,
   }
 
-  const { data: saved, error } = await admin().from('titles').upsert(row, { onConflict: 'media_type,source,source_id' }).select().single()
-  if (error) {
-    console.error(error)
-    throw new HttpError(500, 'title_save_failed')
-  }
-  return json({ title: saved })
+  return json({ title: await saveTitle(row) })
 }
 
 // ─── Matching imports (Goodreads, StoryGraph) ──────────────────────────────

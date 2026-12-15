@@ -33,6 +33,14 @@ export type SyncColumn = 'plex_synced_at' | 'jellyfin_synced_at' | 'steam_synced
 
 export interface ServerStore {
   titles: {
+    /** Saves a title (made if new, updated if its source reference is already there) and returns the saved row. Throws on failure. */
+    save(row: Row): Promise<Row>
+    /** The cached review scores of one title, or null. */
+    ratingsOf(mediaType: string, source: string, sourceId: string): Promise<Row | null>
+    /** The IGDB game saved with this Steam app id, or null. */
+    gameBySteamAppId(appId: string): Promise<Row | null>
+    /** A game saved from Steam alone becomes this IGDB game (same row). Failures are logged, not thrown. */
+    adoptAsIgdb(titleId: string, igdbId: string): Promise<void>
     /** The id of the title with this source reference, or null. */
     idBySource(mediaType: string, source: string, sourceId: string): Promise<string | null>
   }

@@ -17,7 +17,9 @@
 //                                                               guide and the empty Home; kept for a day
 // The caller then creates their own user_items row (RLS-protected) pointing at that title.
 // Requires secret: TMDB_READ_TOKEN. Caller must be signed in.
-import { admin, HttpError, json, requireUser, serve } from '../_shared/http.ts'
+import { HttpError, json, requireUser, serve } from '../_shared/http.ts'
+import { store } from '../_shared/store.ts'
+import { saveTitle } from '../_shared/titles.ts'
 import { cachedScores, fetchScores, scoresAreFresh } from '../_shared/scores.ts'
 import { toProviders, watchProviders } from '../_shared/providers.ts'
 import { key } from '../_shared/keys.ts'
@@ -158,16 +160,10 @@ async function add(tmdbId: number, mediaType: MediaType) {
 
   // Review scores: reuse cached ones if recent, otherwise ask MDBList (OMDb as fallback).
   const imdbId = d.external_ids?.imdb_id ?? d.imdb_id ?? null
-  const { data: existing } = await admin()
-    .from('titles')
-    .select('ratings')
-    .eq('media_type', mediaType)
-    .eq('source', 'tmdb')
-    .eq('source_id', String(d.id))
-    .maybeSingle()
-  const scores = scoresAreFresh(existing?.ratings)
-    ? cachedScores(existing!.ratings)
-    : { ...(existing?.ratings ? cachedScores(existing.ratings) : {}), ...(await fetchScores(d.id, mediaType, imdbId)) }
+  const existing = await store().titles.ratingsOf(mediaType, 'tmdb', String(d.id))
+  const scores = scoresAreFresh(existing)
+    ? cachedScores(existing!)
+    : { ...(existing ? cachedScores(existing) : {}), ...(await fetchScores(d.id, mediaType, imdbId)) }
 
   const row = {
     media_type: mediaType,
@@ -195,12 +191,7 @@ async function add(tmdbId: number, mediaType: MediaType) {
     refreshed_at: new Date().toISOString(),
   }
 
-  const { data, error } = await admin().from('titles').upsert(row, { onConflict: 'media_type,source,source_id' }).select().single()
-  if (error) {
-    console.error(error)
-    throw new HttpError(500, 'title_save_failed')
-  }
-  return json({ title: data })
+  return json({ title: await saveTitle(row) })
 }
 
 // ─── Trailers and "More like this" ─────────────────────────────────────────

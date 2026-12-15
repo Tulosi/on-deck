@@ -4,7 +4,7 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { MediaType } from '../types'
 import { useAuth } from './auth'
-import { supabase } from './supabase'
+import { data } from './data'
 import { useItems } from './library'
 import { useMustChangePassword } from '../components/NewPasswordGate'
 
@@ -49,13 +49,17 @@ export function useOnboarding() {
   const { user } = useAuth()
   return useQuery({
     queryKey: ['onboarding', user?.id],
-    enabled: !!user && !!supabase,
+    enabled: !!user && !!data,
     // Read again now and then, so progress made on another device turns up here.
     staleTime: 5 * 60_000,
     queryFn: async () => {
-      const { data, error } = await supabase!.from('profiles').select('onboarding').eq('user_id', user!.id).maybeSingle()
-      if (error) return { available: false, data: null }
-      const o = data?.onboarding as Partial<Onboarding> | null
+      let row: Record<string, unknown> | null
+      try {
+        row = await data!.profile.read(user!.id, 'onboarding')
+      } catch {
+        return { available: false, data: null }
+      }
+      const o = row?.onboarding as Partial<Onboarding> | null
       return { available: true, data: o ? { ...freshOnboarding(), ...o } : null }
     },
   })
@@ -77,8 +81,7 @@ export function useSaveOnboarding() {
       queryClient.setQueryData(key, { available: true, data: { ...freshOnboarding(), ...shown?.data, ...patch } })
       const write = writes.then(async () => {
         const latest = queryClient.getQueryData<{ available: boolean; data: Onboarding | null }>(key)?.data
-        const { error } = await supabase!.from('profiles').update({ onboarding: latest }).eq('user_id', userId!)
-        if (error) throw error
+        await data!.profile.update(userId!, { onboarding: latest })
       })
       writes = write.catch(() => undefined)
       try {

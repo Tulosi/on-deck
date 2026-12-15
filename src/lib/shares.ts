@@ -1,7 +1,8 @@
 // Read-only share links (table `share_links`; the public page is /s/:token, read via get_shared_list()).
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from './auth'
-import { supabase } from './supabase'
+import { data } from './data'
+import type { ShareLinkRow } from './data/types'
 import { undoable } from './toast'
 import type { MediaType } from '../types'
 
@@ -35,28 +36,24 @@ const sameScope = (l: ShareLink, s: ShareScope) =>
   (l.collectionId ?? null) === (s.collectionId ?? null) &&
   (l.view ?? null) === (s.view ?? null)
 
+const toShareLink = (r: ShareLinkRow): ShareLink => ({
+  id: r.id,
+  token: r.token,
+  mediaType: (r.media_type as MediaType | null) ?? null,
+  collectionId: r.collection_id ?? null,
+  view: r.view ?? null,
+  expiresAt: r.expires_at ?? null,
+  createdAt: r.created_at,
+})
+
 /** Your active (not turned off) links. */
 export function useShareLinks() {
   const { user } = useAuth()
   return useQuery({
     queryKey: key(user?.id),
-    enabled: !!user && !!supabase,
+    enabled: !!user && !!data,
     queryFn: async (): Promise<ShareLink[]> => {
-      const { data, error } = await supabase!
-        .from('share_links')
-        .select('id, token, media_type, collection_id, view, expires_at, created_at')
-        .is('revoked_at', null)
-        .order('created_at', { ascending: false })
-      if (error) throw error
-      return (data ?? []).map((r) => ({
-        id: r.id as string,
-        token: r.token as string,
-        mediaType: (r.media_type as MediaType | null) ?? null,
-        collectionId: (r.collection_id as string | null) ?? null,
-        view: (r.view as string | null) ?? null,
-        expiresAt: (r.expires_at as string | null) ?? null,
-        createdAt: r.created_at as string,
-      }))
+      return (await data!.shares.active()).map(toShareLink)
     },
   })
 }
@@ -73,25 +70,16 @@ export function useShareActions() {
       if (existing) {
         // Sharing again brings an expired link back, at the same address.
         if (!isExpired(existing)) return existing
-        const { error } = await supabase!.from('share_links').update({ expires_at: null }).eq('id', existing.id)
-        if (error) throw error
+        await data!.shares.setExpiry(existing.id, null)
         return { ...existing, expiresAt: null }
       }
-      const { data, error } = await supabase!
-        .from('share_links')
-        .insert({ media_type: scope.mediaType ?? null, collection_id: scope.collectionId ?? null, view: scope.view ?? null })
-        .select('id, token, media_type, collection_id, view, expires_at, created_at')
-        .single()
-      if (error) throw error
-      return {
-        id: data.id,
-        token: data.token,
-        mediaType: data.media_type ?? null,
-        collectionId: data.collection_id ?? null,
-        view: data.view ?? null,
-        expiresAt: data.expires_at ?? null,
-        createdAt: data.created_at,
-      }
+      return toShareLink(
+        await data!.shares.create({
+          mediaType: scope.mediaType ?? null,
+          collectionId: scope.collectionId ?? null,
+          view: scope.view ?? null,
+        }),
+      )
     },
     onSettled: refresh,
   })
@@ -99,8 +87,7 @@ export function useShareActions() {
   /** Turns a link off for good (anyone opening it sees "This link doesn't work"). */
   const revoke = useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase!.from('share_links').update({ revoked_at: new Date().toISOString() }).eq('id', id)
-      if (error) throw error
+      await data!.shares.revoke(id)
     },
     onMutate: (id) => queryClient.setQueryData<ShareLink[]>(key(user?.id), (l) => (l ?? []).filter((x) => x.id !== id)),
     onSettled: refresh,
@@ -112,8 +99,7 @@ export function useShareActions() {
       message: `Turned off the link to “${label}”`,
       hide: () => queryClient.setQueryData<ShareLink[]>(key(user?.id), (l) => (l ?? []).filter((x) => x.id !== id)),
       commit: async () => {
-        const { error } = await supabase!.from('share_links').update({ revoked_at: new Date().toISOString() }).eq('id', id)
-        if (error) throw error
+        await data!.shares.revoke(id)
         await refresh()
       },
       restore: () => void refresh(),
@@ -124,8 +110,7 @@ export function useShareActions() {
   const setExpiry = useMutation({
     mutationFn: async ({ id, days }: { id: string; days: number | null }) => {
       const expires_at = days ? new Date(Date.now() + days * 86_400_000).toISOString() : null
-      const { error } = await supabase!.from('share_links').update({ expires_at }).eq('id', id)
-      if (error) throw error
+      await data!.shares.setExpiry(id, expires_at)
     },
     onSettled: refresh,
   })

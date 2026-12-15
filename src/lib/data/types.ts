@@ -31,11 +31,60 @@ export interface NotificationsStore {
 }
 
 export interface ProfileStore {
+  /** The named columns of this person's profile (comma separated), or null when there's no profile row. */
+  read(userId: string, columns: string): Promise<Record<string, unknown> | null>
+  /** Saves these columns on this person's profile. */
+  update(userId: string, patch: Record<string, unknown>): Promise<void>
   /** Saves the time zone only when it differs from the saved one (or none is saved). */
   setTimezoneIfChanged(userId: string, timezone: string): Promise<void>
+}
+
+export interface ShareLinkRow {
+  id: string
+  token: string
+  media_type: string | null
+  collection_id: string | null
+  view: string | null
+  expires_at: string | null
+  created_at: string
+}
+
+export interface SharesStore {
+  /** Links that haven't been turned off, newest first. */
+  active(): Promise<ShareLinkRow[]>
+  create(scope: { mediaType: string | null; collectionId: string | null; view: string | null }): Promise<ShareLinkRow>
+  /** null = the link never expires. */
+  setExpiry(id: string, expiresAt: string | null): Promise<void>
+  /** Turns the link off for good. */
+  revoke(id: string): Promise<void>
+}
+
+export interface CollectionRow {
+  id: string
+  name: string
+  description: string | null
+  rules: string | null
+  created_at: string
+  collection_items: { user_item_id: string; position: number; added_at: string }[]
+}
+
+export interface CollectionsStore {
+  /** Oldest first, each with its titles. */
+  list(): Promise<CollectionRow[]>
+  create(input: { name: string; description: string | null; rules: string | null }): Promise<{ id: string }>
+  update(id: string, patch: { name?: string; description?: string | null; rules?: string }): Promise<void>
+  remove(id: string): Promise<void>
+  /** Adds a library item at `position`; one already in the collection is left as it is. */
+  addItem(collectionId: string, itemId: string, position: number): Promise<void>
+  removeItem(collectionId: string, itemId: string): Promise<void>
+  setPosition(collectionId: string, itemId: string, position: number): Promise<void>
+  /** Replaces every title in the collection with these, in this order (smart collections). */
+  replaceItems(collectionId: string, itemIds: string[]): Promise<void>
 }
 
 export interface DataLayer {
   notifications: NotificationsStore
   profile: ProfileStore
+  shares: SharesStore
+  collections: CollectionsStore
 }

@@ -7,6 +7,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Loader2 } from 'lucide-react'
 import { useAuth } from '../lib/auth'
 import { useSignOut } from '../lib/signOut'
+import { data } from '../lib/data'
 import { supabase } from '../lib/supabase'
 import { plainError } from '../lib/errors'
 import { passwordProblem } from '../lib/password'
@@ -20,16 +21,15 @@ export function useMustChangePassword() {
   const { user } = useAuth()
   const q = useQuery({
     queryKey: [KEY, user?.id],
-    enabled: !!user && !!supabase,
+    enabled: !!user && !!data,
     queryFn: async (): Promise<Flag> => {
-      const { data, error } = await supabase!
-        .from('profiles')
-        .select('must_change_password, password_problem')
-        .eq('user_id', user!.id)
-        .maybeSingle()
       // Before the migrations (no such columns) or offline: don't block anyone.
-      if (error) return { must: false, problem: null }
-      return { must: !!data?.must_change_password, problem: (data?.password_problem as string | null) ?? null }
+      try {
+        const row = await data!.profile.read(user!.id, 'must_change_password, password_problem')
+        return { must: !!row?.must_change_password, problem: (row?.password_problem as string | null) ?? null }
+      } catch {
+        return { must: false, problem: null }
+      }
     },
   })
   return { ...q, data: q.data?.must }
@@ -43,8 +43,7 @@ export const passwordChosen = (queryClient: ReturnType<typeof useQueryClient>) =
  * breach), ask for a new one before carrying on. Runs in the background so signing in isn't held up.
  */
 export async function flagWeakPassword(userId: string, problem: string) {
-  const { error } = await supabase!.from('profiles').update({ must_change_password: true, password_problem: problem }).eq('user_id', userId)
-  if (error) throw error
+  await data!.profile.update(userId, { must_change_password: true, password_problem: problem })
 }
 
 export function NewPasswordGate({ children }: { children: ReactNode }) {

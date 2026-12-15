@@ -5,6 +5,7 @@ import { useAuth } from './auth'
 import { functionError, refreshAvailability, refreshPrices } from './titleSources'
 import { pickSource, type WatchSource } from '../../supabase/functions/_shared/plexApply.ts'
 import { jfName, setJfProduct, type JfProduct } from './jfName'
+import { data } from './data'
 import { supabase } from './supabase'
 
 export async function callFn<T>(name: string, body: Record<string, unknown>, signal?: AbortSignal): Promise<T> {
@@ -150,15 +151,12 @@ export function useProfile() {
     queryKey: ['profile', user?.id],
     enabled: !!user && !!supabase,
     queryFn: async () => {
-      const { data, error } = await supabase!
-        .from('profiles')
-        .select(
-          'country_code, currency, seerr_url, streaming_services, card_chips, steam_id, steam_name, steam_sync, gog_username, gog_sync, alert_settings, nav_layout, daily_checked_at, timezone, plex_synced_at, jellyfin_synced_at, steam_synced_at, gog_synced_at',
-        )
-        .eq('user_id', user!.id)
-        .single()
-      if (error) throw error
-      return data as Profile
+      const row = await data!.profile.read(
+        user!.id,
+        'country_code, currency, seerr_url, streaming_services, card_chips, steam_id, steam_name, steam_sync, gog_username, gog_sync, alert_settings, nav_layout, daily_checked_at, timezone, plex_synced_at, jellyfin_synced_at, steam_synced_at, gog_synced_at',
+      )
+      if (!row) throw new Error('profile_not_found')
+      return row as unknown as Profile
     },
   })
 }
@@ -208,8 +206,7 @@ export function useUpdateProfile() {
     const key = ['profile', user?.id]
     queryClient.setQueryData<Profile>(key, (p) => (p ? { ...p, ...patch } : p))
     const write = profileWrites.then(async () => {
-      const { error } = await supabase!.from('profiles').update(patch).eq('user_id', user!.id)
-      if (error) throw error
+      await data!.profile.update(user!.id, patch)
     })
     profileWrites = write.catch(() => undefined)
     try {

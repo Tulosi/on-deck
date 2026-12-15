@@ -7,7 +7,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from './auth'
 import { useNotifications, type Notification } from './notifications'
 import { episodeCode, todayIso } from './release'
-import { supabase } from './supabase'
+import { data } from './data'
 import { toast, undoable } from './toast'
 import type { UserItem } from '../types'
 
@@ -63,18 +63,13 @@ export function useNewSince(): {
   const queryKey = ['new-cleared', user?.id ?? null]
   const q = useQuery({
     queryKey,
-    enabled: !!user && !!supabase,
+    enabled: !!user && !!data,
     staleTime: 0,
     refetchOnWindowFocus: true,
     queryFn: async (): Promise<Seen> => {
       // last_seen_home_at now means "row cleared at".
-      const { data, error } = await supabase!
-        .from('profiles')
-        .select('last_seen_home_at, new_dismissed')
-        .eq('user_id', user!.id)
-        .maybeSingle()
-      if (error) throw error
-      return { cleared: (data?.last_seen_home_at as string | null) ?? null, dismissed: (data?.new_dismissed as Dismissed | null) ?? {} }
+      const row = await data!.profile.read(user!.id, 'last_seen_home_at, new_dismissed')
+      return { cleared: (row?.last_seen_home_at as string | null) ?? null, dismissed: (row?.new_dismissed as Dismissed | null) ?? {} }
     },
   })
   const current = () => queryClient.getQueryData<Seen>(queryKey) ?? { cleared: null, dismissed: {} }
@@ -86,9 +81,10 @@ export function useNewSince(): {
       // A read already on its way would put the old time back.
       await queryClient.cancelQueries({ queryKey })
       queryClient.setQueryData<Seen>(queryKey, { ...current(), cleared: at })
-      if (!user || !supabase) return
-      const { error } = await supabase.from('profiles').update({ last_seen_home_at: at }).eq('user_id', user.id)
-      if (error) {
+      if (!user || !data) return
+      try {
+        await data.profile.update(user.id, { last_seen_home_at: at })
+      } catch {
         queryClient.setQueryData<Seen>(queryKey, { ...current(), cleared: prev.cleared })
         toast({ message: 'Couldn’t clear New for you. Try again.', tone: 'error' })
       }
@@ -107,13 +103,11 @@ export function useNewSince(): {
         set((d) => ({ ...d, [item.id]: at }))
       },
       commit: async () => {
-        if (!user || !supabase) return
+        if (!user || !data) return
         // Merge into what's saved now, so a dismissal from another device (or one still waiting on its Undo) isn't lost.
-        const { data, error } = await supabase.from('profiles').select('new_dismissed').eq('user_id', user.id).maybeSingle()
-        if (error) throw error
-        const next = prune({ ...((data?.new_dismissed as Dismissed | null) ?? {}), [item.id]: at })
-        const { error: e2 } = await supabase.from('profiles').update({ new_dismissed: next }).eq('user_id', user.id)
-        if (e2) throw e2
+        const row = await data.profile.read(user.id, 'new_dismissed')
+        const next = prune({ ...((row?.new_dismissed as Dismissed | null) ?? {}), [item.id]: at })
+        await data.profile.update(user.id, { new_dismissed: next })
       },
       restore: () =>
         set((d) => {
@@ -127,7 +121,7 @@ export function useNewSince(): {
   return {
     since: loaded ? sinceFrom(q.data?.cleared ?? null) : null,
     // Nothing to wait for signed out.
-    loaded: loaded || !user || !supabase,
+    loaded: loaded || !user || !data,
     cleared: q.data?.cleared ?? null,
     dismissed: q.data?.dismissed ?? {},
     clear,

@@ -3,6 +3,7 @@ import clsx from 'clsx'
 import { AlertTriangle, Check, CircleDashed, Loader2, RefreshCw, X } from 'lucide-react'
 import { useAuth } from '../lib/auth'
 import { callFn, useProfile } from '../lib/integrations'
+import { data } from '../lib/data'
 import { supabase } from '../lib/supabase'
 import { BoneText } from './Skeleton'
 
@@ -85,7 +86,7 @@ export function StatusPanel() {
         return ((data?.[0] as Record<string, string> | undefined)?.[col] as string | undefined) ?? null
       }
       const [availability, plex] = await Promise.all([latest('user_availability', 'checked_at'), latest('user_items', 'plex_checked_at')])
-      const { data: d } = await supabase!.from('profiles').select('daily_checked_at').eq('user_id', user!.id).maybeSingle()
+      const d = await data!.profile.read(user!.id, 'daily_checked_at').catch(() => null)
       return { availability, plex, daily: (d?.daily_checked_at as string | null) ?? null }
     },
   })

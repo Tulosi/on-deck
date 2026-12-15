@@ -3,7 +3,7 @@
 // row; anything new (you play or watch it, another episode is dated, the price drops) brings it back by itself.
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from './auth'
-import { supabase } from './supabase'
+import { data } from './data'
 import { undoable } from './toast'
 import type { UserItem } from '../types'
 
@@ -34,13 +34,12 @@ export function useHomeDismissed() {
   const queryKey = ['home-dismissed', user?.id ?? null]
   const q = useQuery({
     queryKey,
-    enabled: !!user && !!supabase,
+    enabled: !!user && !!data,
     refetchOnWindowFocus: true,
     staleTime: 60_000,
     queryFn: async (): Promise<Dismissed> => {
-      const { data, error } = await supabase!.from('profiles').select('home_dismissed').eq('user_id', user!.id).maybeSingle()
-      if (error) throw error
-      return (data?.home_dismissed as Dismissed | null) ?? {}
+      const row = await data!.profile.read(user!.id, 'home_dismissed')
+      return (row?.home_dismissed as Dismissed | null) ?? {}
     },
   })
   const dismissed = q.data ?? {}
@@ -59,13 +58,11 @@ export function useHomeDismissed() {
         set((d) => ({ ...d, [k]: entry }))
       },
       commit: async () => {
-        if (!user || !supabase) return
+        if (!user || !data) return
         // Merge into what's saved now, so a dismissal from another device (or one still waiting on its Undo) isn't lost.
-        const { data, error } = await supabase.from('profiles').select('home_dismissed').eq('user_id', user.id).maybeSingle()
-        if (error) throw error
-        const next = prune({ ...((data?.home_dismissed as Dismissed | null) ?? {}), [k]: entry })
-        const { error: e2 } = await supabase.from('profiles').update({ home_dismissed: next }).eq('user_id', user.id)
-        if (e2) throw e2
+        const row = await data.profile.read(user.id, 'home_dismissed')
+        const next = prune({ ...((row?.home_dismissed as Dismissed | null) ?? {}), [k]: entry })
+        await data.profile.update(user.id, { home_dismissed: next })
       },
       restore: () =>
         set((d) => {
@@ -77,6 +74,6 @@ export function useHomeDismissed() {
 
   // Known yet? Until it is, the rows would draw dismissed titles and then drop them. Signed out there's nothing to
   // wait for; a failed read hides nothing rather than holding Home back.
-  const loaded = !user || !supabase || q.data !== undefined || q.isError
+  const loaded = !user || !data || q.data !== undefined || q.isError
   return { hidden, dismiss, loaded }
 }

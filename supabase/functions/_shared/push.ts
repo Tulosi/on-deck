@@ -1,5 +1,5 @@
 // Sends Web Push messages to all of a user's devices (push_subscriptions), and cleans up dead subscriptions.
-import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
+import { store } from './store.ts'
 import { sendPush, type VapidKeys } from './webpush.ts'
 
 export interface PushMessage {
@@ -29,18 +29,18 @@ export function vapidKeys(): VapidKeys | null {
 }
 
 /** Sends each message to each of the user's devices. Returns how many deliveries the push services accepted. */
-export async function pushToUser(db: SupabaseClient, userId: string, messages: PushMessage[]): Promise<{ sent: number; devices: number }> {
+export async function pushToUser(userId: string, messages: PushMessage[]): Promise<{ sent: number; devices: number }> {
   const keys = vapidKeys()
   if (!keys || messages.length === 0) return { sent: 0, devices: 0 }
-  const { data: subs } = await db.from('push_subscriptions').select('id, endpoint, p256dh, auth').eq('user_id', userId)
+  const subs = await store().pushSubscriptions.forUser(userId)
   let sent = 0
-  for (const s of subs ?? []) {
+  for (const s of subs) {
     let delivered = false
     for (const m of messages) {
       try {
         const r = await sendPush({ endpoint: s.endpoint, p256dh: s.p256dh, auth: s.auth }, m, keys)
         if (r.gone) {
-          await db.from('push_subscriptions').delete().eq('id', s.id)
+          await store().pushSubscriptions.remove(s.id)
           break
         }
         if (r.status >= 200 && r.status < 300) {
@@ -53,7 +53,7 @@ export async function pushToUser(db: SupabaseClient, userId: string, messages: P
         console.warn('push failed', String(err))
       }
     }
-    if (delivered) await db.from('push_subscriptions').update({ last_push_at: new Date().toISOString() }).eq('id', s.id)
+    if (delivered) await store().pushSubscriptions.markPushed(s.id, new Date().toISOString())
   }
-  return { sent, devices: (subs ?? []).length }
+  return { sent, devices: subs.length }
 }

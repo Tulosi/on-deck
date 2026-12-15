@@ -585,7 +585,7 @@ serve(async (req) => {
             tag: 'on-deck-more',
           })
         }
-        const r = await pushToUser(db, userId, messages)
+        const r = await pushToUser(userId, messages)
         pushesSent += r.sent
       }
     }

@@ -61,7 +61,7 @@ serve(async (req) => {
 
   if (body?.action !== 'test') throw new HttpError(400, 'unknown_action')
   if (!vapidKeys()) throw new HttpError(500, 'push_not_configured')
-  const result = await pushToUser(admin(), user.id, [
+  const result = await pushToUser(user.id, [
     { title: 'On Deck', body: 'Push notifications are working on this device.', url: '', tag: 'on-deck-test' },
   ])
   return json(result)

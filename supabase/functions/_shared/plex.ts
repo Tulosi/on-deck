@@ -1,6 +1,7 @@
 // Plex account linking + the per-user integration settings (Plex token, Seerr URL).
 // The Plex token is kept in Supabase Vault (see integrations.ts), read only by the functions: it never reaches a browser.
-import { admin, HttpError } from './http.ts'
+import { HttpError } from './http.ts'
+import { store } from './store.ts'
 import { isPrivateIp } from './netAddr.ts'
 import { readIntegration } from './integrations.ts'
 
@@ -22,9 +23,9 @@ export interface Integration {
 }
 
 export async function loadIntegration(userId: string): Promise<Integration> {
-  const [integ, { data: profile }] = await Promise.all([
+  const [integ, profile] = await Promise.all([
     readIntegration(userId, 'plex_token, plex_username'),
-    admin().from('profiles').select('seerr_url').eq('user_id', userId).maybeSingle(),
+    store().profiles.read(userId, 'seerr_url'),
   ])
   return {
     plexToken: integ?.plex_token ?? null,

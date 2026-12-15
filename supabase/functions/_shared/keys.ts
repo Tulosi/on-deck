@@ -1,7 +1,8 @@
 // Service keys (TMDB, IGDB, Hardcover, scores, prices, Steam): the key saved in Admin → Services if there is one,
 // otherwise the server secret of the same name (how keys were set before, and how TMDB's built-in key is set).
 // Saved keys are read once and kept for 5 minutes, so a key saved in Admin reaches every part within 5 minutes.
-import { admin, HttpError } from './http.ts'
+import { HttpError } from './http.ts'
+import { store } from './store.ts'
 import { decrypt } from './admin/crypto.ts'
 
 export const KEY_NAMES = [
@@ -35,11 +36,15 @@ let saved: { at: number; values: Partial<Record<KeyName, string>> } | null = nul
 let loading: Promise<Partial<Record<KeyName, string>>> | null = null
 
 async function loadSaved(): Promise<Partial<Record<KeyName, string>>> {
-  const { data, error } = await admin().from('app_secrets').select('name, ciphertext, iv')
-  // Table missing (before the migration) or unreadable: fall back to the server secrets.
-  if (error) return {}
+  let rows: { name: string; ciphertext: string; iv: string }[]
+  try {
+    rows = await store().appSecrets.list()
+  } catch {
+    // Table missing (before the migration) or unreadable: fall back to the server secrets.
+    return {}
+  }
   const values: Partial<Record<KeyName, string>> = {}
-  for (const row of data ?? []) {
+  for (const row of rows) {
     try {
       values[row.name as KeyName] = await decrypt(row.ciphertext, row.iv)
     } catch (err) {

@@ -18,7 +18,8 @@
 //   TV:    top 20 shows watched within 2 years (by episodes watched)
 //   Movies: top 20 watched within 2 years, by rating: Plex's IMDb rating when the server stores it, else TMDB's
 //           audience score (many Plex setups don't store IMDb ratings)
-import { admin, HttpError, json, requireUser, serve } from '../_shared/http.ts'
+import { HttpError, json, requireUser, serve } from '../_shared/http.ts'
+import { store } from '../_shared/store.ts'
 import { GOG_SOURCE, igdbForStore, STEAM_SOURCE } from '../_shared/igdb.ts'
 import { gogLibrary } from '../_shared/gog.ts'
 import { readIntegration } from '../_shared/integrations.ts'
@@ -70,12 +71,9 @@ const monthYear = (ms: number) => new Date(ms).toLocaleDateString('en-US', { mon
  * game saved from Steam alone (before IGDB linked it) still counts when the same game turns up through IGDB.
  */
 async function libraryKeys(userId: string): Promise<Set<string>> {
-  const { data } = await admin()
-    .from('user_items')
-    .select('title:titles(media_type, source, source_id, external_ids)')
-    .eq('user_id', userId)
+  const data = await store().items.libraryTitles(userId)
   const out = new Set<string>()
-  for (const r of (data ?? []) as unknown as Json[]) {
+  for (const r of data as Json[]) {
     out.add(`${r.title?.media_type}:${r.title?.source}:${r.title?.source_id}`)
     if (r.title?.external_ids?.steam_appid) out.add(`steam:${r.title.external_ids.steam_appid}`)
     if (r.title?.external_ids?.gog_id) out.add(`gog:${r.title.external_ids.gog_id}`)
@@ -84,8 +82,7 @@ async function libraryKeys(userId: string): Promise<Set<string>> {
 }
 
 async function skippedKeys(userId: string): Promise<Set<string>> {
-  const { data } = await admin().from('import_skips').select('key').eq('user_id', userId)
-  return new Set(((data ?? []) as Json[]).map((r) => r.key as string))
+  return new Set(await store().importSkips.keys(userId))
 }
 
 // ─── Steam ─────────────────────────────────────────────────────────────────
@@ -179,8 +176,7 @@ async function steamCandidates(steamId: string) {
 // ─── Ongoing Steam sync ────────────────────────────────────────────────────
 
 async function steamNew(userId: string) {
-  const db = admin()
-  const { data: p } = await db.from('profiles').select('steam_id, steam_sync, steam_seen_appids').eq('user_id', userId).maybeSingle()
+  const p = await store().profiles.read(userId, 'steam_id, steam_sync, steam_seen_appids')
   if (!p?.steam_id || !p.steam_sync) return { candidates: [] }
   const owned = await getJson(
     `https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/?key=${await key('STEAM_API_KEY')}&steamid=${p.steam_id}&include_played_free_games=1&include_appinfo=0`,
@@ -193,10 +189,9 @@ async function steamNew(userId: string) {
   }))
   // First check since sync was switched on: everything owned now is the baseline.
   if (!Array.isArray(p.steam_seen_appids)) {
-    await db
-      .from('profiles')
-      .update({ steam_seen_appids: games.map((g) => g.appid) })
-      .eq('user_id', userId)
+    await store()
+      .profiles.update(userId, { steam_seen_appids: games.map((g) => g.appid) })
+      .catch(() => {})
     return { candidates: [] }
   }
   const seen = new Set(p.steam_seen_appids as string[])
@@ -233,10 +228,11 @@ async function steamNew(userId: string) {
 }
 
 async function markSteamSeen(userId: string, appids: string[]) {
-  const db = admin()
-  const { data: p } = await db.from('profiles').select('steam_seen_appids').eq('user_id', userId).maybeSingle()
+  const p = await store().profiles.read(userId, 'steam_seen_appids')
   const next = [...new Set([...((p?.steam_seen_appids as string[] | null) ?? []), ...appids])]
-  await db.from('profiles').update({ steam_seen_appids: next }).eq('user_id', userId)
+  await store()
+    .profiles.update(userId, { steam_seen_appids: next })
+    .catch(() => {})
 }
 
 // ─── GOG ───────────────────────────────────────────────────────────────────
@@ -289,18 +285,16 @@ async function gogCandidates(username: string) {
 }
 
 async function gogNew(userId: string) {
-  const db = admin()
-  const { data: p } = await db.from('profiles').select('gog_username, gog_sync, gog_seen_ids').eq('user_id', userId).maybeSingle()
+  const p = await store().profiles.read(userId, 'gog_username, gog_sync, gog_seen_ids')
   if (!p?.gog_username || !p.gog_sync) return { candidates: [] }
   const lib = await gogLibrary(p.gog_username)
   if (!lib.ok) return { candidates: [], ...(lib.reason === 'private' ? { note: 'private' as const } : {}) }
   const games = [...lib.games.values()]
   // First check since sync was switched on: everything owned now is the baseline.
   if (!Array.isArray(p.gog_seen_ids)) {
-    await db
-      .from('profiles')
-      .update({ gog_seen_ids: games.map((g) => g.id) })
-      .eq('user_id', userId)
+    await store()
+      .profiles.update(userId, { gog_seen_ids: games.map((g) => g.id) })
+      .catch(() => {})
     return { candidates: [] }
   }
   const seen = new Set(p.gog_seen_ids as string[])
@@ -343,10 +337,11 @@ async function gogNew(userId: string) {
 }
 
 async function markGogSeen(userId: string, ids: string[]) {
-  const db = admin()
-  const { data: p } = await db.from('profiles').select('gog_seen_ids').eq('user_id', userId).maybeSingle()
+  const p = await store().profiles.read(userId, 'gog_seen_ids')
   const next = [...new Set([...((p?.gog_seen_ids as string[] | null) ?? []), ...ids])]
-  await db.from('profiles').update({ gog_seen_ids: next }).eq('user_id', userId)
+  await store()
+    .profiles.update(userId, { gog_seen_ids: next })
+    .catch(() => {})
 }
 
 // ─── Plex ──────────────────────────────────────────────────────────────────
@@ -617,12 +612,12 @@ serve(async (req) => {
   const user = await requireUser(req)
   const body = (await req.json().catch(() => null)) as Json | null
   if (body?.action === 'steam') {
-    const { data: profile } = await admin().from('profiles').select('steam_id').eq('user_id', user.id).maybeSingle()
+    const profile = await store().profiles.read(user.id, 'steam_id')
     if (!profile?.steam_id) return json({ candidates: [], note: 'not_linked' })
     return json(await steamCandidates(profile.steam_id))
   }
   if (body?.action === 'gog') {
-    const { data: profile } = await admin().from('profiles').select('gog_username').eq('user_id', user.id).maybeSingle()
+    const profile = await store().profiles.read(user.id, 'gog_username')
     if (!profile?.gog_username) return json({ candidates: [], note: 'not_linked' })
     return json(await gogCandidates(profile.gog_username))
   }

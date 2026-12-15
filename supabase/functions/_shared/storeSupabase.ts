@@ -8,6 +8,17 @@ const SYNC_COLUMNS: SyncColumn[] = ['plex_synced_at', 'jellyfin_synced_at', 'ste
 export function createSupabaseStore(client: () => SupabaseClient): ServerStore {
   return {
     titles: {
+      async forDaily(ids) {
+        const { data, error } = await client()
+          .from('titles')
+          .select('id, media_type, source, source_id, title, release_date, metadata, refreshed_at, release_seen')
+          .in('id', ids)
+        if (error) throw error
+        return data ?? []
+      },
+      async setReleaseSeen(id, seen) {
+        await client().from('titles').update({ release_seen: seen }).eq('id', id)
+      },
       async setExternalIds(titleId, ids) {
         await client().from('titles').update({ external_ids: ids }).eq('id', titleId)
       },
@@ -99,6 +110,36 @@ export function createSupabaseStore(client: () => SupabaseClient): ServerStore {
         if (error) throw error
         return (data ?? []) as unknown as Record<string, unknown>[]
       },
+      async activeForDaily() {
+        const { data, error } = await client()
+          .from('user_items')
+          .select('user_id, title_id, progress, owned, notify')
+          .neq('progress', 'dropped')
+          .is('archived_at', null) // archived: no alerts, no refreshes
+        if (error) throw error
+        return data ?? []
+      },
+      async plexCandidates(userId) {
+        const { data } = await client()
+          .from('user_items')
+          .select(
+            'id, progress, current_season, current_episode, season_overrides, episode_overrides, plex_sync, watch_source, plex_server, title:titles(title, media_type, source, source_id, metadata)',
+          )
+          .eq('user_id', userId)
+          .neq('plex_sync', false)
+          .is('archived_at', null)
+          .in('progress', ['wanted', 'in_progress', 'caught_up'])
+          .order('plex_checked_at', { ascending: true, nullsFirst: true })
+          .limit(40)
+        return (data ?? []) as unknown as Record<string, unknown>[]
+      },
+      async libraryTitles(userId) {
+        const { data } = await client()
+          .from('user_items')
+          .select('title:titles(media_type, source, source_id, external_ids)')
+          .eq('user_id', userId)
+        return (data ?? []) as unknown as Record<string, unknown>[]
+      },
       async forCalendar(userId) {
         const { data, error } = await client()
           .from('user_items')
@@ -110,6 +151,13 @@ export function createSupabaseStore(client: () => SupabaseClient): ServerStore {
       },
     },
     profiles: {
+      async forDaily(userIds) {
+        const { data } = await client()
+          .from('profiles')
+          .select('user_id, timezone, country_code, daily_checked_at, alert_settings')
+          .in('user_id', userIds)
+        return data ?? []
+      },
       async role(userId) {
         const { data, error } = await client().from('profiles').select('role').eq('user_id', userId).maybeSingle()
         if (error) throw error
@@ -345,6 +393,18 @@ export function createSupabaseStore(client: () => SupabaseClient): ServerStore {
       },
     },
     availability: {
+      async availableFor(userId, titleIds) {
+        const { data, error } = await client()
+          .from('user_availability')
+          .select(
+            'title_id, plex_status, jellyfin_status, streaming, became_available_at, server_ready_at, server_ready_on, server_ready_requested',
+          )
+          .eq('user_id', userId)
+          .eq('available', true)
+          .in('title_id', titleIds)
+        if (error) throw error
+        return data ?? []
+      },
       async existing(userId) {
         const { data } = await client()
           .from('user_availability')
@@ -358,6 +418,11 @@ export function createSupabaseStore(client: () => SupabaseClient): ServerStore {
       },
     },
     prices: {
+      async forTitles(country, titleIds) {
+        const { data, error } = await client().from('game_prices').select('*').eq('country_code', country).in('title_id', titleIds)
+        if (error) throw error
+        return data ?? []
+      },
       async fetchedAt(country, titleIds) {
         const { data } = await client()
           .from('game_prices')
@@ -369,6 +434,38 @@ export function createSupabaseStore(client: () => SupabaseClient): ServerStore {
       async upsert(rows) {
         const { error } = await client().from('game_prices').upsert(rows, { onConflict: 'title_id,country_code' })
         if (error) throw error
+      },
+    },
+    notifications: {
+      async recentPriceAlerts(userId) {
+        const { data, error } = await client()
+          .from('notifications')
+          .select('title_id, kind, payload, created_at')
+          .eq('user_id', userId)
+          .in('kind', ['price_low', 'price_deal'])
+          .order('created_at', { ascending: false })
+          .limit(500)
+        if (error) throw error
+        return data ?? []
+      },
+      async addNew(alerts) {
+        const { data, error } = await client()
+          .from('notifications')
+          .upsert(alerts, { onConflict: 'user_id,dedup_key', ignoreDuplicates: true })
+          .select('id, title_id, kind, message, read_at')
+        if (error) throw error
+        return data ?? []
+      },
+    },
+    importSkips: {
+      async keys(userId) {
+        const { data } = await client().from('import_skips').select('key').eq('user_id', userId)
+        return (data ?? []).map((r: { key: string }) => r.key)
+      },
+    },
+    jobs: {
+      async record(job, ok, summary) {
+        await client().from('job_runs').insert({ job, ok, summary })
       },
     },
     calendarFeeds: {

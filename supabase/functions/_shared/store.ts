@@ -33,6 +33,10 @@ export type SyncColumn = 'plex_synced_at' | 'jellyfin_synced_at' | 'steam_synced
 
 export interface ServerStore {
   titles: {
+    /** The columns the daily check reads for these titles. Throws on failure. */
+    forDaily(ids: string[]): Promise<Row[]>
+    /** Remembers which release events the daily check has already seen (best effort). */
+    setReleaseSeen(id: string, seen: unknown): Promise<void>
     /** Stores the title's outside ids (best effort). */
     setExternalIds(titleId: string, ids: Row): Promise<void>
     /** id, media_type, external_ids and metadata of these titles (a failed read gives none). */
@@ -60,9 +64,17 @@ export interface ServerStore {
     titleRefs(userId: string): Promise<Row[]>
     /** The titles (id, media_type, external_ids, metadata) in one person's library. Throws on failure. */
     titleDetails(userId: string): Promise<Row[]>
+    /** Everything on anyone's list except Dropped and archived (user_id, title_id, progress, owned, notify). Throws on failure. */
+    activeForDaily(): Promise<Row[]>
+    /** Up to 40 of one person's titles that Plex / Jellyfin should be asked about, least recently checked first. */
+    plexCandidates(userId: string): Promise<Row[]>
+    /** Every title in one person's library (archived included) with its source reference and outside ids. */
+    libraryTitles(userId: string): Promise<Row[]>
     forCalendar(userId: string): Promise<{ progress: string; title: Row | null }[]>
   }
   profiles: {
+    /** What the daily check reads about these people (time zone, region, last check, alert settings). */
+    forDaily(userIds: string[]): Promise<Row[]>
     /** The person's role, or null when they have no profile. Throws when the read fails. */
     role(userId: string): Promise<string | null>
     /** Everyone's profile (id, name, role, whether a new password is needed). Throws on failure. */
@@ -146,6 +158,8 @@ export interface ServerStore {
   }
   /** Where-to-watch answers, one per person and title. */
   availability: {
+    /** The titles of this person that are available somewhere, with when and where they became so. Throws on failure. */
+    availableFor(userId: string, titleIds: string[]): Promise<Row[]>
     /** What is already saved for this person (title_id, available, checked_at, plex_status, jellyfin_status). */
     existing(userId: string): Promise<Row[]>
     /** Saves rows that all name the same columns; a column a row doesn't name keeps its value. Throws on failure. */
@@ -153,10 +167,26 @@ export interface ServerStore {
   }
   /** The shared price cache. */
   prices: {
+    /** Every price of these titles in one region. Throws on failure. */
+    forTitles(country: string, titleIds: string[]): Promise<Row[]>
     /** When each of these titles' prices were fetched for a region (title_id, fetched_at). */
     fetchedAt(country: string, titleIds: string[]): Promise<Row[]>
     /** Saves rows that all name the same columns. Throws on failure. */
     upsert(rows: Row[]): Promise<void>
+  }
+  notifications: {
+    /** This person's latest price alerts (title_id, kind, payload, created_at), newest first. Throws on failure. */
+    recentPriceAlerts(userId: string): Promise<Row[]>
+    /** Adds alerts, skipping ones already sent (same user and dedup key); returns the ones actually added. Throws on failure. */
+    addNew(alerts: Row[]): Promise<{ id: string; title_id: string | null; kind: string; message: string; read_at: string | null }[]>
+  }
+  importSkips: {
+    /** The keys this person dismissed from import suggestions. */
+    keys(userId: string): Promise<string[]>
+  }
+  jobs: {
+    /** Notes one run of a background job. */
+    record(job: string, ok: boolean, summary: unknown): Promise<void>
   }
   calendarFeeds: { userIdByToken(token: string): Promise<string | null> }
   pushSubscriptions: {

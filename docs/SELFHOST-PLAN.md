@@ -104,9 +104,14 @@ the migrations on every start.
   (the list is read from the driver). Until 2d every data call answers "not signed in".
 - `src/lib/data/remoteDriver.ts`: the browser side; forwards each call, so a new operation needs no change there.
 - `container/data/contract_test.ts` (14 tests) and `container/api_test.ts` (3, browser driver through the API to SQLite).
-- Still to do in 2c: the 23 Edge Functions reaching the data layer (needs a go-ahead: they are shared with the hosted app),
-  the three Supabase leftovers in the app, and the hosted-export to self-host-import round trip (done once the app runs
-  against the container in 2d, when sign-in exists).
+- **Functions (done in five slices, Dec 15):** every database call of the 23 Edge Functions now goes through
+  `supabase/functions/_shared/store.ts` (named operations; `storeSupabase.ts` is the hosted implementation, the same
+  Supabase calls as before). Only `storeSupabase.ts` talks to Supabase's data API; `_shared/http.ts` still uses
+  `auth.getUser` for sign-in (2d). `container/functionStore_test.ts` pins every hosted call. The container's SQLite
+  implementation of this store (`setStore()` at start) is still to write, with the accounts operations in 2d.
+  **The changed functions are committed but not deployed to the hosted project: that needs your go-ahead.**
+- Still to do in 2c: the SQLite implementation of the function store, the three Supabase leftovers in the app, and
+  the hosted-export to self-host-import round trip (needs sign-in, so it is done in 2d).
 
 **Kept in code, not in the schema (so none is lost):**
 - `log_history` (the history entries a status change writes) moves into the SQLite driver's write transaction in 2c. Its

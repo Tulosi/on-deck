@@ -310,3 +310,66 @@ Deno.test('hosted store (steam, gog, availability, prices): the Supabase calls a
   assertEquals(await bad.availability.existing('u'), []) // an unreadable list is an empty one, as before
   assertEquals(await bad.prices.fetchedAt('US', []), [])
 })
+
+Deno.test('hosted store (daily, importer): the Supabase calls are the ones the functions made before', async () => {
+  const f = fakeClient(() => ({ data: [{ key: 'k1' }], error: null }))
+  const s = createSupabaseStore(() => f.client)
+  await s.items.activeForDaily()
+  assertEquals(
+    f.last(),
+    'from("user_items").select("user_id, title_id, progress, owned, notify").neq("progress", "dropped").is("archived_at", null)',
+  )
+  await s.items.plexCandidates('u')
+  assert(
+    f
+      .last()
+      .endsWith(
+        '.eq("user_id", "u").neq("plex_sync", false).is("archived_at", null).in("progress", ["wanted","in_progress","caught_up"]).order("plex_checked_at", {"ascending":true,"nullsFirst":true}).limit(40)',
+      ),
+  )
+  await s.items.libraryTitles('u')
+  assertEquals(f.last(), 'from("user_items").select("title:titles(media_type, source, source_id, external_ids)").eq("user_id", "u")')
+  await s.titles.forDaily(['a'])
+  assertEquals(
+    f.last(),
+    'from("titles").select("id, media_type, source, source_id, title, release_date, metadata, refreshed_at, release_seen").in("id", ["a"])',
+  )
+  await s.titles.setReleaseSeen('t', { a: 1 })
+  assertEquals(f.last(), 'from("titles").update({"release_seen":{"a":1}}).eq("id", "t")')
+  await s.profiles.forDaily(['u'])
+  assertEquals(
+    f.last(),
+    'from("profiles").select("user_id, timezone, country_code, daily_checked_at, alert_settings").in("user_id", ["u"])',
+  )
+  await s.availability.availableFor('u', ['t'])
+  assertEquals(
+    f.last(),
+    'from("user_availability").select("title_id, plex_status, jellyfin_status, streaming, became_available_at, server_ready_at, server_ready_on, server_ready_requested").eq("user_id", "u").eq("available", true).in("title_id", ["t"])',
+  )
+  await s.prices.forTitles('US', ['t'])
+  assertEquals(f.last(), 'from("game_prices").select("*").eq("country_code", "US").in("title_id", ["t"])')
+  await s.notifications.recentPriceAlerts('u')
+  assertEquals(
+    f.last(),
+    'from("notifications").select("title_id, kind, payload, created_at").eq("user_id", "u").in("kind", ["price_low","price_deal"]).order("created_at", {"ascending":false}).limit(500)',
+  )
+  await s.notifications.addNew([{ dedup_key: 'd' }])
+  assertEquals(
+    f.last(),
+    'from("notifications").upsert([{"dedup_key":"d"}], {"onConflict":"user_id,dedup_key","ignoreDuplicates":true}).select("id, title_id, kind, message, read_at")',
+  )
+  assertEquals(await s.importSkips.keys('u'), ['k1'])
+  assertEquals(f.last(), 'from("import_skips").select("key").eq("user_id", "u")')
+  await s.jobs.record('daily', true, { n: 1 })
+  assertEquals(f.last(), 'from("job_runs").insert({"job":"daily","ok":true,"summary":{"n":1}})')
+
+  const bad = createSupabaseStore(() => fakeClient(() => ({ data: null, error: new Error('boom') })).client)
+  await assertRejects(() => bad.items.activeForDaily(), Error, 'boom')
+  await assertRejects(() => bad.titles.forDaily(['a']), Error, 'boom')
+  await assertRejects(() => bad.notifications.addNew([]), Error, 'boom')
+  await assertRejects(() => bad.prices.forTitles('US', []), Error, 'boom')
+  await assertRejects(() => bad.availability.availableFor('u', []), Error, 'boom')
+  assertEquals(await bad.items.plexCandidates('u'), []) // best effort, as before
+  assertEquals(await bad.profiles.forDaily([]), [])
+  assertEquals(await bad.importSkips.keys('u'), [])
+})

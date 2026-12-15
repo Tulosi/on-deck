@@ -7,7 +7,8 @@
 // 3. Writes inbox notifications (deduplicated per user by `dedup_key`) and pushes new ones to the user's devices:
 //    release_day · week_before · date_changed · announced · available · price_low · price_deal
 // Rules: docs/SPEC.md → Notifications. Release rules: _shared/releases.ts; price rules: _shared/prices.ts.
-import { admin, HttpError, isJob, json, secret, serve } from '../_shared/http.ts'
+import { HttpError, isJob, json, secret, serve } from '../_shared/http.ts'
+import { store } from '../_shared/store.ts'
 import { daysBetween, eventLabel, UNRELEASED_STATUS, upcomingEvents, type ReleaseEvent, type ReleaseInput } from '../_shared/releases.ts'
 import { cheapest, gamePriceFromRow, type PriceRow } from '../_shared/prices.ts'
 import { pushToUser, type PushMessage } from '../_shared/push.ts'
@@ -185,19 +186,9 @@ const PLEX_PER_RUN = 6
  * Caught up, sync not switched off), oldest-checked first, and saves the resulting changes. Returns how many
  * were checked.
  */
-async function syncPlex(db: ReturnType<typeof admin>, userId: string, hasTime: () => boolean): Promise<number> {
-  const { data } = await db
-    .from('user_items')
-    .select(
-      'id, progress, current_season, current_episode, season_overrides, episode_overrides, plex_sync, watch_source, plex_server, title:titles(title, media_type, source, source_id, metadata)',
-    )
-    .eq('user_id', userId)
-    .neq('plex_sync', false)
-    .is('archived_at', null)
-    .in('progress', ['wanted', 'in_progress', 'caught_up'])
-    .order('plex_checked_at', { ascending: true, nullsFirst: true })
-    .limit(40)
-  const rows = ((data ?? []) as unknown as Json[]).filter(
+async function syncPlex(userId: string, hasTime: () => boolean): Promise<number> {
+  const data = await store().items.plexCandidates(userId)
+  const rows = (data as Json[]).filter(
     (r) => r.title?.source === 'tmdb' && (r.title.media_type === 'tv' || (r.title.media_type === 'movie' && r.progress !== 'caught_up')),
   )
   let n = 0
@@ -214,7 +205,9 @@ async function syncPlex(db: ReturnType<typeof admin>, userId: string, hasTime: (
     const row: Json = { plex_checked_at: nowIso }
     if (plexW?.configured === false && jellyW?.configured === false) {
       // Neither Plex nor Jellyfin is linked for this user: nothing to check.
-      await db.from('user_items').update(row).eq('id', r.id)
+      await store()
+        .items.patch(userId, r.id, row)
+        .catch(() => {})
       break
     }
     const source = pickSource(r.watch_source, plexW, jellyW)
@@ -245,7 +238,9 @@ async function syncPlex(db: ReturnType<typeof admin>, userId: string, hasTime: (
       if (patch.progress === 'in_progress' && r.progress === 'wanted') row.started_at = nowIso
       if (patch.progress === 'completed') row.completed_at = nowIso
     }
-    await db.from('user_items').update(row).eq('id', r.id)
+    await store()
+      .items.patch(userId, r.id, row)
+      .catch(() => {})
   }
   return n
 }
@@ -256,27 +251,16 @@ serve(async (req) => {
   callErrors = []
   const started = Date.now()
   const elapsed = () => Date.now() - started
-  const db = admin()
   const utcToday = new Date().toISOString().slice(0, 10)
 
   // Everything on anyone's list, except Dropped.
-  const { data: itemData, error: itemErr } = await db
-    .from('user_items')
-    .select('user_id, title_id, progress, owned, notify')
-    .neq('progress', 'dropped')
-    .is('archived_at', null) // archived: no alerts, no refreshes
-  if (itemErr) throw itemErr
-  const items = (itemData ?? []) as ItemRow[]
+  const itemData = await store().items.activeForDaily()
+  const items = itemData as ItemRow[]
   const titleIds = [...new Set(items.map((i) => i.title_id))]
   const titles = new Map(
     (
       await inChunks(titleIds, 150, async (chunk) => {
-        const { data, error } = await db
-          .from('titles')
-          .select('id, media_type, source, source_id, title, release_date, metadata, refreshed_at, release_seen')
-          .in('id', chunk)
-        if (error) throw error
-        return (data ?? []) as TitleRow[]
+        return (await store().titles.forDaily(chunk)) as TitleRow[]
       })
     ).map((t) => [t.id, t]),
   )
@@ -327,11 +311,8 @@ serve(async (req) => {
 
   // ── 2 + 3. Per user: refresh availability and prices, then write alerts ──
   const users = [...new Set(items.map((i) => i.user_id))]
-  const { data: profiles } = await db
-    .from('profiles')
-    .select('user_id, timezone, country_code, daily_checked_at, alert_settings')
-    .in('user_id', users)
-  const profileOf = new Map(((profiles ?? []) as Json[]).map((p) => [p.user_id as string, p]))
+  const profiles = await store().profiles.forDaily(users)
+  const profileOf = new Map((profiles as Json[]).map((p) => [p.user_id as string, p]))
   let alertsWritten = 0
   let plexChecked = 0
   let pushesSent = 0
@@ -357,7 +338,7 @@ serve(async (req) => {
     }
 
     // Plex / Jellyfin watch history → Watched-up-to and status, for the titles checked longest ago (same rules as the app).
-    plexChecked += await syncPlex(db, userId, () => elapsed() < BUDGET_MS)
+    plexChecked += await syncPlex(userId, () => elapsed() < BUDGET_MS)
 
     // Releases: changes found above, plus one-week and release-day reminders.
     for (const item of mine) {
@@ -421,21 +402,16 @@ serve(async (req) => {
         (i.progress === 'wanted' || i.progress === 'in_progress') && ['movie', 'tv'].includes(titles.get(i.title_id)?.media_type ?? ''),
     )
     if (wantScreen.length) {
-      const { data: avail } = await db
-        .from('user_availability')
-        .select(
-          'title_id, plex_status, jellyfin_status, streaming, became_available_at, server_ready_at, server_ready_on, server_ready_requested',
-        )
-        .eq('user_id', userId)
-        .eq('available', true)
-        .in(
-          'title_id',
-          wantScreen.map((i) => i.title_id),
-        )
-      const { data: integ } = await db.from('user_integrations').select('jellyfin_product').eq('user_id', userId).maybeSingle()
+      const avail = await store().availability.availableFor(
+        userId,
+        wantScreen.map((i) => i.title_id),
+      )
+      const integ = await store()
+        .integrations.read(userId, ['jellyfin_product'])
+        .catch(() => null)
       const jfName = productName(integ?.jellyfin_product)
       const fresh = (at: string | null) => !!at && (!since || at > since)
-      for (const a of (avail ?? []) as Json[]) {
+      for (const a of avail as Json[]) {
         const t = titles.get(a.title_id)
         if (!t) continue
         // Landed on your own server (Plex / Jellyfin / Emby) since the last run: one alert naming that server, and
@@ -488,24 +464,14 @@ serve(async (req) => {
       (i) => !i.owned && (i.progress === 'wanted' || i.progress === 'in_progress') && titles.get(i.title_id)?.media_type === 'game',
     )
     if (wantGames.length && (wantLows || wantDeals)) {
-      const { data: prices } = await db
-        .from('game_prices')
-        .select('*')
-        .eq('country_code', String(profile.country_code ?? 'US').toUpperCase())
-        .in(
-          'title_id',
-          wantGames.map((i) => i.title_id),
-        )
+      const prices = await store().prices.forTitles(
+        String(profile.country_code ?? 'US').toUpperCase(),
+        wantGames.map((i) => i.title_id),
+      )
       // Earlier price alerts, to alert once per sale: again only for a lower price, or after a quiet spell.
-      const { data: pastPrices } = await db
-        .from('notifications')
-        .select('title_id, kind, payload, created_at')
-        .eq('user_id', userId)
-        .in('kind', ['price_low', 'price_deal'])
-        .order('created_at', { ascending: false })
-        .limit(500)
+      const pastPrices = await store().notifications.recentPriceAlerts(userId)
       const lastAlert = new Map<string, { price: number; at: number }>()
-      for (const d of (pastPrices ?? []) as Json[]) {
+      for (const d of pastPrices as Json[]) {
         const k = `${d.kind}:${d.title_id}`
         if (!lastAlert.has(k)) lastAlert.set(k, { price: Number(d.payload?.price), at: Date.parse(d.created_at) })
       }
@@ -515,7 +481,7 @@ serve(async (req) => {
       }
       const day = new Date().toISOString().slice(0, 10)
 
-      for (const row of (prices ?? []) as PriceRow[]) {
+      for (const row of prices as PriceRow[]) {
         const p = gamePriceFromRow(row)
         const best = p.isFree ? null : cheapest(p)
         const t = titles.get(row.title_id)
@@ -561,15 +527,16 @@ serve(async (req) => {
       }
     }
     if (alerts.length) {
-      const { data: inserted, error } = await db
-        .from('notifications')
-        .upsert(alerts, { onConflict: 'user_id,dedup_key', ignoreDuplicates: true })
-        .select('id, title_id, kind, message, read_at')
-      if (error) console.error('notify insert', error)
-      alertsWritten += inserted?.length ?? 0
+      const inserted = await store()
+        .notifications.addNew(alerts)
+        .catch((error) => {
+          console.error('notify insert', error)
+          return []
+        })
+      alertsWritten += inserted.length
 
       // Push the new (unread) ones to the user's devices: up to 3 individually, then one summary.
-      const fresh = ((inserted ?? []) as Json[]).filter((n) => !n.read_at)
+      const fresh = (inserted as Json[]).filter((n) => !n.read_at)
       if (fresh.length && elapsed() < BUDGET_MS + 20_000) {
         const messages: PushMessage[] = fresh.slice(0, 3).map((n) => ({
           title: 'On Deck',
@@ -589,7 +556,9 @@ serve(async (req) => {
         pushesSent += r.sent
       }
     }
-    await db.from('profiles').update({ daily_checked_at: nowIso }).eq('user_id', userId)
+    await store()
+      .profiles.update(userId, { daily_checked_at: nowIso })
+      .catch(() => {})
     usersDone++
   }
 
@@ -598,7 +567,7 @@ serve(async (req) => {
   if (usersDone === users.length) {
     const pending = [...seenUpdates]
     for (let i = 0; i < pending.length; i += 20) {
-      await Promise.all(pending.slice(i, i + 20).map(([id, seen]) => db.from('titles').update({ release_seen: seen }).eq('id', id)))
+      await Promise.all(pending.slice(i, i + 20).map(([id, seen]) => store().titles.setReleaseSeen(id, seen)))
     }
   }
 
@@ -620,6 +589,6 @@ serve(async (req) => {
     }, {}),
     rateLimited: callErrors.some((e) => e.status === 429),
   }
-  await db.from('job_runs').insert({ job: 'daily', ok: callErrors.length === 0, summary })
+  await store().jobs.record('daily', callErrors.length === 0, summary)
   return json(summary)
 })

@@ -7,7 +7,8 @@
 //   Official: cheapest *other* store selling a Steam key (IsThereAnyDeal; DRM = Steam). Platform stores
 //             (Epic, Microsoft, GOG …) are excluded. The app shows it only when cheaper than Steam.
 //   Key shop: cheapest key-shop offer (gg.deals), with its historical low — also shown only when cheaper.
-import { admin, HttpError, json, requireUser, serve } from '../_shared/http.ts'
+import { HttpError, json, requireUser, serve } from '../_shared/http.ts'
+import { store } from '../_shared/store.ts'
 import { keyOrNull } from '../_shared/keys.ts'
 
 // deno-lint-ignore no-explicit-any
@@ -55,18 +56,17 @@ serve(async (req) => {
   const user = await requireUser(req)
   const body = (await req.json().catch(() => null)) as Json | null
   if (body?.action !== 'refresh') throw new HttpError(400, 'unknown_action')
-  const db = admin()
 
-  const { data: profile } = await db.from('profiles').select('country_code').eq('user_id', user.id).maybeSingle()
+  const profile = await store().profiles.read(user.id, 'country_code')
   const country = ((profile?.country_code as string | undefined) ?? 'US').toUpperCase()
 
   // The user's games (with a Steam app id).
-  const { data: items, error } = await db
-    .from('user_items')
-    .select('title:titles(id, media_type, external_ids, metadata)')
-    .eq('user_id', user.id)
-  if (error) throw new HttpError(500, 'load_failed')
-  const all: Game[] = ((items ?? []) as unknown as { title: Json }[])
+  const items = await store()
+    .items.titleDetails(user.id)
+    .catch(() => {
+      throw new HttpError(500, 'load_failed')
+    })
+  const all: Game[] = (items as unknown as { title: Json }[])
     .map((i) => i.title)
     .filter((t) => t?.media_type === 'game' && t.external_ids?.steam_appid)
     .map((t) => ({
@@ -80,8 +80,8 @@ serve(async (req) => {
   const asked = Array.isArray(body.titleIds) ? body.titleIds.map(String) : []
   const extra = asked.filter((id) => !all.some((g) => g.titleId === id)).slice(0, 3)
   if (extra.length) {
-    const { data: rows } = await db.from('titles').select('id, media_type, external_ids, metadata').in('id', extra)
-    for (const t of (rows ?? []) as Json[]) {
+    const rows = await store().titles.forPricing(extra)
+    for (const t of rows as Json[]) {
       if (t.media_type !== 'game' || !t.external_ids?.steam_appid) continue
       all.push({
         titleId: t.id,
@@ -92,15 +92,11 @@ serve(async (req) => {
     }
   }
 
-  const { data: cached } = await db
-    .from('game_prices')
-    .select('title_id, fetched_at')
-    .eq('country_code', country)
-    .in(
-      'title_id',
-      all.map((g) => g.titleId),
-    )
-  const fetched = new Map((cached ?? []).map((r) => [r.title_id as string, Date.parse(r.fetched_at as string)]))
+  const cached = await store().prices.fetchedAt(
+    country,
+    all.map((g) => g.titleId),
+  )
+  const fetched = new Map(cached.map((r) => [r.title_id as string, Date.parse(r.fetched_at as string)]))
   const wanted = Array.isArray(body.titleIds) ? new Set(body.titleIds.map(String)) : null
   const before = typeof body.before === 'string' && Number.isFinite(Date.parse(body.before)) ? Date.parse(body.before) : null
   const now = Date.now()
@@ -223,8 +219,9 @@ serve(async (req) => {
       fetched_at: nowIso,
     }
   })
-  const { error: upsertError } = await db.from('game_prices').upsert(rows, { onConflict: 'title_id,country_code' })
-  if (upsertError) {
+  try {
+    await store().prices.upsert(rows)
+  } catch (upsertError) {
     console.error(upsertError)
     throw new HttpError(500, 'save_failed')
   }

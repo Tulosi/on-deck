@@ -33,6 +33,10 @@ export type SyncColumn = 'plex_synced_at' | 'jellyfin_synced_at' | 'steam_synced
 
 export interface ServerStore {
   titles: {
+    /** Stores the title's outside ids (best effort). */
+    setExternalIds(titleId: string, ids: Row): Promise<void>
+    /** id, media_type, external_ids and metadata of these titles (a failed read gives none). */
+    forPricing(ids: string[]): Promise<Row[]>
     /** Saves a title (made if new, updated if its source reference is already there) and returns the saved row. Throws on failure. */
     save(row: Row): Promise<Row>
     /** The cached review scores of one title, or null. */
@@ -48,6 +52,14 @@ export interface ServerStore {
     /** Moves one person's library entry's last_activity_at forward to `iso`; never backwards. Failures are ignored. */
     raiseLastActivity(userId: string, titleId: string, iso: string): Promise<void>
     /** The library entries (not archived) of one person with the details a calendar needs. Throws on failure. */
+    /** One person's library entries with their title, for a Steam or GOG sync; `titleIds` narrows it. Throws on failure. */
+    syncRows(userId: string, store: 'steam' | 'gog', titleIds?: string[]): Promise<Row[]>
+    /** Saves these columns on one of this person's entries. Throws on failure. */
+    patch(userId: string, id: string, patch: Row): Promise<void>
+    /** The titles (id, media_type, source, source_id) in one person's library. Throws on failure. */
+    titleRefs(userId: string): Promise<Row[]>
+    /** The titles (id, media_type, external_ids, metadata) in one person's library. Throws on failure. */
+    titleDetails(userId: string): Promise<Row[]>
     forCalendar(userId: string): Promise<{ progress: string; title: Row | null }[]>
   }
   profiles: {
@@ -59,6 +71,8 @@ export interface ServerStore {
     setRole(userId: string, role: string): Promise<void>
     /** Sets `column` to `nowIso` unless it was set after `olderThanIso`. Failures are ignored. */
     stampSynced(userId: string, column: SyncColumn, nowIso: string, olderThanIso: string): Promise<void>
+    /** Saves these columns on one person's profile. Throws on failure. */
+    update(userId: string, patch: Row): Promise<void>
     /** The named columns ("a, b") of this person's profile, or null when there's no profile row. */
     read(userId: string, columns: string): Promise<Row | null>
   }
@@ -129,6 +143,20 @@ export interface ServerStore {
     saveStatus(row: Row): Promise<void>
     /** Best effort. */
     removeStatus(service: string): Promise<void>
+  }
+  /** Where-to-watch answers, one per person and title. */
+  availability: {
+    /** What is already saved for this person (title_id, available, checked_at, plex_status, jellyfin_status). */
+    existing(userId: string): Promise<Row[]>
+    /** Saves rows that all name the same columns; a column a row doesn't name keeps its value. Throws on failure. */
+    upsert(rows: Row[]): Promise<void>
+  }
+  /** The shared price cache. */
+  prices: {
+    /** When each of these titles' prices were fetched for a region (title_id, fetched_at). */
+    fetchedAt(country: string, titleIds: string[]): Promise<Row[]>
+    /** Saves rows that all name the same columns. Throws on failure. */
+    upsert(rows: Row[]): Promise<void>
   }
   calendarFeeds: { userIdByToken(token: string): Promise<string | null> }
   pushSubscriptions: {

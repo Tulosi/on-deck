@@ -8,7 +8,8 @@
 //                                          → { checked, newlyOwned, newlyStarted, linked, private? }
 // GOG has no official API for other apps, and no sign-in is used: the profile's game list must be public
 // (GOG → Settings → Privacy → "Who can see my profile": Everyone). See _shared/gog.ts.
-import { admin, HttpError, json, requireUser, serve } from '../_shared/http.ts'
+import { HttpError, json, requireUser, serve } from '../_shared/http.ts'
+import { store } from '../_shared/store.ts'
 import { stampSynced } from '../_shared/activity.ts'
 import { GOG_USERNAME, gogLibrary } from '../_shared/gog.ts'
 import { GOG_SOURCE, igdb } from '../_shared/igdb.ts'
@@ -23,7 +24,6 @@ type Json = Record<string, any>
 async function fillGogIds(rows: Json[]): Promise<void> {
   const missing = rows.filter((r) => r.title?.source === 'igdb' && !('gog_id' in (r.title.external_ids ?? {})))
   if (!missing.length) return
-  const db = admin()
   for (let i = 0; i < missing.length; i += 200) {
     const chunk = missing.slice(i, i + 200)
     const links = await igdb(
@@ -36,7 +36,7 @@ async function fillGogIds(rows: Json[]): Promise<void> {
       const gogId = byGame.get(String(r.title.source_id)) ?? null
       const ids = { ...(r.title.external_ids ?? {}), gog_id: gogId }
       r.title.external_ids = ids
-      await db.from('titles').update({ external_ids: ids }).eq('id', r.title.id)
+      await store().titles.setExternalIds(r.title.id, ids)
     }
   }
 }
@@ -45,7 +45,6 @@ serve(async (req) => {
   if (req.method !== 'POST') throw new HttpError(405, 'method_not_allowed')
   const user = await requireUser(req)
   const body = (await req.json().catch(() => null)) as Json | null
-  const db = admin()
 
   switch (body?.action) {
     case 'link': {
@@ -58,34 +57,33 @@ serve(async (req) => {
       if (!lib.ok) throw new HttpError(lib.reason === 'unavailable' ? 502 : 400, `gog_${lib.reason}`)
       // Linking turns on "Ask about new GOG games" by default. A null seen-list means the first check takes a
       // baseline, so games already owned now go through the import picker, not Home prompts.
-      const { error } = await db
-        .from('profiles')
-        .update({ gog_username: username, gog_sync: true, gog_seen_ids: null })
-        .eq('user_id', user.id)
-      if (error) throw new HttpError(500, 'save_failed')
+      await store()
+        .profiles.update(user.id, { gog_username: username, gog_sync: true, gog_seen_ids: null })
+        .catch(() => {
+          throw new HttpError(500, 'save_failed')
+        })
       return json({ linked: true, username, games: lib.games.size })
     }
 
     case 'unlink': {
-      await db.from('profiles').update({ gog_username: null }).eq('user_id', user.id)
+      await store()
+        .profiles.update(user.id, { gog_username: null })
+        .catch(() => {})
       return json({ linked: false })
     }
 
     case 'owned': {
-      const { data: profile } = await db.from('profiles').select('gog_username').eq('user_id', user.id).maybeSingle()
+      const profile = await store().profiles.read(user.id, 'gog_username')
       const username = profile?.gog_username as string | null
       if (!username) return json({ checked: 0, newlyOwned: 0, newlyStarted: 0, linked: false })
 
-      let query = db
-        .from('user_items')
-        .select(
-          'id, owned, owned_locked, progress, progress_locked, started_at, gog_playtime_minutes, gog_last_played, title:titles(id, media_type, source, source_id, external_ids)',
-        )
-        .eq('user_id', user.id)
-      if (Array.isArray(body.titleIds) && body.titleIds.length) query = query.in('title_id', body.titleIds.map(String))
-      const { data: rows, error } = await query
-      if (error) throw new HttpError(500, 'load_failed')
-      const games = ((rows ?? []) as unknown as Json[]).filter((r) => r.title?.media_type === 'game')
+      const titleIds = Array.isArray(body.titleIds) && body.titleIds.length ? body.titleIds.map(String) : undefined
+      const rows = await store()
+        .items.syncRows(user.id, 'gog', titleIds)
+        .catch(() => {
+          throw new HttpError(500, 'load_failed')
+        })
+      const games = (rows as Json[]).filter((r) => r.title?.media_type === 'game')
       if (games.length === 0) {
         await stampSynced(user.id, 'gog')
         return json({ checked: 0, newlyOwned: 0, newlyStarted: 0, linked: true })
@@ -126,8 +124,11 @@ serve(async (req) => {
           }
         }
         if (Object.keys(patch).length) {
-          const { error: upd } = await db.from('user_items').update(patch).eq('id', g.id).eq('user_id', user.id)
-          if (upd) throw new HttpError(500, 'save_failed')
+          await store()
+            .items.patch(user.id, g.id, patch)
+            .catch(() => {
+              throw new HttpError(500, 'save_failed')
+            })
         }
       }
       return json({ checked: games.length, newlyOwned, newlyStarted, linked: true })

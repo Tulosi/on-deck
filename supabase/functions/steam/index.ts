@@ -8,7 +8,8 @@
 //                                          → { checked, newlyOwned, newlyStarted, private }
 // The Steam Web API key stays server-side. Library visibility depends on the user's Steam privacy setting
 // ("Game details" must be Public).
-import { admin, HttpError, json, requireUser, serve } from '../_shared/http.ts'
+import { HttpError, json, requireUser, serve } from '../_shared/http.ts'
+import { store } from '../_shared/store.ts'
 import { stampSynced } from '../_shared/activity.ts'
 import { key } from '../_shared/keys.ts'
 
@@ -81,7 +82,6 @@ serve(async (req) => {
   if (req.method !== 'POST') throw new HttpError(405, 'method_not_allowed')
   const user = await requireUser(req)
   const body = (await req.json().catch(() => null)) as Json | null
-  const db = admin()
 
   switch (body?.action) {
     case 'verify': {
@@ -91,34 +91,33 @@ serve(async (req) => {
       const name = await playerName(steamId)
       // Linking turns on "Ask about new Steam games" by default. A null seen-list means the first check takes a
       // baseline, so games already owned now go through the import picker, not Home prompts.
-      const { error } = await db
-        .from('profiles')
-        .update({ steam_id: steamId, steam_name: name, steam_sync: true, steam_seen_appids: null })
-        .eq('user_id', user.id)
-      if (error) throw new HttpError(500, 'save_failed')
+      await store()
+        .profiles.update(user.id, { steam_id: steamId, steam_name: name, steam_sync: true, steam_seen_appids: null })
+        .catch(() => {
+          throw new HttpError(500, 'save_failed')
+        })
       return json({ linked: true, steamId, name })
     }
 
     case 'unlink': {
-      await db.from('profiles').update({ steam_id: null, steam_name: null }).eq('user_id', user.id)
+      await store()
+        .profiles.update(user.id, { steam_id: null, steam_name: null })
+        .catch(() => {})
       return json({ linked: false })
     }
 
     case 'owned': {
-      const { data: profile } = await db.from('profiles').select('steam_id').eq('user_id', user.id).maybeSingle()
+      const profile = await store().profiles.read(user.id, 'steam_id')
       const steamId = profile?.steam_id as string | null
       if (!steamId) return json({ checked: 0, newlyOwned: 0, newlyStarted: 0, linked: false })
 
-      let query = db
-        .from('user_items')
-        .select(
-          'id, owned, owned_locked, progress, progress_locked, started_at, steam_playtime_minutes, title:titles(id, media_type, external_ids)',
-        )
-        .eq('user_id', user.id)
-      if (Array.isArray(body.titleIds) && body.titleIds.length) query = query.in('title_id', body.titleIds.map(String))
-      const { data: rows, error } = await query
-      if (error) throw new HttpError(500, 'load_failed')
-      const games = ((rows ?? []) as unknown as Json[]).filter((r) => r.title?.media_type === 'game' && r.title?.external_ids?.steam_appid)
+      const titleIds = Array.isArray(body.titleIds) && body.titleIds.length ? body.titleIds.map(String) : undefined
+      const rows = await store()
+        .items.syncRows(user.id, 'steam', titleIds)
+        .catch(() => {
+          throw new HttpError(500, 'load_failed')
+        })
+      const games = (rows as Json[]).filter((r) => r.title?.media_type === 'game' && r.title?.external_ids?.steam_appid)
       if (games.length === 0) {
         await stampSynced(user.id, 'steam')
         return json({ checked: 0, newlyOwned: 0, newlyStarted: 0, linked: true })
@@ -152,8 +151,11 @@ serve(async (req) => {
           newlyStarted++
         }
         if (Object.keys(patch).length) {
-          const { error: upd } = await db.from('user_items').update(patch).eq('id', g.id).eq('user_id', user.id)
-          if (upd) throw new HttpError(500, 'save_failed')
+          await store()
+            .items.patch(user.id, g.id, patch)
+            .catch(() => {
+              throw new HttpError(500, 'save_failed')
+            })
         }
       }
       return json({ checked: games.length, newlyOwned, newlyStarted, linked: true })

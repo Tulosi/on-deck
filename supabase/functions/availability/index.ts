@@ -5,7 +5,8 @@
 // Without titleIds it picks the user's due titles, oldest-checked first, up to BATCH per call; the app calls
 // again while `remaining` > 0. Due = not checked in the last 12 h, or — when `before` is given (e.g. after
 // the user changed region / services / Seerr) — checked before that moment. Caller must be signed in.
-import { admin, HttpError, json, requireUser, serve } from '../_shared/http.ts'
+import { HttpError, json, requireUser, serve } from '../_shared/http.ts'
+import { store } from '../_shared/store.ts'
 import { readIntegration } from '../_shared/integrations.ts'
 import { itemUrl, libraryIndex, type JfServer } from '../_shared/jellyfinApi.ts'
 import { checkSeerrUrl, loadIntegration } from '../_shared/plex.ts'
@@ -50,23 +51,19 @@ serve(async (req) => {
   const user = await requireUser(req)
   const body = (await req.json().catch(() => null)) as Json | null
   if (body?.action !== 'refresh') throw new HttpError(400, 'unknown_action')
-  const db = admin()
 
   // The user's movies/TV (via their own items — never other users' titles).
-  const { data: items, error } = await db
-    .from('user_items')
-    .select('title:titles(id, media_type, source, source_id)')
-    .eq('user_id', user.id)
-  if (error) throw new HttpError(500, 'load_failed')
-  const titles = ((items ?? []) as unknown as { title: TitleRef }[])
+  const items = await store()
+    .items.titleRefs(user.id)
+    .catch(() => {
+      throw new HttpError(500, 'load_failed')
+    })
+  const titles = (items as unknown as { title: TitleRef }[])
     .map((i) => i.title)
     .filter((t) => t && t.source === 'tmdb' && (t.media_type === 'movie' || t.media_type === 'tv'))
 
-  const { data: existingRows } = await db
-    .from('user_availability')
-    .select('title_id, available, checked_at, plex_status, jellyfin_status')
-    .eq('user_id', user.id)
-  const existing = new Map((existingRows ?? []).map((r) => [r.title_id as string, r]))
+  const existingRows = await store().availability.existing(user.id)
+  const existing = new Map(existingRows.map((r) => [r.title_id as string, r]))
 
   // Which titles to check this call.
   const wanted = Array.isArray(body.titleIds) ? new Set(body.titleIds.map(String)) : null
@@ -86,7 +83,7 @@ serve(async (req) => {
   if (batch.length === 0) return json({ checked: 0, remaining: 0, rows: [] })
 
   // User context: region, chosen services, Plex/Seerr.
-  const { data: profile } = await db.from('profiles').select('country_code, streaming_services').eq('user_id', user.id).maybeSingle()
+  const profile = await store().profiles.read(user.id, 'country_code, streaming_services')
   const country = (profile?.country_code as string | undefined) ?? 'US'
   const mine = new Set((profile?.streaming_services as string[] | undefined) ?? [])
   const integ = await loadIntegration(user.id)
@@ -211,8 +208,11 @@ serve(async (req) => {
     }
     let upsertError: unknown = null
     for (const g of groups.values()) {
-      const { error } = await db.from('user_availability').upsert(g, { onConflict: 'user_id,title_id' })
-      if (error) upsertError = error
+      try {
+        await store().availability.upsert(g)
+      } catch (error) {
+        upsertError = error
+      }
     }
     if (upsertError) {
       console.error(upsertError)

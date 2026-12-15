@@ -263,3 +263,50 @@ Deno.test('titles: the hosted calls for saving and looking up, and a failed save
   recordingStore({ titles: { save: (r: unknown) => Promise.resolve({ saved: r }) } })
   assertEquals(await saveTitle({ a: 1 }), { saved: { a: 1 } })
 })
+
+Deno.test('hosted store (steam, gog, availability, prices): the Supabase calls are the ones the functions made before', async () => {
+  const f = fakeClient(() => ({ data: [], error: null }))
+  const s = createSupabaseStore(() => f.client)
+  await s.items.syncRows('u', 'steam')
+  assertEquals(
+    f.last(),
+    'from("user_items").select("id, owned, owned_locked, progress, progress_locked, started_at, steam_playtime_minutes, title:titles(id, media_type, external_ids)").eq("user_id", "u")',
+  )
+  await s.items.syncRows('u', 'gog', ['a', 'b'])
+  assertEquals(
+    f.last(),
+    'from("user_items").select("id, owned, owned_locked, progress, progress_locked, started_at, gog_playtime_minutes, gog_last_played, title:titles(id, media_type, source, source_id, external_ids)").eq("user_id", "u").in("title_id", ["a","b"])',
+  )
+  await s.items.patch('u', 'i1', { owned: true })
+  assertEquals(f.last(), 'from("user_items").update({"owned":true}).eq("id", "i1").eq("user_id", "u")')
+  await s.items.titleRefs('u')
+  assertEquals(f.last(), 'from("user_items").select("title:titles(id, media_type, source, source_id)").eq("user_id", "u")')
+  await s.items.titleDetails('u')
+  assertEquals(f.last(), 'from("user_items").select("title:titles(id, media_type, external_ids, metadata)").eq("user_id", "u")')
+  await s.profiles.update('u', { steam_id: null })
+  assertEquals(f.last(), 'from("profiles").update({"steam_id":null}).eq("user_id", "u")')
+  await s.titles.setExternalIds('t', { gog_id: '1' })
+  assertEquals(f.last(), 'from("titles").update({"external_ids":{"gog_id":"1"}}).eq("id", "t")')
+  await s.titles.forPricing(['a'])
+  assertEquals(f.last(), 'from("titles").select("id, media_type, external_ids, metadata").in("id", ["a"])')
+  await s.availability.existing('u')
+  assertEquals(
+    f.last(),
+    'from("user_availability").select("title_id, available, checked_at, plex_status, jellyfin_status").eq("user_id", "u")',
+  )
+  await s.availability.upsert([{ title_id: 't' }])
+  assertEquals(f.last(), 'from("user_availability").upsert([{"title_id":"t"}], {"onConflict":"user_id,title_id"})')
+  await s.prices.fetchedAt('US', ['a'])
+  assertEquals(f.last(), 'from("game_prices").select("title_id, fetched_at").eq("country_code", "US").in("title_id", ["a"])')
+  await s.prices.upsert([{ title_id: 't' }])
+  assertEquals(f.last(), 'from("game_prices").upsert([{"title_id":"t"}], {"onConflict":"title_id,country_code"})')
+
+  const bad = createSupabaseStore(() => fakeClient(() => ({ data: null, error: new Error('boom') })).client)
+  await assertRejects(() => bad.items.syncRows('u', 'steam'), Error, 'boom')
+  await assertRejects(() => bad.items.patch('u', 'i', {}), Error, 'boom')
+  await assertRejects(() => bad.profiles.update('u', {}), Error, 'boom')
+  await assertRejects(() => bad.availability.upsert([]), Error, 'boom')
+  await assertRejects(() => bad.prices.upsert([]), Error, 'boom')
+  assertEquals(await bad.availability.existing('u'), []) // an unreadable list is an empty one, as before
+  assertEquals(await bad.prices.fetchedAt('US', []), [])
+})

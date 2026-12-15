@@ -12,6 +12,8 @@ import { createFunctionHost } from './functions.ts'
 import { migrate, openDatabase } from './db/migrate.ts'
 import { serveStatic } from './static.ts'
 import { createApi } from './api.ts'
+import { setStore } from '../supabase/functions/_shared/store.ts'
+import { createSqliteStore } from './functionStore.ts'
 
 const here = new URL('.', import.meta.url)
 const PORT = Number(Deno.env.get('PORT') ?? 8080)
@@ -47,6 +49,8 @@ if (import.meta.main) {
   const migrated = await migrate(database, { backupDir: `${DATA_DIR}/backups`, log: (m) => console.log(m) })
   if (migrated.applied.length === 0) console.log('The database is up to date')
 
+  // The Edge Function handlers read and write through this store; here it is SQLite (hosted: Supabase).
+  setStore(createSqliteStore(database))
   const functions = createFunctionHost(FUNCTIONS_DIR)
   // Nobody can sign in yet (accounts are Stage 2d), so every data call is answered "not signed in".
   const api = createApi(database, () => null)

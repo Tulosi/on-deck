@@ -6,7 +6,7 @@ import { Outlet, useLocation } from 'react-router-dom'
 import { ErrorBoundary } from './ErrorBoundary'
 import { useRenewalCheck, useScoreBackfill } from '../lib/library'
 import { useBackgroundChecks } from '../lib/backgroundChecks'
-import { isSupabaseConfigured } from '../lib/supabase'
+import { data as backend } from '../lib/data'
 import { BottomNav } from './BottomNav'
 import { PageSkeleton } from './LazyPage'
 import { Toaster } from './Toaster'
@@ -62,7 +62,7 @@ export function AppShell() {
         <TopBar />
         {TOOLBAR_PATHS.includes(pathname) && <Toolbar />}
         {/* Signed out, the top bar says it's sample data; this note is only for a build without Supabase. */}
-        {!isSupabaseConfigured && <div className={bannerClass}>Preview with sample data. Connect Supabase to sign in and save.</div>}
+        {!backend && <div className={bannerClass}>Preview with sample data. Connect Supabase to sign in and save.</div>}
         <main id="main" className="flex-1 px-4 py-6 pb-24 md:px-6 md:pb-10">
           {/* Keyed by path so a slow page never leaves the previous one's placeholder up. */}
           {/* A quick fade as each page arrives (and when a page's code finishes loading); the skeleton just goes.

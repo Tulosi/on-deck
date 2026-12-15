@@ -17,6 +17,8 @@ ENV ONDECK_VERSION=$ONDECK_VERSION PORT=8080 DATA_DIR=/data WEB_DIR=/app/web FUN
 WORKDIR /app
 COPY supabase/functions ./supabase/functions
 COPY container ./container
+# The app's data-layer types, which the container's data driver is checked against.
+COPY src/lib/data/types.ts ./src/lib/data/types.ts
 COPY --from=web /src/dist-selfhost ./web
 # Download the functions' npm packages now, so the container starts (and runs) without needing them fetched later.
 RUN deno cache container/server.ts supabase/functions/*/index.ts && mkdir -p /data && chown deno:deno /data

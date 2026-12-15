@@ -443,7 +443,12 @@ const publicShare = (db: SupabaseClient): PublicShareStore => ({
   },
 })
 
-const auth = (db: SupabaseClient, requestReset: (email: string, redirectTo: string) => Promise<void>): AuthStore => ({
+const auth = (
+  db: SupabaseClient,
+  requestReset: (email: string, redirectTo: string) => Promise<void>,
+  recoveryTokens: { access_token: string; refresh_token: string } | null,
+): AuthStore => ({
+  pendingRecovery: () => recoveryTokens,
   async getSession() {
     const { data } = await db.auth.getSession()
     return data.session
@@ -497,6 +502,7 @@ const prices = (db: SupabaseClient): PricesStore => ({
 export const createSupabaseData = (
   db: SupabaseClient,
   requestReset: (email: string, redirectTo: string) => Promise<void> = () => Promise.reject(new Error('password reset is not set up')),
+  recoveryTokens: { access_token: string; refresh_token: string } | null = null,
 ): DataLayer => ({
   notifications: notifications(db),
   profile: profile(db),
@@ -508,7 +514,7 @@ export const createSupabaseData = (
   prices: prices(db),
   importSkips: importSkips(db),
   titles: titles(db),
-  auth: auth(db, requestReset),
+  auth: auth(db, requestReset, recoveryTokens),
   status: status(db),
   calendarFeed: calendarFeed(db),
   publicShare: publicShare(db),

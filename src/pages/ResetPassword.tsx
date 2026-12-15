@@ -4,7 +4,6 @@ import { Link, useNavigate } from 'react-router-dom'
 import { Loader2 } from 'lucide-react'
 import { Wordmark } from '../components/Logo'
 import { useAuth } from '../lib/auth'
-import { recoveryTokens } from '../lib/supabase'
 import { data as backend } from '../lib/data'
 import { plainError } from '../lib/errors'
 import { passwordProblem } from '../lib/password'
@@ -46,6 +45,7 @@ export function ResetPassword() {
     started.current = true
     const params = new URLSearchParams(window.location.search)
     const tokenHash = params.get('token_hash')
+    const recoveryTokens = backend.auth.pendingRecovery()
     if (recoveryTokens) {
       setVerifying(true)
       backend.auth

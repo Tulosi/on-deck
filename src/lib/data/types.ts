@@ -241,6 +241,8 @@ export interface AuthStore {
   signOut(): Promise<void>
   /** Emails a password-reset link. */
   requestPasswordReset(email: string, redirectTo: string): Promise<void>
+  /** The tokens a reset link carried in the address, if this page was opened from one (read once). */
+  pendingRecovery(): { access_token: string; refresh_token: string } | null
   /** Signs in from the tokens a reset link carried; throws when they're no good. */
   recoverWithTokens(tokens: { access_token: string; refresh_token: string }): Promise<void>
   /** Signs in from the one-time code a reset link carried; throws when it's no good. */

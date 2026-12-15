@@ -369,6 +369,7 @@ CREATE TABLE app_secrets (
   name       TEXT PRIMARY KEY,
   ciphertext TEXT NOT NULL,
   iv         TEXT NOT NULL,
+  last4      TEXT NOT NULL,
   saved_at   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
   saved_by   TEXT REFERENCES users(id) ON DELETE SET NULL
 );
@@ -396,6 +397,7 @@ CREATE TABLE invites (
   email        TEXT,
   name         TEXT,
   note         TEXT CHECK (note IS NULL OR length(note) <= 200),
+  role         TEXT NOT NULL DEFAULT 'member' CHECK (role IN ('admin', 'people_manager', 'member')),
   created_by   TEXT REFERENCES users(id) ON DELETE SET NULL,
   created_at   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
   expires_at   TEXT NOT NULL,

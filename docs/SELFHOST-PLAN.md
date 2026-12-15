@@ -110,8 +110,17 @@ the migrations on every start.
   `auth.getUser` for sign-in (2d). `container/functionStore_test.ts` pins every hosted call. The container's SQLite
   implementation of this store (`setStore()` at start) is still to write, with the accounts operations in 2d.
   **The changed functions are committed but not deployed to the hosted project: that needs your go-ahead.**
-- Still to do in 2c: the SQLite implementation of the function store, the three Supabase leftovers in the app, and
-  the hosted-export to self-host-import round trip (needs sign-in, so it is done in 2d).
+- **2c finished (Dec 15):** `container/functionStore.ts` is the SQLite implementation of the function store, installed
+  in `server.ts` with `setStore()`; 11 contract tests in `functionStore_contract_test.ts` run every operation against
+  SQLite. A real function (`join`, `calendar`) answered from SQLite in a live run. Making accounts with a password,
+  reset links and turning an account off throw `accounts_not_ready` until 2d. The app no longer imports Supabase
+  outside the hosted driver and `supabase.ts` (`functionError` reads the error's `context`; the reset-link tokens come
+  from `auth.pendingRecovery()`).
+- **Found by those tests:** the baseline lacked `app_secrets.last4` and `invites.role` (both added to `0001`, which
+  has not shipped). The drift test only checked columns the *app* reads; the function-side columns are covered by the
+  contract tests, so a function that starts using a new column needs a contract test line too.
+- Still to do from 2c: the hosted-export to self-host-import round trip (needs sign-in, so it is done in 2d). The Docker
+  image still hasn't been built (no daemon here); the Dockerfile now also copies `src/lib/data/types.ts`.
 
 **Kept in code, not in the schema (so none is lost):**
 - `log_history` (the history entries a status change writes) moves into the SQLite driver's write transaction in 2c. Its

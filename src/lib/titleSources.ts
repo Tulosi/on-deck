@@ -1,15 +1,19 @@
 // Talking to the title-source Edge Functions (TMDB, IGDB, Hardcover, Steam, availability, prices): searches, full
 // details for one title, and the background refreshes. No React state here, so it stays easy to test and reuse.
-import { FunctionsHttpError } from '@supabase/supabase-js'
 import type { MediaType } from '../types'
 import { data as backend } from './data'
 import type { TitleRow } from './library'
 
-/** Turn a Supabase Functions error into a readable message. */
+/**
+ * Turn a failed function call into a readable message. A call that got an answer carries the answer as `context` (a
+ * Response, as supabase-js's FunctionsHttpError does, and as the self-host driver's errors do); anything else keeps
+ * its own message.
+ */
 export async function functionError(error: unknown): Promise<Error> {
-  if (error instanceof FunctionsHttpError) {
-    const body = await error.context.json().catch(() => null)
-    return new Error(body?.error ?? `Request failed (${error.context.status})`)
+  const context = (error as { context?: Response } | null)?.context
+  if (context && typeof context.json === 'function' && typeof context.status === 'number') {
+    const body = await context.json().catch(() => null)
+    return new Error(body?.error ?? `Request failed (${context.status})`)
   }
   return error instanceof Error ? error : new Error('Request failed')
 }

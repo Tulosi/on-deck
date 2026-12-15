@@ -80,10 +80,8 @@ export function StatusPanel() {
     enabled: !!user && !!supabase,
     staleTime: 60_000,
     queryFn: async () => {
-      const latest = async (table: string, col: string, filter?: (q: any) => any) => {
-        let q = supabase!.from(table).select(col).order(col, { ascending: false, nullsFirst: false }).limit(1)
-        if (filter) q = filter(q)
-        const { data } = await q
+      const latest = async (table: string, col: string) => {
+        const { data } = await supabase!.from(table).select(col).order(col, { ascending: false, nullsFirst: false }).limit(1)
         return ((data?.[0] as Record<string, string> | undefined)?.[col] as string | undefined) ?? null
       }
       const [availability, plex] = await Promise.all([latest('user_availability', 'checked_at'), latest('user_items', 'plex_checked_at')])

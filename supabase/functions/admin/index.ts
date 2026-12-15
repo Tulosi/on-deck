@@ -9,7 +9,8 @@
 //   People (see people.ts): people.list, people.invite, people.inviteLink, people.cancelInvite, people.add,
 //   people.resetLink, people.disable, people.enable, people.remove, people.setRole, people.transferOwnership,
 //   signup.set
-import { admin, HttpError, isJob, json, requireUser, serve } from '../_shared/http.ts'
+import { HttpError, isJob, json, requireUser, serve } from '../_shared/http.ts'
+import { store } from '../_shared/store.ts'
 import { can, isRole, permissionsOf, type Permission, type Role } from '../_shared/admin/roles.ts'
 import { canEncrypt, encrypt } from '../_shared/admin/crypto.ts'
 import { checkService, formatProblem, saveable, serviceById, SERVICES, type ServiceDef } from '../_shared/admin/services.ts'
@@ -20,9 +21,8 @@ import * as people from './people.ts'
 type Json = Record<string, any>
 
 async function roleOf(userId: string): Promise<Role> {
-  const { data, error } = await admin().from('profiles').select('role').eq('user_id', userId).maybeSingle()
-  if (error) throw error
-  return isRole(data?.role) ? data.role : 'member'
+  const role = await store().profiles.role(userId)
+  return isRole(role) ? role : 'member'
 }
 
 function need(role: Role, permission: Permission) {
@@ -36,22 +36,21 @@ function serviceOf(body: Json | null): ServiceDef {
 }
 
 async function saveStatus(service: string, r: { state: string; message: string; expiresAt?: string | null }) {
-  const { error } = await admin()
-    .from('app_service_status')
-    .upsert({ service, state: r.state, message: r.message, checked_at: new Date().toISOString(), expires_at: r.expiresAt ?? null })
-  if (error) throw error
+  await store().services.saveStatus({
+    service,
+    state: r.state,
+    message: r.message,
+    checked_at: new Date().toISOString(),
+    expires_at: r.expiresAt ?? null,
+  })
 }
 
 async function list() {
-  const [{ data: secrets, error: e1 }, { data: statuses, error: e2 }] = await Promise.all([
-    admin().from('app_secrets').select('name, last4, saved_at'),
-    admin().from('app_service_status').select('service, state, message, checked_at, expires_at'),
-  ])
-  if (e1 || e2) throw e1 ?? e2
+  const [secrets, statuses] = await Promise.all([store().services.savedKeys(), store().services.statuses()])
   const services = await Promise.all(
     SERVICES.map(async (def) => {
       const sources = await Promise.all(def.fields.map((f) => keySource(f.name)))
-      const saved = def.fields.map((f) => secrets?.find((s) => s.name === f.name)).filter(Boolean)
+      const saved = def.fields.map((f) => secrets.find((s) => s.name === f.name)).filter(Boolean)
       const source = sources.every((s) => s === 'none')
         ? 'none'
         : sources.some((s) => s === 'saved')
@@ -59,7 +58,7 @@ async function list() {
           : def.need === 'built_in'
             ? 'built_in'
             : 'server'
-      const status = statuses?.find((s) => s.service === def.id) ?? null
+      const status = statuses.find((s) => s.service === def.id) ?? null
       // The last field is the secret one where there are two (Twitch's Client Secret).
       const shown = saved[saved.length - 1]
       return {
@@ -116,23 +115,15 @@ async function save(def: ServiceDef, raw: unknown, userId: string) {
       saved_by: userId,
     })),
   )
-  const { error } = await admin().from('app_secrets').upsert(rows)
-  if (error) throw error
+  await store().services.saveKeys(rows)
   await saveStatus(def.id, r)
   forgetKeys()
   return { saved: true, ...r }
 }
 
 async function clear(def: ServiceDef) {
-  const { error } = await admin()
-    .from('app_secrets')
-    .delete()
-    .in(
-      'name',
-      def.fields.map((f) => f.name),
-    )
-  if (error) throw error
-  await admin().from('app_service_status').delete().eq('service', def.id)
+  await store().services.removeKeys(def.fields.map((f) => f.name))
+  await store().services.removeStatus(def.id)
   forgetKeys()
   return { cleared: true }
 }

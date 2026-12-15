@@ -157,3 +157,83 @@ Deno.test('activity and push: best effort, and dead devices are removed', async 
   recordingStore()
   assertEquals(await pushToUser('u', [{ title: 'a', body: 'b' }]), { sent: 0, devices: 0 })
 })
+
+Deno.test('hosted store (admin, join, push, calendar, status): the Supabase calls are the ones the functions made before', async () => {
+  const f = fakeClient(() => ({ data: { id: 'i1', user_id: 'u9' }, error: null, count: 3 }))
+  const s = createSupabaseStore(() => f.client)
+  const last = () => f.last()
+  await s.invites.byTokenHash('H')
+  assertEquals(
+    last(),
+    'from("invites").select("id, email, name, note, role, created_by, expires_at, used_at, cancelled_at").eq("token_hash", "H").maybeSingle()',
+  )
+  await s.invites.claim('i1', 'N')
+  assertEquals(
+    last(),
+    'from("invites").update({"used_at":"N"}).eq("id", "i1").is("used_at", null).is("cancelled_at", null).gt("expires_at", "N").select("id")',
+  )
+  await s.invites.setUsedBy('i1', 'u')
+  assertEquals(last(), 'from("invites").update({"used_by":"u"}).eq("id", "i1")')
+  await s.invites.release('i1')
+  assertEquals(last(), 'from("invites").update({"used_at":null}).eq("id", "i1")')
+  await s.invites.cancel('i1', 'N')
+  assertEquals(last(), 'from("invites").update({"cancelled_at":"N"}).eq("id", "i1").is("used_at", null)')
+  await s.invites.create({ role: 'member' })
+  assertEquals(last(), 'from("invites").insert({"role":"member"}).select("id, expires_at").single()')
+  await s.services.saveKeys([{ name: 'K' }])
+  assertEquals(last(), 'from("app_secrets").upsert([{"name":"K"}])')
+  await s.services.removeKeys(['A', 'B'])
+  assertEquals(last(), 'from("app_secrets").delete().in("name", ["A","B"])')
+  await s.services.removeStatus('tmdb')
+  assertEquals(last(), 'from("app_service_status").delete().eq("service", "tmdb")')
+  assertEquals(await s.calendarFeeds.userIdByToken('T'), 'u9')
+  assertEquals(last(), 'from("calendar_feeds").select("user_id").eq("token", "T").maybeSingle()')
+  await s.items.forCalendar('u9')
+  assertEquals(
+    last(),
+    'from("user_items").select("progress, title:titles(id, title, media_type, release_date, metadata)").eq("user_id", "u9").is("archived_at", null)',
+  )
+  assertEquals(await s.pushSubscriptions.count('u9'), 3)
+  assertEquals(last(), 'from("push_subscriptions").select("id", {"count":"exact","head":true}).eq("user_id", "u9")')
+  await s.pushSubscriptions.byEndpoint('u9', 'E')
+  assertEquals(last(), 'from("push_subscriptions").select("id, ip, seen_at").eq("user_id", "u9").eq("endpoint", "E").maybeSingle()')
+  await s.pushSubscriptions.setSeen('p1', { ip: '1.2.3.4' })
+  assertEquals(last(), 'from("push_subscriptions").update({"ip":"1.2.3.4"}).eq("id", "p1")')
+  await s.profiles.setRole('u', 'admin')
+  assertEquals(last(), 'from("profiles").update({"role":"admin"}).eq("user_id", "u")')
+  await s.accounts.setDisabled('u', true)
+  assertEquals(f.all().slice(-2), ['auth.admin.updateUserById("u", {"ban_duration":"876000h"})', 'rpc("end_sessions", {"target":"u"})'])
+  await s.accounts.setDisabled('u', false)
+  assertEquals(last(), 'auth.admin.updateUserById("u", {"ban_duration":"none"})')
+  await s.accounts.transferOwnership('a', 'b')
+  assertEquals(last(), 'rpc("transfer_ownership", {"from_user":"a","to_user":"b"})')
+})
+
+Deno.test('hosted store: people are listed with their disabled state, and failures throw where the function threw', async () => {
+  const future = new Date(Date.now() + 86_400_000).toISOString()
+  const past = new Date(Date.now() - 86_400_000).toISOString()
+  const f = fakeClient(() => ({
+    data: {
+      users: [
+        { id: 'a', email: 'a@x', created_at: 'C', last_sign_in_at: null, banned_until: future },
+        { id: 'b', created_at: 'C', banned_until: past },
+      ],
+    },
+    error: null,
+  }))
+  const people = await createSupabaseStore(() => f.client).accounts.listPeople()
+  assertEquals(
+    people.map((p) => [p.id, p.email, p.disabled]),
+    [
+      ['a', 'a@x', true],
+      ['b', null, false],
+    ],
+  )
+  const bad = createSupabaseStore(() => fakeClient(() => ({ data: null, error: new Error('boom') })).client)
+  await assertRejects(() => bad.invites.listOpen(), Error, 'boom')
+  await assertRejects(() => bad.accounts.delete('u'), Error, 'boom')
+  await assertRejects(() => bad.profiles.role('u'), Error, 'boom')
+  assertEquals(await bad.accounts.person('u'), null)
+  assertEquals(await bad.pushSubscriptions.count('u'), null)
+  await bad.services.removeStatus('x') // best effort
+})

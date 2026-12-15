@@ -7,7 +7,8 @@
 // Events (all-day): movie / game releases, series premieres, new seasons and the next announced episode,
 // for everything on the deck except Dropped titles. Only exact dates. Same rules as the app's Calendar
 // (_shared/releases.ts). Recent releases (last 60 days) stay on, so past events don't vanish from the calendar.
-import { admin, corsHeaders, serve } from '../_shared/http.ts'
+import { corsHeaders, serve } from '../_shared/http.ts'
+import { store } from '../_shared/store.ts'
 import {
   daysBetween,
   eventLabel,
@@ -84,16 +85,10 @@ serve(
     const only: FeedFilter = (FEED_FILTERS as string[]).includes(onlyParam) ? (onlyParam as FeedFilter) : 'new'
     if (!/^[0-9a-f]{64}$/.test(token)) return notFound()
 
-    const db = admin()
-    const { data: feed } = await db.from('calendar_feeds').select('user_id').eq('token', token).maybeSingle()
-    if (!feed) return notFound()
+    const feedUser = await store().calendarFeeds.userIdByToken(token)
+    if (!feedUser) return notFound()
 
-    const { data: items, error } = await db
-      .from('user_items')
-      .select('progress, title:titles(id, title, media_type, release_date, metadata)')
-      .eq('user_id', feed.user_id)
-      .is('archived_at', null) // archived titles stay out of calendar feeds
-    if (error) throw error
+    const items = await store().items.forCalendar(feedUser)
 
     // "Today" a day early, so viewers west of UTC still get today's events.
     const now = new Date()
@@ -118,7 +113,7 @@ serve(
       'X-PUBLISHED-TTL:PT6H',
     ]
 
-    for (const row of (items ?? []) as unknown as { progress: string; title: Json | null }[]) {
+    for (const row of items as { progress: string; title: Json | null }[]) {
       const t = row.title
       if (!t || row.progress === 'dropped') continue
       const input: ReleaseInput = { mediaType: t.media_type, releaseDate: t.release_date, details: t.metadata }

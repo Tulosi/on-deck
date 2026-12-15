@@ -2,7 +2,8 @@
 //   POST { action: 'test' } → sends a test notification to all of the caller's devices → { sent, devices }
 //   POST { action: 'seen', endpoint } → records this device's IP and approximate city (from the IP) on its
 //     subscription, for the device list in Settings → { ok }
-import { admin, HttpError, json, requireUser, serve } from '../_shared/http.ts'
+import { HttpError, json, requireUser, serve } from '../_shared/http.ts'
+import { store } from '../_shared/store.ts'
 import { pushToUser, vapidKeys } from '../_shared/push.ts'
 
 /** The caller's public IP, as passed on by Supabase's gateway. */
@@ -38,13 +39,7 @@ serve(async (req) => {
   if (body?.action === 'seen') {
     const endpoint = typeof body.endpoint === 'string' ? body.endpoint : ''
     if (!endpoint) throw new HttpError(400, 'missing_endpoint')
-    const db = admin()
-    const { data: row } = await db
-      .from('push_subscriptions')
-      .select('id, ip, seen_at')
-      .eq('user_id', user.id)
-      .eq('endpoint', endpoint)
-      .maybeSingle()
+    const row = await store().pushSubscriptions.byEndpoint(user.id, endpoint)
     if (!row) return json({ ok: false })
     const ip = clientIp(req)
     // Same address and checked in the last day: nothing to do.
@@ -52,10 +47,11 @@ serve(async (req) => {
     // A new address gets a fresh lookup; if that fails, clear the old place rather than show it with the new IP.
     const moved = row.ip !== ip
     const place = ip && moved ? await locate(ip) : null
-    await db
-      .from('push_subscriptions')
-      .update({ ip, seen_at: new Date().toISOString(), ...(moved ? (place ?? { city: null, region: null, country: null }) : {}) })
-      .eq('id', row.id)
+    await store().pushSubscriptions.setSeen(row.id, {
+      ip,
+      seen_at: new Date().toISOString(),
+      ...(moved ? (place ?? { city: null, region: null, country: null }) : {}),
+    })
     return json({ ok: true })
   }
 

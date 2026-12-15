@@ -1,6 +1,7 @@
 // Admin → Users: accounts, invites and who can join. index.ts checks the caller's permission for each action; the
 // per-person checks (whose account, which role) are here. No one's library leaves the database: only a count.
-import { admin, HttpError, type requireUser } from '../_shared/http.ts'
+import { HttpError } from '../_shared/http.ts'
+import { store } from '../_shared/store.ts'
 import { canActOn, canGiveRole, can, isRole, type Role } from '../_shared/admin/roles.ts'
 import { canEncrypt, decrypt, encrypt } from '../_shared/admin/crypto.ts'
 import {
@@ -15,8 +16,6 @@ import {
   passwordProblem,
 } from '../_shared/admin/invites.ts'
 import { createAccount, setSignupMode, signupMode } from '../_shared/people.ts'
-
-type User = Awaited<ReturnType<typeof requireUser>>
 
 // deno-lint-ignore no-explicit-any
 type Json = Record<string, any>
@@ -40,48 +39,29 @@ function actionsFor(actor: Actor, target: { id: string; role: Role; disabled: bo
 
 const givable = (actor: Role): Role[] => (['admin', 'people_manager', 'member'] as Role[]).filter((r) => canGiveRole(actor, r))
 
-async function allUsers(): Promise<User[]> {
-  const users: User[] = []
-  for (let page = 1; page < 100; page++) {
-    const { data, error } = await admin().auth.admin.listUsers({ page, perPage: 1000 })
-    if (error) throw error
-    users.push(...data.users)
-    if (data.users.length < 1000) break
-  }
-  return users
-}
-
-const isDisabled = (u: User) => !!u.banned_until && Date.parse(u.banned_until) > Date.now()
-
 export async function list(actor: Actor) {
   const [users, profiles, counts, invites, mode] = await Promise.all([
-    allUsers(),
-    admin().from('profiles').select('user_id, display_name, role, must_change_password'),
-    admin().rpc('people_title_counts'),
-    admin()
-      .from('invites')
-      .select('id, email, name, note, role, created_by, created_at, expires_at, used_at, cancelled_at')
-      .is('used_at', null)
-      .is('cancelled_at', null)
-      .order('created_at', { ascending: false }),
+    store().accounts.listPeople(),
+    store().profiles.listAll(),
+    store().accounts.titleCounts(),
+    store().invites.listOpen(),
     signupMode(),
   ])
-  for (const r of [profiles, counts, invites]) if (r.error) throw r.error
-  const profile = new Map((profiles.data ?? []).map((p) => [p.user_id, p]))
-  const titles = new Map(((counts.data ?? []) as { user_id: string; titles: number }[]).map((c) => [c.user_id, Number(c.titles)]))
+  const profile = new Map(profiles.map((p) => [p.user_id, p]))
+  const titles = new Map(counts.map((c) => [c.user_id, c.titles]))
 
   const people = users
     .map((u) => {
       const p = profile.get(u.id)
       const role: Role = isRole(p?.role) ? p.role : 'member'
-      const disabled = isDisabled(u)
+      const disabled = u.disabled
       return {
         id: u.id,
         name: p?.display_name ?? null,
-        email: u.email ?? null,
+        email: u.email,
         role,
-        joinedAt: u.created_at,
-        lastSignInAt: u.last_sign_in_at ?? null,
+        joinedAt: u.createdAt,
+        lastSignInAt: u.lastSignInAt,
         disabled,
         mustChangePassword: !!p?.must_change_password,
         titles: titles.get(u.id) ?? 0,
@@ -100,7 +80,7 @@ export async function list(actor: Actor) {
     inviteRoles: can(actor.role, 'people.invite') ? (['member', ...givable(actor.role).filter((r) => r !== 'member')] as Role[]) : [],
     givableRoles: givable(actor.role),
     people,
-    invites: (invites.data ?? []).map((i) => ({
+    invites: invites.map((i) => ({
       id: i.id,
       email: i.email,
       name: i.name,
@@ -109,7 +89,7 @@ export async function list(actor: Actor) {
       createdAt: i.created_at,
       expiresAt: i.expires_at,
       expired: inviteState(i) === 'expired',
-      by: names.get(i.created_by) ?? null,
+      by: (i.created_by ? names.get(i.created_by) : undefined) ?? null,
     })),
   }
 }
@@ -118,14 +98,11 @@ export async function list(actor: Actor) {
 async function target(actor: Actor, id: unknown) {
   if (typeof id !== 'string' || !/^[0-9a-f-]{36}$/i.test(id)) throw new HttpError(400, 'unknown_person')
   if (id === actor.id) throw new HttpError(403, 'Use Settings for your own account.')
-  const [{ data: u, error }, { data: p }] = await Promise.all([
-    admin().auth.admin.getUserById(id),
-    admin().from('profiles').select('role, display_name').eq('user_id', id).maybeSingle(),
-  ])
-  if (error || !u.user) throw new HttpError(404, 'That account no longer exists.')
+  const [user, p] = await Promise.all([store().accounts.person(id), store().profiles.read(id, 'role, display_name')])
+  if (!user) throw new HttpError(404, 'That account no longer exists.')
   const role: Role = isRole(p?.role) ? p.role : 'member'
   if (!canActOn(actor.role, role)) throw new HttpError(403, 'not_allowed')
-  return { user: u.user, role, name: (p?.display_name as string | null) ?? null }
+  return { user, role, name: (p?.display_name as string | null) ?? null }
 }
 
 /** A role the caller may hand out in an invite or a new account (Member is always allowed). */
@@ -140,38 +117,27 @@ export async function invite(actor: Actor) {
   if (!(await canEncrypt())) throw new HttpError(500, 'app_secret_missing')
   const token = newToken()
   const sealed = await encrypt(token)
-  const { data, error } = await admin()
-    .from('invites')
-    .insert({
-      token_hash: await hashToken(token),
-      token_cipher: sealed.ciphertext,
-      token_iv: sealed.iv,
-      role: 'member',
-      created_by: actor.id,
-      expires_at: inviteExpiry(),
-    })
-    .select('id, expires_at')
-    .single()
-  if (error) throw error
+  const data = await store().invites.create({
+    token_hash: await hashToken(token),
+    token_cipher: sealed.ciphertext,
+    token_iv: sealed.iv,
+    role: 'member',
+    created_by: actor.id,
+    expires_at: inviteExpiry(),
+  })
   return { id: data.id, token, expiresAt: data.expires_at }
 }
 
 export async function inviteLink(id: unknown) {
   if (typeof id !== 'string') throw new HttpError(400, 'unknown_invite')
-  const { data, error } = await admin()
-    .from('invites')
-    .select('token_cipher, token_iv, expires_at, used_at, cancelled_at')
-    .eq('id', id)
-    .maybeSingle()
-  if (error) throw error
+  const data = await store().invites.sealed(id)
   if (!data || inviteState(data) !== 'pending') throw new HttpError(404, 'That invite isn’t open any more. Make a new one.')
   return { token: await decrypt(data.token_cipher, data.token_iv) }
 }
 
 export async function cancelInvite(id: unknown) {
   if (typeof id !== 'string') throw new HttpError(400, 'unknown_invite')
-  const { error } = await admin().from('invites').update({ cancelled_at: new Date().toISOString() }).eq('id', id).is('used_at', null)
-  if (error) throw error
+  await store().invites.cancel(id, new Date().toISOString())
   return { cancelled: true }
 }
 
@@ -191,35 +157,26 @@ export async function resetLink(actor: Actor, body: Json) {
   const t = await target(actor, body.id)
   if (!t.user.email) throw new HttpError(400, 'That account has no email.')
   const redirectTo = typeof body.redirectTo === 'string' ? body.redirectTo : undefined
-  const { data, error } = await admin().auth.admin.generateLink({ type: 'recovery', email: t.user.email, options: { redirectTo } })
-  if (error) throw error
-  return { link: data.properties.action_link }
+  return { link: await store().accounts.resetLink(t.user.email, redirectTo) }
 }
 
 export async function setDisabled(actor: Actor, body: Json, disabled: boolean) {
   const t = await target(actor, body.id)
-  const { error } = await admin().auth.admin.updateUserById(t.user.id, { ban_duration: disabled ? '876000h' : 'none' })
-  if (error) throw error
-  if (disabled) {
-    const { error: e2 } = await admin().rpc('end_sessions', { target: t.user.id })
-    if (e2) throw e2
-  }
+  await store().accounts.setDisabled(t.user.id, disabled)
   return { disabled }
 }
 
 export async function remove(actor: Actor, body: Json) {
   const t = await target(actor, body.id)
   if (cleanEmail(body.confirmEmail) !== (t.user.email ?? '').toLowerCase()) throw new HttpError(400, 'Type their email exactly to confirm.')
-  const { error } = await admin().auth.admin.deleteUser(t.user.id)
-  if (error) throw error
+  await store().accounts.delete(t.user.id)
   return { removed: true }
 }
 
 export async function setRole(actor: Actor, body: Json) {
   const t = await target(actor, body.id)
   if (!isRole(body.role) || !canGiveRole(actor.role, body.role)) throw new HttpError(403, 'not_allowed')
-  const { error } = await admin().from('profiles').update({ role: body.role }).eq('user_id', t.user.id)
-  if (error) throw error
+  await store().profiles.setRole(t.user.id, body.role)
   return { role: body.role }
 }
 
@@ -227,8 +184,7 @@ export async function transferOwnership(actor: Actor, body: Json) {
   if (actor.role !== 'owner') throw new HttpError(403, 'not_allowed')
   const t = await target(actor, body.id)
   if (t.role !== 'admin') throw new HttpError(400, 'Only an Admin can become the Owner. Make them an Admin first.')
-  const { error } = await admin().rpc('transfer_ownership', { from_user: actor.id, to_user: t.user.id })
-  if (error) throw error
+  await store().accounts.transferOwnership(actor.id, t.user.id)
   return { owner: t.user.id }
 }
 

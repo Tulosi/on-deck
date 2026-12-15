@@ -3,7 +3,8 @@
 // state: ok · limited (rate limit / quota, HTTP 429) · refused (key or token rejected / expired, 401/403) ·
 //        error (other failure or no answer) · off (not set up / not linked for this user).
 // Never returns keys or tokens.
-import { admin, HttpError, json, requireUser, serve } from '../_shared/http.ts'
+import { HttpError, json, requireUser, serve } from '../_shared/http.ts'
+import { store } from '../_shared/store.ts'
 import { igdb } from '../_shared/igdb.ts'
 import { loadIntegration, plexHeaders } from '../_shared/plex.ts'
 import { vapidKeys } from '../_shared/push.ts'
@@ -79,10 +80,10 @@ serve(async (req) => {
   if (body?.action !== 'check') throw new HttpError(400, 'unknown_action')
   keyValues = Object.fromEntries(await Promise.all(KEY_NAMES.map(async (n) => [n, (await keyOrNull(n)) ?? ''])))
 
-  const [integ, { data: profile }, { count: devices }] = await Promise.all([
+  const [integ, profile, devices] = await Promise.all([
     loadIntegration(user.id),
-    admin().from('profiles').select('steam_id').eq('user_id', user.id).maybeSingle(),
-    admin().from('push_subscriptions').select('id', { count: 'exact', head: true }).eq('user_id', user.id),
+    store().profiles.read(user.id, 'steam_id'),
+    store().pushSubscriptions.count(user.id),
   ])
 
   const checks = await Promise.all([

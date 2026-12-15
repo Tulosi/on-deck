@@ -4,7 +4,8 @@
 //   { action: 'invite.check', token } → { state, inviter, note, email, name }
 //   { action: 'invite.accept', token, name, email, password } → { email }
 //   { action: 'signup.create', name, email, password } → { email } (only while sign-up is open)
-import { admin, HttpError, json, serve } from '../_shared/http.ts'
+import { HttpError, json, serve } from '../_shared/http.ts'
+import { store } from '../_shared/store.ts'
 import { cleanEmail, cleanText, hashToken, inviteState, looksLikeToken, NAME_MAX, passwordProblem } from '../_shared/admin/invites.ts'
 import { callerOf, tooMany } from '../_shared/rateLimit.ts'
 import { isRole } from '../_shared/admin/roles.ts'
@@ -15,13 +16,7 @@ type Json = Record<string, any>
 
 async function inviteFor(token: unknown) {
   if (!looksLikeToken(token)) return null
-  const { data, error } = await admin()
-    .from('invites')
-    .select('id, email, name, note, role, created_by, expires_at, used_at, cancelled_at')
-    .eq('token_hash', await hashToken(token))
-    .maybeSingle()
-  if (error) throw error
-  return data
+  return await store().invites.byTokenHash(await hashToken(token))
 }
 
 async function check(token: unknown) {
@@ -48,21 +43,12 @@ async function accept(body: Json) {
   const d = await details(body, inv.email)
   // Claim it first, so two tabs can't both use one invite.
   const now = new Date().toISOString()
-  const { data: claimed, error } = await admin()
-    .from('invites')
-    .update({ used_at: now })
-    .eq('id', inv.id)
-    .is('used_at', null)
-    .is('cancelled_at', null)
-    .gt('expires_at', now)
-    .select('id')
-  if (error) throw error
-  if (!claimed?.length) throw new HttpError(410, 'This invite can’t be used any more. Ask for a new one.')
+  if (!(await store().invites.claim(inv.id, now))) throw new HttpError(410, 'This invite can’t be used any more. Ask for a new one.')
   try {
     const id = await createAccount({ ...d, role: isRole(inv.role) && inv.role !== 'owner' ? inv.role : 'member' })
-    await admin().from('invites').update({ used_by: id }).eq('id', inv.id)
+    await store().invites.setUsedBy(inv.id, id)
   } catch (err) {
-    await admin().from('invites').update({ used_at: null }).eq('id', inv.id)
+    await store().invites.release(inv.id)
     throw err
   }
   return { email: d.email }

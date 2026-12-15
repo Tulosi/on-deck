@@ -1,7 +1,7 @@
 // The hosted implementation of ServerStore: the Supabase calls the functions made before the store existed, moved
 // here unchanged. `client` is the service-role client (it bypasses Row Level Security, as the functions always did).
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
-import type { ServerStore, SyncColumn } from './store.ts'
+import type { InviteRow, SealedInvite, ServerStore, SyncColumn } from './store.ts'
 
 const SYNC_COLUMNS: SyncColumn[] = ['plex_synced_at', 'jellyfin_synced_at', 'steam_synced_at', 'gog_synced_at']
 
@@ -28,8 +28,31 @@ export function createSupabaseStore(client: () => SupabaseClient): ServerStore {
           .eq('title_id', titleId)
           .or(`last_activity_at.is.null,last_activity_at.lt."${iso}"`)
       },
+      async forCalendar(userId) {
+        const { data, error } = await client()
+          .from('user_items')
+          .select('progress, title:titles(id, title, media_type, release_date, metadata)')
+          .eq('user_id', userId)
+          .is('archived_at', null) // archived titles stay out of calendar feeds
+        if (error) throw error
+        return (data ?? []) as unknown as { progress: string; title: Record<string, unknown> | null }[]
+      },
     },
     profiles: {
+      async role(userId) {
+        const { data, error } = await client().from('profiles').select('role').eq('user_id', userId).maybeSingle()
+        if (error) throw error
+        return data?.role ?? null
+      },
+      async listAll() {
+        const { data, error } = await client().from('profiles').select('user_id, display_name, role, must_change_password')
+        if (error) throw error
+        return data ?? []
+      },
+      async setRole(userId, role) {
+        const { error } = await client().from('profiles').update({ role }).eq('user_id', userId)
+        if (error) throw error
+      },
       async stampSynced(userId, column, nowIso, olderThanIso) {
         if (!SYNC_COLUMNS.includes(column)) throw new Error('unknown_column')
         await client()
@@ -88,6 +111,54 @@ export function createSupabaseStore(client: () => SupabaseClient): ServerStore {
       },
     },
     accounts: {
+      async listPeople() {
+        const out: { id: string; email: string | null; createdAt: string; lastSignInAt: string | null; disabled: boolean }[] = []
+        for (let page = 1; page < 100; page++) {
+          const { data, error } = await client().auth.admin.listUsers({ page, perPage: 1000 })
+          if (error) throw error
+          for (const u of data.users)
+            out.push({
+              id: u.id,
+              email: u.email ?? null,
+              createdAt: u.created_at,
+              lastSignInAt: u.last_sign_in_at ?? null,
+              disabled: !!u.banned_until && Date.parse(u.banned_until) > Date.now(),
+            })
+          if (data.users.length < 1000) break
+        }
+        return out
+      },
+      async person(id) {
+        const { data, error } = await client().auth.admin.getUserById(id)
+        if (error || !data.user) return null
+        return { id: data.user.id, email: data.user.email ?? null }
+      },
+      async resetLink(email, redirectTo) {
+        const { data, error } = await client().auth.admin.generateLink({ type: 'recovery', email, options: { redirectTo } })
+        if (error) throw error
+        return data.properties.action_link
+      },
+      async setDisabled(id, disabled) {
+        const { error } = await client().auth.admin.updateUserById(id, { ban_duration: disabled ? '876000h' : 'none' })
+        if (error) throw error
+        if (disabled) {
+          const { error: e2 } = await client().rpc('end_sessions', { target: id })
+          if (e2) throw e2
+        }
+      },
+      async delete(id) {
+        const { error } = await client().auth.admin.deleteUser(id)
+        if (error) throw error
+      },
+      async transferOwnership(from, to) {
+        const { error } = await client().rpc('transfer_ownership', { from_user: from, to_user: to })
+        if (error) throw error
+      },
+      async titleCounts() {
+        const { data, error } = await client().rpc('people_title_counts')
+        if (error) throw error
+        return ((data ?? []) as { user_id: string; titles: number }[]).map((c) => ({ user_id: c.user_id, titles: Number(c.titles) }))
+      },
       async create({ email, password, name }) {
         const { data, error } = await client().auth.admin.createUser({
           email,
@@ -114,7 +185,113 @@ export function createSupabaseStore(client: () => SupabaseClient): ServerStore {
         return data?.display_name ?? null
       },
     },
+    invites: {
+      async byTokenHash(hash) {
+        const { data, error } = await client()
+          .from('invites')
+          .select('id, email, name, note, role, created_by, expires_at, used_at, cancelled_at')
+          .eq('token_hash', hash)
+          .maybeSingle()
+        if (error) throw error
+        return (data as InviteRow | null) ?? null
+      },
+      async claim(id, nowIso) {
+        const { data, error } = await client()
+          .from('invites')
+          .update({ used_at: nowIso })
+          .eq('id', id)
+          .is('used_at', null)
+          .is('cancelled_at', null)
+          .gt('expires_at', nowIso)
+          .select('id')
+        if (error) throw error
+        return !!data?.length
+      },
+      async setUsedBy(id, userId) {
+        await client().from('invites').update({ used_by: userId }).eq('id', id)
+      },
+      async release(id) {
+        await client().from('invites').update({ used_at: null }).eq('id', id)
+      },
+      async listOpen() {
+        const { data, error } = await client()
+          .from('invites')
+          .select('id, email, name, note, role, created_by, created_at, expires_at, used_at, cancelled_at')
+          .is('used_at', null)
+          .is('cancelled_at', null)
+          .order('created_at', { ascending: false })
+        if (error) throw error
+        return (data ?? []) as InviteRow[]
+      },
+      async create(row) {
+        const { data, error } = await client().from('invites').insert(row).select('id, expires_at').single()
+        if (error) throw error
+        return data
+      },
+      async sealed(id) {
+        const { data, error } = await client()
+          .from('invites')
+          .select('token_cipher, token_iv, expires_at, used_at, cancelled_at')
+          .eq('id', id)
+          .maybeSingle()
+        if (error) throw error
+        return (data as SealedInvite | null) ?? null
+      },
+      async cancel(id, nowIso) {
+        const { error } = await client().from('invites').update({ cancelled_at: nowIso }).eq('id', id).is('used_at', null)
+        if (error) throw error
+      },
+    },
+    services: {
+      async savedKeys() {
+        const { data, error } = await client().from('app_secrets').select('name, last4, saved_at')
+        if (error) throw error
+        return data ?? []
+      },
+      async saveKeys(rows) {
+        const { error } = await client().from('app_secrets').upsert(rows)
+        if (error) throw error
+      },
+      async removeKeys(names) {
+        const { error } = await client().from('app_secrets').delete().in('name', names)
+        if (error) throw error
+      },
+      async statuses() {
+        const { data, error } = await client().from('app_service_status').select('service, state, message, checked_at, expires_at')
+        if (error) throw error
+        return data ?? []
+      },
+      async saveStatus(row) {
+        const { error } = await client().from('app_service_status').upsert(row)
+        if (error) throw error
+      },
+      async removeStatus(service) {
+        await client().from('app_service_status').delete().eq('service', service)
+      },
+    },
+    calendarFeeds: {
+      async userIdByToken(token) {
+        const { data } = await client().from('calendar_feeds').select('user_id').eq('token', token).maybeSingle()
+        return data?.user_id ?? null
+      },
+    },
     pushSubscriptions: {
+      async byEndpoint(userId, endpoint) {
+        const { data } = await client()
+          .from('push_subscriptions')
+          .select('id, ip, seen_at')
+          .eq('user_id', userId)
+          .eq('endpoint', endpoint)
+          .maybeSingle()
+        return data ?? null
+      },
+      async setSeen(id, patch) {
+        await client().from('push_subscriptions').update(patch).eq('id', id)
+      },
+      async count(userId) {
+        const { count } = await client().from('push_subscriptions').select('id', { count: 'exact', head: true }).eq('user_id', userId)
+        return count ?? null
+      },
       async forUser(userId) {
         const { data } = await client().from('push_subscriptions').select('id, endpoint, p256dh, auth').eq('user_id', userId)
         return data ?? []

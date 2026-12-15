@@ -76,28 +76,31 @@ async function create(body: Json) {
   return { email: d.email }
 }
 
-serve(async (req) => {
-  if (req.method !== 'POST') throw new HttpError(405, 'method_not_allowed')
-  const body = ((await req.json().catch(() => null)) ?? {}) as Json
-  // Making an account, or guessing at an invite, is slowed down per caller; just looking up the sign-up mode isn't.
-  const who = callerOf(req)
-  const tooFast =
-    body.action === 'signup.create' || body.action === 'invite.accept'
-      ? tooMany(`make:${who}`, 8, 15 * 60_000)
-      : body.action === 'invite.check'
-        ? tooMany(`check:${who}`, 40, 15 * 60_000)
-        : false
-  if (tooFast) throw new HttpError(429, 'Too many tries. Wait a few minutes, then try again.')
-  switch (body.action) {
-    case 'signup.mode':
-      return json({ signup: await signupMode() })
-    case 'invite.check':
-      return json(await check(body.token))
-    case 'invite.accept':
-      return json(await accept(body))
-    case 'signup.create':
-      return json(await create(body))
-    default:
-      throw new HttpError(400, 'unknown_action')
-  }
-})
+serve(
+  async (req) => {
+    if (req.method !== 'POST') throw new HttpError(405, 'method_not_allowed')
+    const body = ((await req.json().catch(() => null)) ?? {}) as Json
+    // Making an account, or guessing at an invite, is slowed down per caller; just looking up the sign-up mode isn't.
+    const who = callerOf(req)
+    const tooFast =
+      body.action === 'signup.create' || body.action === 'invite.accept'
+        ? tooMany(`make:${who}`, 8, 15 * 60_000)
+        : body.action === 'invite.check'
+          ? tooMany(`check:${who}`, 40, 15 * 60_000)
+          : false
+    if (tooFast) throw new HttpError(429, 'Too many tries. Wait a few minutes, then try again.')
+    switch (body.action) {
+      case 'signup.mode':
+        return json({ signup: await signupMode() })
+      case 'invite.check':
+        return json(await check(body.token))
+      case 'invite.accept':
+        return json(await accept(body))
+      case 'signup.create':
+        return json(await create(body))
+      default:
+        throw new HttpError(400, 'unknown_action')
+    }
+  },
+  { strictCors: true },
+)

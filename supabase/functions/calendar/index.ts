@@ -75,99 +75,102 @@ function nextDay(iso: string): string {
   return d.toISOString().slice(0, 10)
 }
 
-serve(async (req) => {
-  if (req.method !== 'GET' && req.method !== 'HEAD') return new Response('Method not allowed', { status: 405 })
-  const params = new URL(req.url).searchParams
-  const token = params.get('token') ?? ''
-  const onlyParam = params.get('only') ?? 'new'
-  const only: FeedFilter = (FEED_FILTERS as string[]).includes(onlyParam) ? (onlyParam as FeedFilter) : 'new'
-  if (!/^[0-9a-f]{64}$/.test(token)) return notFound()
+serve(
+  async (req) => {
+    if (req.method !== 'GET' && req.method !== 'HEAD') return new Response('Method not allowed', { status: 405 })
+    const params = new URL(req.url).searchParams
+    const token = params.get('token') ?? ''
+    const onlyParam = params.get('only') ?? 'new'
+    const only: FeedFilter = (FEED_FILTERS as string[]).includes(onlyParam) ? (onlyParam as FeedFilter) : 'new'
+    if (!/^[0-9a-f]{64}$/.test(token)) return notFound()
 
-  const db = admin()
-  const { data: feed } = await db.from('calendar_feeds').select('user_id').eq('token', token).maybeSingle()
-  if (!feed) return notFound()
+    const db = admin()
+    const { data: feed } = await db.from('calendar_feeds').select('user_id').eq('token', token).maybeSingle()
+    if (!feed) return notFound()
 
-  const { data: items, error } = await db
-    .from('user_items')
-    .select('progress, title:titles(id, title, media_type, release_date, metadata)')
-    .eq('user_id', feed.user_id)
-    .is('archived_at', null) // archived titles stay out of calendar feeds
-  if (error) throw error
+    const { data: items, error } = await db
+      .from('user_items')
+      .select('progress, title:titles(id, title, media_type, release_date, metadata)')
+      .eq('user_id', feed.user_id)
+      .is('archived_at', null) // archived titles stay out of calendar feeds
+    if (error) throw error
 
-  // "Today" a day early, so viewers west of UTC still get today's events.
-  const now = new Date()
-  const today = new Date(now.getTime() - 86_400_000).toISOString().slice(0, 10)
-  const stamp = now
-    .toISOString()
-    .replace(/[-:]/g, '')
-    .replace(/\.\d+Z$/, 'Z')
+    // "Today" a day early, so viewers west of UTC still get today's events.
+    const now = new Date()
+    const today = new Date(now.getTime() - 86_400_000).toISOString().slice(0, 10)
+    const stamp = now
+      .toISOString()
+      .replace(/[-:]/g, '')
+      .replace(/\.\d+Z$/, 'Z')
 
-  const lines = [
-    'BEGIN:VCALENDAR',
-    'VERSION:2.0',
-    'PRODID:-//On Deck//Waitlist//EN',
-    'CALSCALE:GREGORIAN',
-    'METHOD:PUBLISH',
-    // Calendar name: NAME (RFC 7986) for newer apps, X-WR-CALNAME for Google / Apple / Outlook.
-    fold(`NAME:${esc(FEED_NAME[only])}`),
-    fold(`X-WR-CALNAME:${esc(FEED_NAME[only])}`),
-    'X-WR-CALDESC:Upcoming releases from your On Deck library',
-    'X-WR-TIMEZONE:UTC',
-    'REFRESH-INTERVAL;VALUE=DURATION:PT6H',
-    'X-PUBLISHED-TTL:PT6H',
-  ]
+    const lines = [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'PRODID:-//On Deck//Waitlist//EN',
+      'CALSCALE:GREGORIAN',
+      'METHOD:PUBLISH',
+      // Calendar name: NAME (RFC 7986) for newer apps, X-WR-CALNAME for Google / Apple / Outlook.
+      fold(`NAME:${esc(FEED_NAME[only])}`),
+      fold(`X-WR-CALNAME:${esc(FEED_NAME[only])}`),
+      'X-WR-CALDESC:Upcoming releases from your On Deck library',
+      'X-WR-TIMEZONE:UTC',
+      'REFRESH-INTERVAL;VALUE=DURATION:PT6H',
+      'X-PUBLISHED-TTL:PT6H',
+    ]
 
-  for (const row of (items ?? []) as unknown as { progress: string; title: Json | null }[]) {
-    const t = row.title
-    if (!t || row.progress === 'dropped') continue
-    const input: ReleaseInput = { mediaType: t.media_type, releaseDate: t.release_date, details: t.metadata }
-    const events: ReleaseEvent[] = upcomingEvents(input, today)
-    // Recently released (last 60 days) → keep its release / premiere / launch on the calendar.
-    const recent = (date: string | null | undefined) => !!date && date < today && daysBetween(date, today) <= KEEP_PAST_DAYS
-    const milestones = Array.isArray(t.metadata?.release_milestones) ? (t.metadata.release_milestones as Json[]) : []
-    if (t.media_type === 'game' && milestones.length) {
-      const hadEarlyAccess = milestones.some((m) => m.kind === 'early_access')
-      for (const m of milestones) {
-        if (m.precision !== 'day' || !recent(m.date)) continue
-        const kind = m.kind === 'early_access' ? 'early_access' : hadEarlyAccess ? 'full_release' : 'release'
-        events.push({ kind, date: m.date, precision: 'day' })
+    for (const row of (items ?? []) as unknown as { progress: string; title: Json | null }[]) {
+      const t = row.title
+      if (!t || row.progress === 'dropped') continue
+      const input: ReleaseInput = { mediaType: t.media_type, releaseDate: t.release_date, details: t.metadata }
+      const events: ReleaseEvent[] = upcomingEvents(input, today)
+      // Recently released (last 60 days) → keep its release / premiere / launch on the calendar.
+      const recent = (date: string | null | undefined) => !!date && date < today && daysBetween(date, today) <= KEEP_PAST_DAYS
+      const milestones = Array.isArray(t.metadata?.release_milestones) ? (t.metadata.release_milestones as Json[]) : []
+      if (t.media_type === 'game' && milestones.length) {
+        const hadEarlyAccess = milestones.some((m) => m.kind === 'early_access')
+        for (const m of milestones) {
+          if (m.precision !== 'day' || !recent(m.date)) continue
+          const kind = m.kind === 'early_access' ? 'early_access' : hadEarlyAccess ? 'full_release' : 'release'
+          events.push({ kind, date: m.date, precision: 'day' })
+        }
+      } else if (
+        events.every((e) => e.kind !== 'release' && e.kind !== 'premiere') &&
+        recent(t.release_date) &&
+        (t.metadata?.release_precision ?? 'day') === 'day' &&
+        t.media_type !== 'book'
+      ) {
+        events.push({ kind: t.media_type === 'tv' ? 'premiere' : 'release', date: t.release_date, precision: 'day' })
       }
-    } else if (
-      events.every((e) => e.kind !== 'release' && e.kind !== 'premiere') &&
-      recent(t.release_date) &&
-      (t.metadata?.release_precision ?? 'day') === 'day' &&
-      t.media_type !== 'book'
-    ) {
-      events.push({ kind: t.media_type === 'tv' ? 'premiere' : 'release', date: t.release_date, precision: 'day' })
-    }
 
-    for (const e of events) {
-      if (!e.date || e.precision !== 'day' || !inFeed(only, t.media_type, e)) continue
-      const label = eventLabel(e)
-      // Episode events share one UID per show, so the next episode replaces the last instead of piling up.
-      const uid = e.kind === 'episode' ? `${t.id}-next-episode@on-deck` : `${t.id}-${e.kind}${e.season ? `-s${e.season}` : ''}@on-deck`
-      lines.push(
-        'BEGIN:VEVENT',
-        `UID:${uid}`,
-        `DTSTAMP:${stamp}`,
-        `DTSTART;VALUE=DATE:${ymd(e.date)}`,
-        `DTEND;VALUE=DATE:${ymd(nextDay(e.date))}`,
-        fold(`SUMMARY:${esc(`${t.title} · ${label}`)}`),
-        fold(`DESCRIPTION:${esc(`${TYPE_NAME[t.media_type] ?? 'Title'} · ${label}\nOn Deck: ${APP_URL}/title/${t.id}`)}`),
-        fold(`URL:${APP_URL}/title/${t.id}`),
-        'TRANSP:TRANSPARENT',
-        'END:VEVENT',
-      )
+      for (const e of events) {
+        if (!e.date || e.precision !== 'day' || !inFeed(only, t.media_type, e)) continue
+        const label = eventLabel(e)
+        // Episode events share one UID per show, so the next episode replaces the last instead of piling up.
+        const uid = e.kind === 'episode' ? `${t.id}-next-episode@on-deck` : `${t.id}-${e.kind}${e.season ? `-s${e.season}` : ''}@on-deck`
+        lines.push(
+          'BEGIN:VEVENT',
+          `UID:${uid}`,
+          `DTSTAMP:${stamp}`,
+          `DTSTART;VALUE=DATE:${ymd(e.date)}`,
+          `DTEND;VALUE=DATE:${ymd(nextDay(e.date))}`,
+          fold(`SUMMARY:${esc(`${t.title} · ${label}`)}`),
+          fold(`DESCRIPTION:${esc(`${TYPE_NAME[t.media_type] ?? 'Title'} · ${label}\nOn Deck: ${APP_URL}/title/${t.id}`)}`),
+          fold(`URL:${APP_URL}/title/${t.id}`),
+          'TRANSP:TRANSPARENT',
+          'END:VEVENT',
+        )
+      }
     }
-  }
-  lines.push('END:VCALENDAR')
+    lines.push('END:VCALENDAR')
 
-  return new Response(req.method === 'HEAD' ? null : lines.join('\r\n') + '\r\n', {
-    headers: {
-      ...corsHeaders,
-      'Content-Type': 'text/calendar; charset=utf-8',
-      'Content-Disposition': `inline; filename="${FEED_FILE[only]}"`,
-      'Cache-Control': 'public, max-age=900',
-    },
-  })
-})
+    return new Response(req.method === 'HEAD' ? null : lines.join('\r\n') + '\r\n', {
+      headers: {
+        ...corsHeaders,
+        'Content-Type': 'text/calendar; charset=utf-8',
+        'Content-Disposition': `inline; filename="${FEED_FILE[only]}"`,
+        'Cache-Control': 'public, max-age=900',
+      },
+    })
+  },
+  { strictCors: true },
+)

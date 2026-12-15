@@ -31,16 +31,49 @@ export function secret(name: string): string {
   return value
 }
 
-/** Wraps a handler with CORS preflight + error handling. */
-export function serve(handler: (req: Request) => Promise<Response>) {
-  Deno.serve(async (req) => {
-    if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
+/** Origins allowed to call a strict-CORS function from a browser: the site, local dev, and ALLOWED_ORIGINS. */
+function originAllowed(origin: string): boolean {
+  let host: URL
+  try {
+    host = new URL(origin)
+  } catch {
+    return false
+  }
+  if (host.hostname === 'localhost' || host.hostname === '127.0.0.1') return true
+  const allowed = [Deno.env.get('APP_URL') ?? 'https://tulosi.github.io/on-deck', ...(Deno.env.get('ALLOWED_ORIGINS') ?? '').split(',')]
+  return allowed.some((entry) => {
     try {
-      return await handler(req)
+      return !!entry.trim() && new URL(entry.trim()).origin === host.origin
+    } catch {
+      return false
+    }
+  })
+}
+
+/** Replace the wildcard CORS origin with the caller's own origin, or drop it when that origin isn't allowed. */
+function restrictCors(req: Request, res: Response): Response {
+  const headers = new Headers(res.headers)
+  const origin = req.headers.get('Origin')
+  headers.append('Vary', 'Origin')
+  if (origin && originAllowed(origin)) headers.set('Access-Control-Allow-Origin', origin)
+  else headers.delete('Access-Control-Allow-Origin')
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers })
+}
+
+/**
+ * Wraps a handler with CORS preflight + error handling. `strictCors` limits browser access to the site's own
+ * origin (for anonymous or non-browser endpoints); the default stays open because callers there must sign in.
+ */
+export function serve(handler: (req: Request) => Promise<Response>, options: { strictCors?: boolean } = {}) {
+  const finish = (req: Request, res: Response) => (options.strictCors ? restrictCors(req, res) : res)
+  Deno.serve(async (req) => {
+    if (req.method === 'OPTIONS') return finish(req, new Response('ok', { headers: corsHeaders }))
+    try {
+      return finish(req, await handler(req))
     } catch (err) {
-      if (err instanceof HttpError) return json({ error: err.code }, err.status)
+      if (err instanceof HttpError) return finish(req, json({ error: err.code }, err.status))
       console.error(err)
-      return json({ error: 'internal_error' }, 500)
+      return finish(req, json({ error: 'internal_error' }, 500))
     }
   })
 }

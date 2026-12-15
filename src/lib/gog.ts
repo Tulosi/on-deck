@@ -1,5 +1,5 @@
 // GOG link (by public profile username; GOG has no sign-in for other apps) and the ownership check.
-import { functionError } from './library'
+import { functionError } from './titleSources'
 import { supabase } from './supabase'
 import type { OwnedResult } from './steam'
 

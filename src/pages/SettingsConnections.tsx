@@ -36,7 +36,7 @@ import {
   useUpdateProfile,
   waitForJellyfin,
 } from '../lib/integrations'
-import { refreshAvailability } from '../lib/library'
+import { refreshAvailability } from '../lib/titleSources'
 import { productLabel, setJfProduct, type JfProduct } from '../lib/jfName'
 import { checkSteamOwned, startSteamLogin, steamReplyParams, unlinkSteam, verifySteam } from '../lib/steam'
 import { undoable } from '../lib/toast'

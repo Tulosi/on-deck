@@ -4,7 +4,7 @@
 // fetched), then the library entry, then History with each dated time through.
 import { supabase } from './supabase'
 import { callFn } from './integrations'
-import { fetchTitle } from './library'
+import { fetchTitle } from './titleSources'
 import type { MediaType, Progress, UserItem, Verdict } from '../types'
 
 export type FileService = 'letterboxd' | 'imdb' | 'goodreads' | 'storygraph'
@@ -66,17 +66,27 @@ export function parseCsv(text: string): Record<string, string>[] {
     const ch = s[i]
     if (quoted) {
       if (ch === '"') {
-        if (s[i + 1] === '"') ((field += '"'), i++)
-        else quoted = false
+        if (s[i + 1] === '"') {
+          field += '"'
+          i++
+        } else quoted = false
       } else field += ch
     } else if (ch === '"') quoted = true
-    else if (ch === ',') (row.push(field), (field = ''))
-    else if (ch === '\n' || ch === '\r') {
+    else if (ch === ',') {
+      row.push(field)
+      field = ''
+    } else if (ch === '\n' || ch === '\r') {
       if (ch === '\r' && s[i + 1] === '\n') i++
-      ;(row.push(field), rows.push(row), (row = []), (field = ''))
+      row.push(field)
+      rows.push(row)
+      row = []
+      field = ''
     } else field += ch
   }
-  if (field || row.length) (row.push(field), rows.push(row))
+  if (field || row.length) {
+    row.push(field)
+    rows.push(row)
+  }
   const [head, ...body] = rows.filter((r) => r.some((c) => c.trim()))
   if (!head) return []
   const keys = head.map((h) => h.trim())

@@ -1,5 +1,5 @@
 // Steam account link (Steam OpenID — the user signs in on steamcommunity.com) and the ownership check.
-import { functionError } from './library'
+import { functionError } from './titleSources'
 import { supabase } from './supabase'
 
 const OPENID = 'https://steamcommunity.com/openid/login'

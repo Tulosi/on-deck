@@ -4,7 +4,8 @@ import { BookOpen, Film, Gamepad2, Tv, type LucideIcon } from 'lucide-react'
 import clsx from 'clsx'
 import { useAuth } from '../lib/auth'
 import { coverProps, coverThumb } from '../lib/images'
-import { libraryKey, refreshTitle } from '../lib/library'
+import { libraryKey } from '../lib/library'
+import { refreshTitle } from '../lib/titleSources'
 import type { MediaType, Title } from '../types'
 
 const typeIcon: Record<MediaType, LucideIcon> = { movie: Film, tv: Tv, game: Gamepad2, book: BookOpen }

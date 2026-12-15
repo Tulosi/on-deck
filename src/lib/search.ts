@@ -5,7 +5,7 @@
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useAuth } from './auth'
-import { resultKey, searchBooks, searchGames, searchTmdb, type SearchResult } from './library'
+import { resultKey, searchBooks, searchGames, searchTmdb, type SearchResult } from './titleSources'
 
 export type SearchType = 'movie' | 'tv' | 'game' | 'book' | 'all'
 

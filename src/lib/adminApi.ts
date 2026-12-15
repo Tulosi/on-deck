@@ -3,7 +3,7 @@ import { useCallback } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from './supabase'
 import { useAuth } from './auth'
-import { functionError } from './library'
+import { functionError } from './titleSources'
 
 export type ServiceState = 'ok' | 'limited' | 'refused' | 'error' | 'unchecked' | 'off'
 

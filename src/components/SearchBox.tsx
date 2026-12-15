@@ -6,7 +6,7 @@ import { Loader2, Maximize2, Search, X } from 'lucide-react'
 import { useAuth } from '../lib/auth'
 import { FOCUS_SEARCH } from '../lib/focusSearch'
 import { setLibrarySearch } from '../lib/librarySearch'
-import { resultKey, type SearchResult } from '../lib/library'
+import { resultKey, type SearchResult } from '../lib/titleSources'
 import { useDebounced, useSearch, type SearchType } from '../lib/search'
 import {
   isSearchType,

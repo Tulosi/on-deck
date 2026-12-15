@@ -15,7 +15,7 @@ import {
   useAdder,
 } from '../components/SearchResults'
 import { useAuth } from '../lib/auth'
-import { resultKey, type SearchResult } from '../lib/library'
+import { resultKey, type SearchResult } from '../lib/titleSources'
 import { useDebounced, useSearch, type SearchType } from '../lib/search'
 
 /** Full search page (/search?q=…&type=…): more results per source, near matches and year ranking. */

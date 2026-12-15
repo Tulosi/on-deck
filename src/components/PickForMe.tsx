@@ -112,10 +112,11 @@ function PickDialog({ onClose }: { onClose: () => void }) {
   const update = useUpdateItem()
   const order = useTypeOrder()
   const kinds: PickKind[] = ['any', ...order]
-  const pools = useMemo(
-    () => Object.fromEntries(kinds.map((k) => [k, candidates(items, k)])) as Record<PickKind, UserItem[]>,
-    [items, order.join()],
-  )
+  const orderKey = order.join()
+  const pools = useMemo(() => {
+    const all: PickKind[] = ['any', ...((orderKey ? orderKey.split(',') : []) as PickKind[])]
+    return Object.fromEntries(all.map((k) => [k, candidates(items, k)])) as Record<PickKind, UserItem[]>
+  }, [items, orderKey])
 
   const [kind, setKind] = useState<PickKind | null>(null)
   // Everything picked so far in this sitting: Spin again never lands on one of these.

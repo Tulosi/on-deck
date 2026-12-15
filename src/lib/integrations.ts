@@ -2,7 +2,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { MediaType, Title } from '../types'
 import { useAuth } from './auth'
-import { functionError, refreshAvailability, refreshPrices } from './library'
+import { functionError, refreshAvailability, refreshPrices } from './titleSources'
 import { pickSource, type WatchSource } from '../../supabase/functions/_shared/plexApply.ts'
 import { jfName, setJfProduct, type JfProduct } from './jfName'
 import { supabase } from './supabase'

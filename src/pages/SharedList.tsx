@@ -203,7 +203,7 @@ export function SharedList() {
         ? sectionsFor(results, f.sort, f.type)
         : groupItems(results, f.group, f.type, f.groupRev).map(({ key, label, items }) => ({ key, label, items }))
     return { f, sections, rowOf, count: results.length }
-  }, [info?.view, rows])
+  }, [info, rows])
   const isCollection = !!info?.collection_name
   const heading = info
     ? (info.collection_name ?? (view ? (typesLabel(view.f.types) ?? 'Library') : info.media_type ? TYPE_NAME[info.media_type] : 'Library'))

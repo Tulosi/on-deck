@@ -8,7 +8,8 @@ import { BackToGuide, GUIDE, useCountForGuide, useFromGuide } from '../component
 import { labelClass } from '../components/trackingParts'
 import { useAuth } from '../lib/auth'
 import { historyKey } from '../lib/history'
-import { libraryKey, searchBooks, searchTmdb, useItems, type SearchResult } from '../lib/library'
+import { libraryKey, useItems } from '../lib/library'
+import { searchBooks, searchTmdb, type SearchResult } from '../lib/titleSources'
 import { usePageTitle } from '../lib/usePageTitle'
 import {
   BAND_LABEL,
@@ -660,7 +661,13 @@ export function ImportFile() {
                       <button
                         type="button"
                         className="text-accent-ink hover:underline"
-                        onClick={() => setPicks(({ [v.entry.key]: _, ...rest }) => rest)}
+                        onClick={() =>
+                          setPicks((prev) => {
+                            const next = { ...prev }
+                            delete next[v.entry.key]
+                            return next
+                          })
+                        }
                       >
                         Change
                       </button>

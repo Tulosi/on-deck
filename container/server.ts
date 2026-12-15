@@ -9,6 +9,7 @@
 import { fileURLToPath } from 'node:url'
 import { loadSecrets } from './secrets.ts'
 import { createFunctionHost } from './functions.ts'
+import { migrate, openDatabase } from './db/migrate.ts'
 import { serveStatic } from './static.ts'
 
 const here = new URL('.', import.meta.url)
@@ -39,6 +40,12 @@ if (import.meta.main) {
     secrets.created ? `Generated the install secrets in ${DATA_DIR}/secrets.json` : `Using the install secrets in ${DATA_DIR}/secrets.json`,
   )
 
+  // The database: created on first start, brought up to date (with a backup first) on every start. If a migration
+  // fails the error stops the server here, so it never runs on a half-migrated database.
+  const database = openDatabase(`${DATA_DIR}/ondeck.sqlite`)
+  const migrated = await migrate(database, { backupDir: `${DATA_DIR}/backups`, log: (m) => console.log(m) })
+  if (migrated.applied.length === 0) console.log('The database is up to date')
+
   const functions = createFunctionHost(FUNCTIONS_DIR)
 
   const server = Deno.serve(
@@ -47,7 +54,13 @@ if (import.meta.main) {
       const { pathname } = new URL(req.url)
       try {
         if (pathname === '/healthz')
-          return json({ ok: true, version: VERSION, backend: false, uptimeSeconds: Math.round((Date.now() - started) / 1000) })
+          return json({
+            ok: true,
+            version: VERSION,
+            backend: false,
+            database: true,
+            uptimeSeconds: Math.round((Date.now() - started) / 1000),
+          })
         if (pathname === '/config.js') return configScript()
         if (pathname.startsWith('/functions/v1/')) return await functions.handle(req)
         // The routes a backend will answer (Stage 2): not the app's pages, so a missing one is a plain 404.
@@ -60,7 +73,11 @@ if (import.meta.main) {
     },
   )
 
-  const stop = () => void server.shutdown().then(() => Deno.exit(0))
+  const stop = () =>
+    void server.shutdown().then(() => {
+      database.close()
+      Deno.exit(0)
+    })
   Deno.addSignalListener('SIGTERM', stop)
   Deno.addSignalListener('SIGINT', stop)
   await server.finished

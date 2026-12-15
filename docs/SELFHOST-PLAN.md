@@ -79,6 +79,35 @@ function's error reply into a message, `AppShell.tsx` uses `isSupabaseConfigured
 real database in tests, so it is checked by 40-odd recorded-call tests (each pins the exact Supabase calls an
 operation makes) plus the running app; the SQLite driver (2c) gets the real contract tests.
 
+**2b done (Dec 15): the SQLite schema and migration runner.** Files: `container/db/migrations/0001_baseline.sql`
+(the end state of the 63 Postgres migrations, 21 tables), `container/db/migrate.ts` (open + migrate), `container/db/schema.ts`
+(column kinds read from the declared types, for the 2c driver), and tests (`db_test.ts`, `drift_test.ts`). The server runs
+the migrations on every start.
+- Uses Deno's built-in `node:sqlite` (SQLite 3.54): no native download, works with the image's current permissions.
+- Conventions: ids are UUID-v4 text generated in SQL; timestamps are ISO text in `toISOString()` shape; booleans are
+  declared `BOOL_INT` (0/1) and JSON/array columns `JSON_TEXT`; enums are CHECKed text; foreign keys and WAL are switched
+  on for every connection; `user_id` has no default, so the 2c API must supply it.
+- Runner: numbered files, each in its own transaction; when something is pending and the database has data, an online
+  backup is taken first (the newest 5 kept in `/data/backups`); a failing migration rolls back, keeps the backup and
+  stops the server; a database from a newer version is refused.
+- **Mirror rule in practice:** `drift_test.ts` fails if a column the hosted driver or the app's field lists name is missing
+  from SQLite. A Postgres migration therefore needs a matching SQLite migration (`0002_…`) in the same change.
+- No backfills: a self-hosted server starts empty; hosted data comes over through Settings > Your data (tested in 2c).
+- `/data` must be on the NAS's own disk (a Docker volume or a normal shared folder), not an SMB / NFS mount: SQLite's WAL
+  mode breaks on network shares.
+
+**Kept in code, not in the schema (so none is lost):**
+- `log_history` (the history entries a status change writes) moves into the SQLite driver's write transaction in 2c. Its
+  steps depend on order, which SQLite triggers don't guarantee. Logic kept in two forms (hosted: trigger; self-host: driver).
+- 2c `items.update` reads `updated_at, last_activity_at, started_at, completed_at, stalled_at` back with a separate SELECT,
+  because `RETURNING` doesn't see changes made by triggers. (The `updated_at` and `last_activity_at` triggers are in SQL.)
+- Role and password-flag guards (`guard_role`, `guard_password_flag`) become checks in the container's API (2c);
+  `clear_password_flag` becomes part of the password-change code (2d).
+- `get_shared_list`, `get_share_info` (public share pages), `people_title_counts`, `end_sessions`, `transfer_ownership`:
+  queries in the driver (2c).
+- The jobs schema (pg_cron, pg_net) and the key-shop trigger: the Stage 3 scheduler. Row Level Security: per-operation checks
+  in the API (2c). Sessions and reset tokens: migration `0002` in 2d.
+
 **Server-side half still open (decide at 2c):** the 23 Edge Functions still use Supabase's client directly
 (`admin().from(...)`). They need the same layer on the server before the container can run them over SQLite; that
 is part of 2c, not 2a.

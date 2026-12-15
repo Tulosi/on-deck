@@ -16,6 +16,6 @@ services:
     ports:
       - '8080:8080' # change the left number to use another port on this machine
     volumes:
-      - ./data:/data # everything On Deck keeps: secrets now, the database later. Back this folder up.
+      - ./data:/data # everything On Deck keeps: secrets, the database, backups. Back this folder up. Keep it on the NAS's own disk, never an SMB / NFS mount (the database's WAL mode breaks there).
     environment:
       TZ: UTC # your time zone, e.g. Europe/London

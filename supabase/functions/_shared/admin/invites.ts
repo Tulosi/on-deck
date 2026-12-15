@@ -4,8 +4,8 @@
 export const INVITE_DAYS = 7
 export const NOTE_MAX = 200
 export const NAME_MAX = 80
-/** At least 12; the app recommends 14 or more (kept in step with src/lib/password.ts). */
-export const PASSWORD_MIN = 12
+/** At least 8; the app recommends 14 or more (kept in step with src/lib/password.ts). */
+export const PASSWORD_MIN = 8
 
 export type SignupMode = 'invite_only' | 'open' | 'closed'
 export const SIGNUP_MODES: readonly SignupMode[] = ['invite_only', 'open', 'closed']

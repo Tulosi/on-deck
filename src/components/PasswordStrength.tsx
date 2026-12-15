@@ -6,24 +6,20 @@ import clsx from 'clsx'
 import {
   PASSWORD_MIN,
   PASSWORD_RECOMMENDED,
-  STRONG_ENOUGH,
   guessHint,
   lengthProblem,
   preloadPasswordChecker,
+  rateStrength,
+  type Rating,
   strengthOf,
 } from '../lib/password'
 
-type Read = { password: string; score: number; text: string }
+type Read = { password: string; band: Rating['band']; bars: number; text: string }
+
+const WORD: Record<Rating['band'], string> = { weak: 'Too easy to guess', fair: 'Fair', good: 'Good', strong: 'Strong' }
 
 /** What screen readers hear: the verdict only, and only when it changes (not the hint on every pause in typing). */
-const bandOf = (r: Read | null, short: boolean) =>
-  short || !r
-    ? null
-    : r.score < STRONG_ENOUGH
-      ? 'Too easy to guess'
-      : r.score === 4 && r.password.length >= PASSWORD_RECOMMENDED
-        ? 'Strong'
-        : 'Good'
+const bandOf = (r: Read | null, short: boolean) => (short || !r ? null : WORD[r.band])
 
 export function PasswordStrength({ id, password, userInputs = [] }: { id?: string; password: string; userInputs?: string[] }) {
   const [result, setResult] = useState<Read | null>(null)
@@ -40,17 +36,21 @@ export function PasswordStrength({ id, password, userInputs = [] }: { id?: strin
       strengthOf(password, inputs ? inputs.split('\n') : [])
         .then((s) => {
           if (!live) return
+          const rating = rateStrength(s.score, s.guessesLog10, password.length)
           setResult({
             password,
-            score: s.score,
+            band: rating.band,
+            bars: rating.bars,
             text:
-              s.score < STRONG_ENOUGH
+              rating.band === 'weak'
                 ? `Too easy to guess. ${guessHint(s)}`
-                : password.length < PASSWORD_RECOMMENDED
-                  ? `Good. ${PASSWORD_RECOMMENDED} or more characters is better.`
-                  : s.score === 4
+                : rating.band === 'fair'
+                  ? 'Fair. Easy to guess, so a few more unrelated words would be safer.'
+                  : rating.band === 'strong'
                     ? 'Strong.'
-                    : 'Good.',
+                    : password.length < PASSWORD_RECOMMENDED
+                      ? `Good. ${PASSWORD_RECOMMENDED} or more characters is better.`
+                      : 'Good.',
           })
         })
         .catch(() => undefined)
@@ -69,10 +69,10 @@ export function PasswordStrength({ id, password, userInputs = [] }: { id?: strin
   // Keep the last verdict while the next is worked out, so the live region doesn't blank and repeat itself.
   if (nextBand !== band && (nextBand || !length || short)) setBand(nextBand)
 
-  // Short passwords fill the first part as they grow, in a neutral colour (not finished isn't wrong); past the
-  // minimum the bar shows the strength score.
-  const filled = !length ? 0 : short ? Math.max(1, Math.floor((length / PASSWORD_MIN) * 2)) : read ? Math.max(1, read.score) : 2
-  const tone = short || !read ? 'bg-faint' : read.score < STRONG_ENOUGH ? 'bg-bad' : 'bg-good'
+  // Short passwords fill one part, then two, in a neutral colour (not finished isn't wrong); past the minimum the bar
+  // shows the rating: 1-2 too guessable, 3 good, 4 strong.
+  const filled = !length ? 0 : short ? (length < PASSWORD_MIN / 2 ? 1 : 2) : read ? read.bars : 2
+  const tone = short || !read ? 'bg-faint' : read.band === 'weak' ? 'bg-bad' : read.band === 'fair' ? 'bg-warn' : 'bg-good'
   const text = !length
     ? `At least ${PASSWORD_MIN} characters; ${PASSWORD_RECOMMENDED} or more is better. A few unrelated words is easy to remember and hard to guess.`
     : short
@@ -86,7 +86,7 @@ export function PasswordStrength({ id, password, userInputs = [] }: { id?: strin
           <span key={n} className={clsx('h-1 flex-1 rounded-full transition-colors duration-200', n <= filled ? tone : 'bg-line')} />
         ))}
       </div>
-      <p id={id} className={clsx('text-xs', read && read.score >= STRONG_ENOUGH && !short ? 'text-good' : 'text-faint')}>
+      <p id={id} className={clsx('text-xs', read && read.band !== 'weak' && !short ? 'text-good' : 'text-faint')}>
         {text}
       </p>
       <span className="sr-only" aria-live="polite">

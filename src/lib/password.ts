@@ -1,17 +1,34 @@
 // The rules for a new password, the same everywhere one is chosen (sign-up, joining, reset, the temporary-password
-// screen, Change password). In the spirit of NIST SP 800-63B: long (12 at least, 14 or more recommended), no rules
+// screen, Change password). In the spirit of NIST SP 800-63B: long (8 at least, 14 or more recommended), no rules
 // about which kinds of character, and not guessable or known from a breach. The server checks the length too (Supabase's minimum, and the join and admin
 // functions), so this is the friendly front of it, not the only lock.
 import type { ZxcvbnFactory, ZxcvbnResult } from '@zxcvbn-ts/core'
 
-export const PASSWORD_MIN = 12
+export const PASSWORD_MIN = 8
 /** What the hint suggests: shorter (but strong) passwords are accepted with a nudge. */
 export const PASSWORD_RECOMMENDED = 14
 /** bcrypt, which Supabase stores passwords with, reads only the first 72 bytes. */
 export const PASSWORD_MAX = 72
 
-/** zxcvbn's score, 0 (guessed at once) to 4 (very hard); 3 and up is accepted. */
-export const STRONG_ENOUGH = 3
+/** zxcvbn's score, 0 (guessed at once) to 4 (very hard). 2 and up is accepted: only the obvious ones (common words, patterns, "password1") are turned away. */
+export const STRONG_ENOUGH = 2
+
+/** Strong, not just accepted: zxcvbn's top score (guessed in about 10 billion tries or more) is common even at 12 characters or fewer, so strong also needs the recommended length and a trillion guesses. */
+export const STRONG_GUESSES_LOG10 = 12
+
+export type Rating = { bars: 1 | 2 | 3 | 4; band: 'weak' | 'fair' | 'good' | 'strong' }
+
+/**
+ * How a password rates once it is long enough, for the bar and its words (kept together so they never disagree):
+ * 1 bar, weak: obvious, turned away; 2, fair: accepted but easy to guess; 3, good; 4, strong: top score, the
+ * recommended length and about a trillion guesses.
+ */
+export function rateStrength(score: number, guessesLog10: number, length: number): Rating {
+  if (score < STRONG_ENOUGH) return { bars: 1, band: 'weak' }
+  if (score === STRONG_ENOUGH) return { bars: 2, band: 'fair' }
+  if (score === 4 && length >= PASSWORD_RECOMMENDED && guessesLog10 >= STRONG_GUESSES_LOG10) return { bars: 4, band: 'strong' }
+  return { bars: 3, band: 'good' }
+}
 
 let checker: Promise<ZxcvbnFactory> | null = null
 

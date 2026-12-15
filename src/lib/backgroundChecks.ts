@@ -10,7 +10,7 @@ import { libraryKey, reloadLibrarySoon } from './library'
 import { refreshAvailabilityBatch, refreshPricesBatch } from './titleSources'
 import { recheckPlexSync } from './plexSync'
 import { checkSteamOwned } from './steam'
-import { supabase } from './supabase'
+import { data as backend } from './data'
 import { forgetRuns, isDue, markRun, type CheckName } from './checkTimes'
 
 /**
@@ -56,7 +56,7 @@ export function useBackgroundChecks() {
   const { user } = useAuth()
   const queryClient = useQueryClient()
   useEffect(() => {
-    if (!user || !supabase || started.has(user.id)) return
+    if (!user || !backend || started.has(user.id)) return
     started.add(user.id)
     void runChecks(queryClient, user.id, false).then((changed) => {
       // Nothing was due or nothing changed (the usual case): the list already has it all.
@@ -87,7 +87,7 @@ export function useCheckNow() {
   const queryClient = useQueryClient()
   const busy = useSyncExternalStore(subscribe, () => running)
   const run = async () => {
-    if (!user || !supabase || running) return
+    if (!user || !backend || running) return
     setRunning(true)
     try {
       forgetRuns(user.id)

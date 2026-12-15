@@ -2,7 +2,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useAuth } from './auth'
 import { callFn, tmdbRef } from './integrations'
-import { supabase } from './supabase'
+import { data as backend } from './data'
 import type { Title } from '../types'
 
 export interface EpisodeInfo {
@@ -22,7 +22,7 @@ export function useSeasonEpisodes(title: Title, season: number, enabled: boolean
   const ref = tmdbRef(title)
   return useQuery({
     queryKey: ['tmdb-season', ref?.tmdbId, season],
-    enabled: enabled && !!user && !!supabase && ref?.mediaType === 'tv',
+    enabled: enabled && !!user && !!backend && ref?.mediaType === 'tv',
     staleTime: 24 * 60 * 60_000,
     gcTime: 24 * 60 * 60_000,
     retry: 1,

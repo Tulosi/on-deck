@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { Check, ChevronDown, Copy, Loader2, RefreshCw } from 'lucide-react'
 import { useAuth } from '../lib/auth'
-import { supabase } from '../lib/supabase'
+import { data } from '../lib/data'
 import type { FeedFilter } from '../../supabase/functions/_shared/releases.ts'
 import { Bone, Loading } from './Skeleton'
 
@@ -72,23 +72,15 @@ export function CalendarFeed() {
 
   const feed = useQuery({
     queryKey: feedKey(user?.id),
-    enabled: !!supabase && !!user,
+    enabled: !!data && !!user,
     queryFn: async () => {
-      const { data, error } = await supabase!.from('calendar_feeds').select('token').maybeSingle()
-      if (error) throw error
-      return (data?.token as string | undefined) ?? null
+      return data!.calendarFeed.token()
     },
   })
 
   const create = useMutation({
     mutationFn: async ({ replace }: { replace: boolean }) => {
-      if (replace) {
-        const { error } = await supabase!.from('calendar_feeds').delete().eq('user_id', user!.id)
-        if (error) throw error
-      }
-      const { data, error } = await supabase!.from('calendar_feeds').insert({ user_id: user!.id }).select('token').single()
-      if (error) throw error
-      return data.token as string
+      return data!.calendarFeed.create(user!.id, { replace })
     },
     onSuccess: (token) => {
       queryClient.setQueryData(feedKey(user?.id), token)
@@ -96,7 +88,7 @@ export function CalendarFeed() {
     },
   })
 
-  if (!supabase || !user) {
+  if (!data || !user) {
     return <p className="text-sm text-muted">Sign in to get a calendar link.</p>
   }
 

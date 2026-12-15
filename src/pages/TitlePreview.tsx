@@ -10,7 +10,7 @@ import { plainError } from '../lib/errors'
 import { previewItem, useAddTitle, useItems, withPrice } from '../lib/library'
 import { fetchTitle, refreshPrices } from '../lib/titleSources'
 import type { PriceRow } from '../lib/prices'
-import { supabase } from '../lib/supabase'
+import { data } from '../lib/data'
 import { usePageTitle } from '../lib/usePageTitle'
 import { TitleSkeleton } from '../components/LazyPage'
 import { posterMorphName } from '../components/PosterCard'
@@ -29,11 +29,11 @@ function request(type: MediaType, source: string, id: number) {
 /** Prices for a game that isn't in the library: priced on request (the prices function allows a few), then read. */
 async function previewPrice(titleId: string): Promise<PriceRow | null> {
   await refreshPrices({ titleIds: [titleId] })
-  const { data: user } = await supabase!.auth.getUser()
-  const { data: prof } = await supabase!.from('profiles').select('country_code').eq('user_id', user.user!.id).maybeSingle()
+  const session = await data!.auth.getSession()
+  const prof = await data!.profile.read(session!.user.id, 'country_code')
   const country = ((prof?.country_code as string | undefined) ?? 'US').toUpperCase()
-  const { data } = await supabase!.from('game_prices').select('*').eq('title_id', titleId).eq('country_code', country).maybeSingle()
-  return (data as PriceRow | null) ?? null
+  const row = await data!.prices.forTitle(titleId, country)
+  return (row as unknown as PriceRow | null) ?? null
 }
 
 export function TitlePreview() {

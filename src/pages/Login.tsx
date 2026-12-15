@@ -5,7 +5,7 @@ import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import clsx from 'clsx'
 import { Eye, EyeOff, Loader2 } from 'lucide-react'
 import { resetRedirectUrl, useAuth } from '../lib/auth'
-import { requestPasswordReset, supabase } from '../lib/supabase'
+import { data as backend } from '../lib/data'
 import { plainError } from '../lib/errors'
 import { lengthProblem, markCheckedOnSignIn, passwordProblem, shouldCheckOnSignIn } from '../lib/password'
 import { PasswordStrength } from '../components/PasswordStrength'
@@ -82,7 +82,7 @@ export function Login() {
 
   async function submit(e: FormEvent) {
     e.preventDefault()
-    if (!supabase) return
+    if (!backend) return
     const problems = check()
     setFieldErrors(problems)
     if (problems.email || problems.password || problems.confirm) {
@@ -104,16 +104,15 @@ export function Login() {
     }
     try {
       if (mode === 'sign-in') {
-        const { data, error } = await supabase.auth.signInWithPassword({ email, password })
-        if (error) throw error
+        const signedIn = await backend!.auth.signIn(email, password)
         // A password from before today's rules: ask for a new one (in the background; signing in carries on).
         // The full check (strength and breach list) once per device per version of the rules; Supabase's own report
         // and the length rule every time.
-        const userId = data.user.id
+        const userId = signedIn.userId
         void (async () => {
           const full = shouldCheckOnSignIn(userId)
           const problem =
-            (data.weakPassword?.reasons.includes('pwned') && 'It has appeared in a data breach.') ||
+            (signedIn.weakPasswordReasons.includes('pwned') && 'It has appeared in a data breach.') ||
             lengthProblem(password) ||
             (full ? await passwordProblem(password, [email]).catch(() => null) : null)
           if (full) markCheckedOnSignIn(userId)
@@ -122,7 +121,7 @@ export function Login() {
           await queryClient.invalidateQueries({ queryKey: ['must-change-password'] })
         })().catch(() => undefined)
       } else if (mode === 'forgot') {
-        await requestPasswordReset(email, resetRedirectUrl())
+        await backend!.auth.requestPasswordReset(email, resetRedirectUrl())
         // Same message whether or not the address has an account, so it can't be used to probe for users.
         setNotice(`If ${email} has an On Deck account, a reset link is on its way.`)
       } else {
@@ -131,8 +130,9 @@ export function Login() {
           await joinCall('signup.create', { email, password })
           setMade(true)
         }
-        const { error } = await supabase.auth.signInWithPassword({ email, password })
-        if (error) {
+        try {
+          await backend!.auth.signIn(email, password)
+        } catch {
           // The account exists now: carry on as a sign-in with the same details.
           setMode('sign-in')
           setNotice('Your account is made. Signing in didn’t work just now; press Sign in to try again.')
@@ -158,7 +158,7 @@ export function Login() {
         {/* The logo is in the top bar already; the heading is for screen readers. */}
         {mode !== 'forgot' && <h1 className="sr-only">{mode === 'sign-up' ? 'Create an On Deck account' : 'Sign in to On Deck'}</h1>}
 
-        {!supabase ? (
+        {!backend ? (
           <p className="text-sm text-muted">Sign-in needs Supabase. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to .env.local.</p>
         ) : (
           <>

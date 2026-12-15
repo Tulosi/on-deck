@@ -2,7 +2,7 @@
 // Goodreads and StoryGraph (library CSVs). Everything is read on this device; only titles, years, IMDb ids and ISBNs
 // go to the server, to find each one on TMDB or Hardcover. Adding goes through the normal "add" (so titles are fully
 // fetched), then the library entry, then History with each dated time through.
-import { supabase } from './supabase'
+import { data as db } from './data'
 import { callFn } from './integrations'
 import { fetchTitle } from './titleSources'
 import type { MediaType, Progress, UserItem, Verdict } from '../types'
@@ -587,7 +587,6 @@ type HistoryRow = {
 }
 
 async function importNew(userId: string, plan: Plan, opts: ImportOptions, undo: ImportUndo) {
-  const db = supabase!
   const { entry: e, pick } = plan
   const title = await withRetry(
     () =>
@@ -604,35 +603,27 @@ async function importNew(userId: string, plan: Plan, opts: ImportOptions, undo: 
   const finishes = watches.map((w) => w.at)
   const completed = e.status === 'completed'
   const now = new Date().toISOString()
-  const { data: row, error } = await db
-    .from('user_items')
-    .upsert(
-      {
-        user_id: userId,
-        title_id: title.id,
-        progress: e.status,
-        // A rating on something not finished (a did-not-finish, say) still says how it went.
-        verdict: e.status === 'wanted' ? null : overall.verdict,
-        favourite: e.status !== 'wanted' && overall.favourite,
-        notes: opts.notes ? (e.review ?? null) : null,
-        started_at: e.startedAt ?? (e.status === 'in_progress' ? now : null),
-        completed_at: completed ? (last?.at ?? now) : null,
-        past_completions: completed ? finishes.slice(0, -1) : finishes,
-        last_activity_at: last?.at ?? e.startedAt ?? null,
-      },
-      { onConflict: 'user_id,title_id', ignoreDuplicates: true },
-    )
-    .select('id')
-    .maybeSingle()
-  if (error) throw error
+  const rowId = await db!.items.addTracked({
+    user_id: userId,
+    title_id: title.id,
+    progress: e.status,
+    // A rating on something not finished (a did-not-finish, say) still says how it went.
+    verdict: e.status === 'wanted' ? null : overall.verdict,
+    favourite: e.status !== 'wanted' && overall.favourite,
+    notes: opts.notes ? (e.review ?? null) : null,
+    started_at: e.startedAt ?? (e.status === 'in_progress' ? now : null),
+    completed_at: completed ? (last?.at ?? now) : null,
+    past_completions: completed ? finishes.slice(0, -1) : finishes,
+    last_activity_at: last?.at ?? e.startedAt ?? null,
+  })
   // Already there (added since the review started): leave it be.
-  if (!row) return false
-  undo.addedIds.push(row.id as string)
+  if (!rowId) return false
+  undo.addedIds.push(rowId)
 
   // The status trigger logged today's date; the file knows the real ones.
-  await db.from('history_entries').delete().eq('item_id', row.id).eq('source', 'app')
+  await db!.history.removeAppEntries(rowId)
   const entries: HistoryRow[] = []
-  const base = { item_id: row.id as string, source: 'import' as const }
+  const base = { item_id: rowId, source: 'import' as const }
   if (e.startedAt) entries.push({ ...base, kind: 'started', at: e.startedAt, verdict: null, favourite: false, note: null })
   watches.forEach((w, i) => {
     const latest = i === watches.length - 1
@@ -651,15 +642,13 @@ async function importNew(userId: string, plan: Plan, opts: ImportOptions, undo: 
   if (e.status === 'in_progress' && !e.startedAt)
     entries.push({ ...base, kind: 'started', at: now, verdict: null, favourite: false, note: null })
   if (entries.length) {
-    const { error: he } = await db.from('history_entries').insert(entries)
-    if (he) throw he
+    await db!.history.insertMany(entries)
   }
   return true
 }
 
 /** Already in the library: new dates, and a rating or note only where there isn't one. Nothing is overwritten. */
 async function importExisting(plan: Plan, opts: ImportOptions, undo: ImportUndo) {
-  const db = supabase!
   const item = plan.existing!
   const e = plan.entry
   const fresh = opts.dates ? newWatches(e, item) : []
@@ -673,8 +662,7 @@ async function importExisting(plan: Plan, opts: ImportOptions, undo: ImportUndo)
   if (!item.verdict && !item.favourite && (overall.verdict || overall.favourite)) Object.assign(patch, overall)
   if (opts.notes && !item.notes && e.review) patch.notes = e.review
   if (!Object.keys(patch).length) return false
-  const { error } = await db.from('user_items').update(patch).eq('id', item.id)
-  if (error) throw error
+  await db!.items.patch(item.id, patch)
   undo.updated.push({
     id: item.id,
     before: Object.fromEntries(
@@ -691,44 +679,36 @@ async function importExisting(plan: Plan, opts: ImportOptions, undo: ImportUndo)
     ),
   })
   if (fresh.length) {
-    const { data: added, error: he } = await db
-      .from('history_entries')
-      .insert(
-        fresh.map((w) => {
-          const r = ratingOf(opts.map, w.rating)
-          return {
-            item_id: item.id,
-            kind: 'finished',
-            at: w.at,
-            verdict: r.verdict,
-            favourite: r.favourite,
-            note: opts.notes ? (w.review ?? null) : null,
-            source: 'import',
-          }
-        }),
-      )
-      .select('id')
-    if (he) throw he
-    undo.entryIds.push(...(added ?? []).map((r) => r.id as string))
+    const added = await db!.history.insertMany(
+      fresh.map((w) => {
+        const r = ratingOf(opts.map, w.rating)
+        return {
+          item_id: item.id,
+          kind: 'finished',
+          at: w.at,
+          verdict: r.verdict,
+          favourite: r.favourite,
+          note: opts.notes ? (w.review ?? null) : null,
+          source: 'import',
+        }
+      }),
+    )
+    undo.entryIds.push(...added)
   }
   return true
 }
 
 /** Takes an import back: removes the titles it added (their history goes with them) and restores the rest. */
 export async function undoImport(undo: ImportUndo): Promise<void> {
-  const db = supabase!
   const chunks = <T>(xs: T[]) => Array.from({ length: Math.ceil(xs.length / 100) }, (_, i) => xs.slice(i * 100, i * 100 + 100))
   for (const ids of chunks(undo.entryIds)) {
-    const { error } = await db.from('history_entries').delete().in('id', ids)
-    if (error) throw error
+    await db!.history.removeMany(ids)
   }
   for (const u of undo.updated) {
-    const { error } = await db.from('user_items').update(u.before).eq('id', u.id)
-    if (error) throw error
+    await db!.items.patch(u.id, u.before)
   }
   for (const ids of chunks(undo.addedIds)) {
-    const { error } = await db.from('user_items').delete().in('id', ids)
-    if (error) throw error
+    await db!.items.remove(ids)
   }
 }
 

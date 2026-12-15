@@ -8,7 +8,6 @@ import { Loader2 } from 'lucide-react'
 import { useAuth } from '../lib/auth'
 import { useSignOut } from '../lib/signOut'
 import { data } from '../lib/data'
-import { supabase } from '../lib/supabase'
 import { plainError } from '../lib/errors'
 import { passwordProblem } from '../lib/password'
 import { PasswordField } from './PasswordField'
@@ -67,7 +66,7 @@ function ChooseNewPassword() {
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
-    if (!supabase || !user) return
+    if (!data || !user) return
     if (password !== confirm) {
       setErrors({ confirm: 'The two passwords don’t match.' })
       return document.getElementById('gate-confirm')?.focus()
@@ -80,8 +79,9 @@ function ChooseNewPassword() {
       setErrors({ password: problem })
       return document.getElementById('gate-password')?.focus()
     }
-    const { error } = await supabase.auth.updateUser({ password })
-    if (error) {
+    try {
+      await data.auth.setPassword(password)
+    } catch (error) {
       setBusy(false)
       return setErrors({ form: plainError(error) })
     }

@@ -5,7 +5,7 @@ import { useQuery } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { BookOpen, Film, Gamepad2, Heart, Star, ThumbsDown, ThumbsUp, Tv, type LucideIcon } from 'lucide-react'
 import { Wordmark } from '../components/Logo'
-import { supabase } from '../lib/supabase'
+import { data as db } from '../lib/data'
 import { applyFilters, groupItems, parseFilters, sortItems, typesLabel, type Filters } from '../lib/filters'
 import { sectionsFor, type Section } from '../lib/sections'
 import { describeView } from '../lib/sharedView'
@@ -177,15 +177,10 @@ export function SharedList() {
 
   const q = useQuery({
     queryKey: ['shared', token],
-    enabled: !!supabase && !!token,
+    enabled: !!db && !!token,
     queryFn: async () => {
-      const [info, list] = await Promise.all([
-        supabase!.rpc('get_share_info', { share_token: token }),
-        supabase!.rpc('get_shared_list', { share_token: token }),
-      ])
-      if (info.error) throw info.error
-      if (list.error) throw list.error
-      return { info: ((info.data ?? []) as ShareInfo[])[0] ?? null, rows: (list.data ?? []) as SharedRow[] }
+      const [info, list] = await Promise.all([db!.publicShare.info(token!), db!.publicShare.rows(token!)])
+      return { info: (info as unknown as ShareInfo[])[0] ?? null, rows: list as unknown as SharedRow[] }
     },
   })
 

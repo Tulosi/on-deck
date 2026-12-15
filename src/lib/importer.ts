@@ -1,7 +1,7 @@
 // Steam / GOG / Plex / Jellyfin import pickers (docs/ROADMAP.md → Group F): candidates come from the `importer` function; adding
 // goes through each source's normal "add" (so titles are fully fetched), then a library entry with a sensible status.
 import { callFn } from './integrations'
-import { supabase } from './supabase'
+import { data as db } from './data'
 import type { Progress } from '../types'
 
 export type ImportSource = 'steam' | 'gog' | 'plex' | 'jellyfin'
@@ -48,17 +48,12 @@ export const fetchJellyfinRecent = () => callFn<CandidateList>('importer', { act
 
 /** Dismissed: remembered, so the title isn't offered again (here or in the import picker). */
 export async function skipCandidate(userId: string, c: Candidate) {
-  const { error } = await supabase!
-    .from('import_skips')
-    .upsert({ user_id: userId, key: c.key }, { onConflict: 'user_id,key', ignoreDuplicates: true })
-  if (error) throw error
+  await db!.importSkips.skip(userId, [c.key])
 }
 
 /** Keys of the titles you skipped. A plain list (not a Set) so it can be kept in the copy saved on this device. */
 export async function fetchSkips(): Promise<string[]> {
-  const { data, error } = await supabase!.from('import_skips').select('key')
-  if (error) throw error
-  return (data ?? []).map((r) => r.key as string)
+  return db!.importSkips.list()
 }
 
 /** Status for a newly imported title. */
@@ -87,7 +82,6 @@ export async function importCandidates(
   notChosen: Candidate[],
   onProgress: (done: number, total: number) => void,
 ): Promise<ImportResult> {
-  const db = supabase!
   const result: ImportResult = { added: 0, failed: [] }
   let done = 0
   onProgress(0, chosen.length)
@@ -98,23 +92,21 @@ export async function importCandidates(
       try {
         const { data, error } =
           c.source === 'igdb'
-            ? await db.functions.invoke('igdb', { body: { action: 'add', igdbId: Number(c.sourceId) } })
-            : await db.functions.invoke('tmdb', { body: { action: 'add', tmdbId: Number(c.sourceId), mediaType: c.mediaType } })
+            ? await db!.functions.invoke<{ title?: { id?: string } }>('igdb', { action: 'add', igdbId: Number(c.sourceId) })
+            : await db!.functions.invoke<{ title?: { id?: string } }>('tmdb', {
+                action: 'add',
+                tmdbId: Number(c.sourceId),
+                mediaType: c.mediaType,
+              })
         if (error || !data?.title?.id) throw new Error('couldn’t be fetched')
         const now = new Date().toISOString()
         const s = initialStatus(c)
-        const { error: e } = await db.from('user_items').upsert(
-          {
-            user_id: userId,
-            title_id: data.title.id,
-            progress: s.progress,
-            owned: s.owned,
-            ...(s.progress === 'in_progress' ? { started_at: now } : {}),
-            ...(s.progress === 'completed' ? { completed_at: now } : {}),
-          },
-          { onConflict: 'user_id,title_id', ignoreDuplicates: true },
-        )
-        if (e) throw e
+        await db!.items.addImported(userId, data.title.id, {
+          progress: s.progress,
+          owned: s.owned,
+          ...(s.progress === 'in_progress' ? { startedAt: now } : {}),
+          ...(s.progress === 'completed' ? { completedAt: now } : {}),
+        })
         result.added++
       } catch (err) {
         result.failed.push({ key: c.key, title: c.title, reason: err instanceof Error ? err.message : 'failed' })
@@ -127,20 +119,14 @@ export async function importCandidates(
 
   // Remember choices for next time: unticked → skipped; picked → no longer skipped.
   if (notChosen.length) {
-    for (let i = 0; i < notChosen.length; i += 200) {
-      await db.from('import_skips').upsert(
-        notChosen.slice(i, i + 200).map((c) => ({ user_id: userId, key: c.key })),
-        { onConflict: 'user_id,key', ignoreDuplicates: true },
+    // Best effort, as before: a failure here doesn't undo the import.
+    await db!.importSkips
+      .skip(
+        userId,
+        notChosen.map((c) => c.key),
       )
-    }
+      .catch(() => undefined)
   }
-  if (chosen.length)
-    await db
-      .from('import_skips')
-      .delete()
-      .in(
-        'key',
-        chosen.map((c) => c.key),
-      )
+  if (chosen.length) await db!.importSkips.unskip(chosen.map((c) => c.key)).catch(() => undefined)
   return result
 }

@@ -4,7 +4,6 @@ import { AlertTriangle, Check, CircleDashed, Loader2, RefreshCw, X } from 'lucid
 import { useAuth } from '../lib/auth'
 import { callFn, useProfile } from '../lib/integrations'
 import { data } from '../lib/data'
-import { supabase } from '../lib/supabase'
 import { BoneText } from './Skeleton'
 
 type State = 'ok' | 'limited' | 'refused' | 'error' | 'off'
@@ -59,18 +58,12 @@ export function StatusPanel() {
 
   const jobs = useQuery({
     queryKey: ['job-runs'],
-    enabled: !!user && !!supabase,
+    enabled: !!user && !!data,
     staleTime: 60_000,
     queryFn: async () => {
       const out: Record<string, JobRun | null> = {}
       for (const j of JOBS) {
-        const { data } = await supabase!
-          .from('job_runs')
-          .select('job, ran_at, ok, summary')
-          .eq('job', j.job)
-          .order('ran_at', { ascending: false })
-          .limit(1)
-        out[j.job] = (data?.[0] as JobRun | undefined) ?? null
+        out[j.job] = ((await data!.status.lastJobRun(j.job)) as JobRun | null) ?? null
       }
       return out
     },
@@ -78,14 +71,13 @@ export function StatusPanel() {
 
   const fresh = useQuery({
     queryKey: ['data-freshness', user?.id],
-    enabled: !!user && !!supabase,
+    enabled: !!user && !!data,
     staleTime: 60_000,
     queryFn: async () => {
-      const latest = async (table: string, col: string) => {
-        const { data } = await supabase!.from(table).select(col).order(col, { ascending: false, nullsFirst: false }).limit(1)
-        return ((data?.[0] as Record<string, string> | undefined)?.[col] as string | undefined) ?? null
-      }
-      const [availability, plex] = await Promise.all([latest('user_availability', 'checked_at'), latest('user_items', 'plex_checked_at')])
+      const [availability, plex] = await Promise.all([
+        data!.status.newest('user_availability', 'checked_at'),
+        data!.status.newest('user_items', 'plex_checked_at'),
+      ])
       const d = await data!.profile.read(user!.id, 'daily_checked_at').catch(() => null)
       return { availability, plex, daily: (d?.daily_checked_at as string | null) ?? null }
     },

@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
-import type { Session, User } from '@supabase/supabase-js'
-import { supabase } from './supabase'
+import { data as backend } from './data'
+import type { AuthSession as Session, AuthUser as User } from './data/types'
 import { clearOfflineCache } from './offlineCache'
 
 interface AuthState {
@@ -14,21 +14,20 @@ const AuthContext = createContext<AuthState>({ session: null, user: null, loadin
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null)
-  const [loading, setLoading] = useState(supabase !== null)
+  const [loading, setLoading] = useState(backend !== null)
 
   useEffect(() => {
-    if (!supabase) return
+    if (!backend) return
     // Also completes email-confirmation links (?code=…) thanks to the PKCE flow.
-    supabase.auth.getSession().then(({ data }) => {
-      setSession(data.session)
+    void backend.auth.getSession().then((current) => {
+      setSession(current)
       setLoading(false)
     })
-    const { data } = supabase.auth.onAuthStateChange((event, next) => {
+    return backend.auth.onChange((event, next) => {
       // However the session ends (sign-out here, on another tab, or expired), don't keep the library on the device.
       if (event === 'SIGNED_OUT') void clearOfflineCache()
       setSession(next)
     })
-    return () => data.subscription.unsubscribe()
   }, [])
 
   return <AuthContext.Provider value={{ session, user: session?.user ?? null, loading }}>{children}</AuthContext.Provider>

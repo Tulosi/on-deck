@@ -6,7 +6,7 @@ import { similarKey, type Similar } from './extras'
 import { libraryKey, useAddTitle, useItems } from './library'
 import { fetchTitle } from './titleSources'
 import { useAuth } from './auth'
-import { supabase } from './supabase'
+import { data } from './data'
 import { plainError } from './errors'
 import { toast } from './toast'
 
@@ -50,12 +50,11 @@ export function useAddSimilar() {
         action: {
           label: 'Undo',
           onClick: async () => {
-            const { error } = await supabase!
-              .from('user_items')
-              .delete()
-              .eq('title_id', row.id)
-              .eq('user_id', user?.id ?? '')
-            if (error) return toast({ message: `Couldn’t take “${s.title}” back off. Remove it from its page.` })
+            try {
+              await data!.items.removeByTitle(user?.id ?? '', row.id)
+            } catch {
+              return toast({ message: `Couldn’t take “${s.title}” back off. Remove it from its page.` })
+            }
             forget(k)
             await queryClient.invalidateQueries({ queryKey: libraryKey(user?.id) })
           },

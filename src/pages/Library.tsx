@@ -35,7 +35,7 @@ import { useFoldedSections, useLibraryView } from '../lib/libraryView'
 import { sectionsFor, type Section } from '../lib/sections'
 import { copyText, shareUrl, useShareActions } from '../lib/shares'
 import { shareableView } from '../lib/sharedView'
-import { supabase } from '../lib/supabase'
+import { data as backend } from '../lib/data'
 import { toast } from '../lib/toast'
 import { releaseInfo } from '../lib/release'
 import { statusLabelFor } from '../lib/statusLabels'
@@ -398,7 +398,7 @@ export function Library() {
             </button>
           ))}
         </div>
-        {!isSample && supabase && (
+        {!isSample && backend && (
           <button
             type="button"
             onClick={shareThisView}

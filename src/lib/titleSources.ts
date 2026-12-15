@@ -2,7 +2,7 @@
 // details for one title, and the background refreshes. No React state here, so it stays easy to test and reuse.
 import { FunctionsHttpError } from '@supabase/supabase-js'
 import type { MediaType } from '../types'
-import { supabase } from './supabase'
+import { data as backend } from './data'
 import type { TitleRow } from './library'
 
 /** Turn a Supabase Functions error into a readable message. */
@@ -48,21 +48,21 @@ export const resultKey = (r: SearchResult) =>
       : `${r.mediaType}:tmdb:${r.tmdbId}`
 
 export async function searchBooks(query: string, limit?: number): Promise<SearchResult[]> {
-  const { data, error } = await supabase!.functions.invoke('hardcover', { body: { action: 'search', query, limit } })
+  const { data, error } = await backend!.functions.invoke('hardcover', { action: 'search', query, limit })
   if (error) throw await functionError(error)
   return data.results as SearchResult[]
 }
 
 /** `fuzzy`: name-contains lookup for near matches (IGDB's normal search needs whole words). */
 export async function searchGames(query: string, limit?: number, fuzzy = false): Promise<SearchResult[]> {
-  const { data, error } = await supabase!.functions.invoke('igdb', { body: { action: 'search', query, limit, fuzzy } })
+  const { data, error } = await backend!.functions.invoke('igdb', { action: 'search', query, limit, fuzzy })
   if (error) throw await functionError(error)
   return data.results as SearchResult[]
 }
 
 /** Movies and/or TV from TMDB. `type` limits it to one. */
 export async function searchTmdb(query: string, type?: 'movie' | 'tv', limit?: number): Promise<SearchResult[]> {
-  const { data, error } = await supabase!.functions.invoke('tmdb', { body: { action: 'search', query, type, limit } })
+  const { data, error } = await backend!.functions.invoke('tmdb', { action: 'search', query, type, limit })
   if (error) throw await functionError(error)
   return data.results as SearchResult[]
 }
@@ -79,7 +79,7 @@ export function addRequest(r: { mediaType: MediaType; tmdbId?: number; igdbId?: 
 /** Full details for one title (cached in `titles`, not added to the library). */
 export async function fetchTitle(r: Parameters<typeof addRequest>[0]): Promise<TitleRow> {
   const { fn, body } = addRequest(r)
-  const { data, error } = await supabase!.functions.invoke(fn, { body })
+  const { data, error } = await backend!.functions.invoke(fn, body)
   if (error) throw await functionError(error)
   return data.title as TitleRow
 }
@@ -93,8 +93,8 @@ export async function refreshAvailability(opts: { titleIds?: string[]; before?: 
 export async function refreshAvailabilityBatch(
   opts: { titleIds?: string[]; before?: string } = {},
 ): Promise<{ checked: number; remaining: number }> {
-  if (!supabase) return { checked: 0, remaining: 0 }
-  const { data, error } = await supabase.functions.invoke('availability', { body: { action: 'refresh', ...opts } })
+  if (!backend) return { checked: 0, remaining: 0 }
+  const { data, error } = await backend!.functions.invoke('availability', { action: 'refresh', ...opts })
   if (error) throw await functionError(error)
   return { checked: (data?.checked as number) ?? 0, remaining: (data?.remaining as number) ?? 0 }
 }
@@ -108,8 +108,8 @@ export async function refreshPrices(opts: { titleIds?: string[]; before?: string
 export async function refreshPricesBatch(
   opts: { titleIds?: string[]; before?: string } = {},
 ): Promise<{ checked: number; remaining: number }> {
-  if (!supabase) return { checked: 0, remaining: 0 }
-  const { data, error } = await supabase.functions.invoke('prices', { body: { action: 'refresh', ...opts } })
+  if (!backend) return { checked: 0, remaining: 0 }
+  const { data, error } = await backend!.functions.invoke('prices', { action: 'refresh', ...opts })
   if (error) throw await functionError(error)
   return { checked: (data?.checked as number) ?? 0, remaining: (data?.remaining as number) ?? 0 }
 }
@@ -119,18 +119,18 @@ export async function refreshPricesBatch(
  * episodes, and the cover. Never throws.
  */
 export async function refreshTitle(sourceKey: string): Promise<void> {
-  if (!supabase) return
+  if (!backend) return
   const [mediaType, source, id] = sourceKey.split(':')
-  await supabase.functions
+  await backend.functions
     .invoke(
       source === 'igdb' || source === 'steam' ? 'igdb' : source === 'hardcover' ? 'hardcover' : 'tmdb',
       source === 'igdb'
-        ? { body: { action: 'add', igdbId: Number(id) } }
+        ? { action: 'add', igdbId: Number(id) }
         : source === 'steam'
-          ? { body: { action: 'add', steamAppId: Number(id) } }
+          ? { action: 'add', steamAppId: Number(id) }
           : source === 'hardcover'
-            ? { body: { action: 'add', hardcoverId: Number(id) } }
-            : { body: { action: 'add', tmdbId: Number(id), mediaType } },
+            ? { action: 'add', hardcoverId: Number(id) }
+            : { action: 'add', tmdbId: Number(id), mediaType },
     )
     .catch(() => undefined)
 }

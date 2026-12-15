@@ -1,5 +1,5 @@
 import { statusLabel } from './statusLabels'
-import { readAll } from './readAll'
+import { data as db } from './data'
 import { useEffect, useMemo } from 'react'
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { sampleItems } from '../data/sample'
@@ -8,19 +8,11 @@ import type { MediaType, Priority, Progress, Reading, SeasonOverride, UserItem, 
 import { cheapest, formatPrice, gamePriceFromRow, type PriceRow } from './prices'
 import { useAuth } from './auth'
 import { allAiredWatched, isOngoing, seasonsOf } from './seasons'
-import { supabase } from './supabase'
 import { type SearchResult, fetchTitle, refreshAvailability, refreshPrices, refreshTitle } from './titleSources'
 import { jfName } from './jfName'
 import { playedOf } from './gameSource'
 
 // ─── Row shapes (mirror supabase/migrations) ───────────────────────────────
-
-/**
- * The title columns the app reads: everything but the movie release dates by country (titles.release_dates, the
- * largest part of a title, not used in the app yet) and the daily job's release_seen.
- */
-const TITLE_COLUMNS =
-  'id, media_type, source, source_id, title, year, cover_url, backdrop_url, genres, ratings, metadata, external_ids, release_date, refreshed_at'
 
 export interface TitleRow {
   id: string
@@ -322,7 +314,7 @@ export function useItems() {
   const queryClient = useQueryClient()
   const query = useQuery({
     queryKey: libraryKey(user?.id),
-    enabled: !authLoading && (!user || !!supabase),
+    enabled: !authLoading && (!user || !!db),
     // The sample never goes stale on its own (a refetch would throw away what you changed).
     staleTime: user ? undefined : Infinity,
     gcTime: user ? undefined : Infinity,
@@ -330,49 +322,21 @@ export function useItems() {
       if (!user) return sampleItems.map((i) => ({ ...i, title: { ...i.title } }))
       // Four reads, run side by side: the library, stored availability (movies/TV, written by the
       // `availability` function), and game prices for the user's region (shared cache from `prices`).
-      const itemsReq = readAll((from, to) =>
-        supabase!
-          .from('user_items')
-          .select(
-            `id, owned, progress, verdict, favourite, priority, notes, current_season, current_episode, plex_sync, watch_source, plex_server, notify, rating_skipped, stalled_at, archived_at, completed_at, started_at, created_at, updated_at, last_activity_at, snoozed_until, past_completions, reading, season_overrides, episode_overrides, steam_playtime_minutes, steam_last_played, gog_playtime_minutes, gog_last_played, title:titles(${TITLE_COLUMNS})`,
-          )
-          .order('created_at', { ascending: false })
-          .order('id')
-          .range(from, to),
-      )
-      const availReq = readAll((from, to) =>
-        supabase!
-          .from('user_availability')
-          .select('title_id, plex_status, jellyfin_status, plex_link, jellyfin_link, streaming, available, became_available_at, checked_at')
-          .order('title_id')
-          .range(from, to),
-      )
+      const itemsReq = db!.items.listAll()
+      const availReq = db!.items.availability()
       // Prices are for your region: from the loaded profile when there is one (it's kept on the device), so the
       // prices read starts straight away instead of waiting on a separate read of the region.
       const known = queryClient.getQueryData<{ country_code?: string | null }>(['profile', user.id])
-      const country = known
+      const country: Promise<string | null | undefined> = known
         ? Promise.resolve(known.country_code)
-        : supabase!
-            .from('profiles')
-            .select('country_code')
-            .eq('user_id', user!.id)
-            .maybeSingle()
-            .then(({ data: prof }) => prof?.country_code as string | undefined)
-      // The price cache is shared by everyone on this server, so it can pass 1000 rows: read it in pages.
-      const pricesReq = country.then((code) =>
-        readAll((from, to) =>
-          supabase!
-            .from('game_prices')
-            .select('*')
-            .eq('country_code', (code ?? 'US').toUpperCase())
-            .order('title_id')
-            .range(from, to),
-        ),
-      )
-      const [{ data, error }, { data: avail }, { data: priceRows }] = await Promise.all([itemsReq, availReq, pricesReq])
-      if (error) throw error
-      const byTitle = new Map(((avail ?? []) as AvailabilityRow[]).map((a) => [a.title_id, a]))
-      const priceByTitle = new Map(((priceRows ?? []) as PriceRow[]).map((p) => [p.title_id, p]))
+        : db!.profile
+            .read(user.id, 'country_code')
+            .then((prof) => prof?.country_code as string | undefined)
+            .catch(() => undefined)
+      const pricesReq = country.then((code) => db!.prices.forCountry(code ?? 'US'))
+      const [data, avail, priceRows] = await Promise.all([itemsReq, availReq, pricesReq])
+      const byTitle = new Map(((avail ?? []) as unknown as AvailabilityRow[]).map((a) => [a.title_id, a]))
+      const priceByTitle = new Map(((priceRows ?? []) as unknown as PriceRow[]).map((p) => [p.title_id, p]))
       return (data as unknown as ItemRow[]).map((row) =>
         withPrice(withAvailability(toUserItem(row), byTitle.get(row.title.id)), priceByTitle.get(row.title.id)),
       )
@@ -408,20 +372,14 @@ export function useAddTitle() {
   const { user } = useAuth()
   return async (titleId: string, mediaType: MediaType) => {
     // Already on deck → do nothing (unique user_id + title_id).
-    const { error: insertError } = await supabase!
-      .from('user_items')
-      .upsert({ title_id: titleId }, { onConflict: 'user_id,title_id', ignoreDuplicates: true })
-    if (insertError) throw insertError
+    await db!.items.ensure(titleId)
 
     await queryClient.invalidateQueries({ queryKey: libraryKey(user?.id) })
     // Background follow-ups, then refresh the list: where to watch (movies/TV), already owned (games).
     if (mediaType === 'book') return // nothing to follow up for books yet
     const follow =
       mediaType === 'game'
-        ? Promise.all([
-            supabase!.functions.invoke('steam', { body: { action: 'owned', titleIds: [titleId] } }),
-            refreshPrices({ titleIds: [titleId] }),
-          ])
+        ? Promise.all([db!.functions.invoke('steam', { action: 'owned', titleIds: [titleId] }), refreshPrices({ titleIds: [titleId] })])
         : refreshAvailability({ titleIds: [titleId] })
     void Promise.resolve(follow)
       .catch(() => undefined)
@@ -451,7 +409,7 @@ export function useScoreBackfill() {
   const queryClient = useQueryClient()
 
   useEffect(() => {
-    if (isSample || !supabase || !user) return
+    if (isSample || !db || !user) return
     const todo = items.filter((i) => i.title.needsScores && i.title.sourceKey && !scoreBackfillAttempted.has(i.title.id)).slice(0, 10)
     if (todo.length === 0) return
     todo.forEach((i) => scoreBackfillAttempted.add(i.title.id))
@@ -613,13 +571,10 @@ export function useUpdateItem() {
 
     // Read back only what the database sets itself (triggers stamp updated_at and last_activity_at), rather than
     // downloading the whole library again after every tap.
-    const { data: saved, error } = await supabase!
-      .from('user_items')
-      .update(row)
-      .eq('id', item.id)
-      .select('updated_at, last_activity_at, started_at, completed_at, stalled_at')
-      .single()
-    if (error) {
+    let saved: Record<string, unknown>
+    try {
+      saved = await db!.items.update(item.id, row)
+    } catch (error) {
       // Put back just this title: a whole-list snapshot would also undo (or redo) other saves running at the same
       // time, e.g. a bulk change where every save fails.
       const before = previous?.find((i) => i.id === item.id)
@@ -694,7 +649,7 @@ export function useRenewalCheck() {
   useEffect(() => {
     // Only on data just loaded from the server: an older copy (another device changed a status since) must not
     // move anything.
-    if (isSample || !supabase || !fresh) return
+    if (isSample || !db || !fresh) return
     for (const item of items) {
       // Only when the stored data says so: older titles that never had the flag recorded are left alone.
       if (item.title.mediaType === 'game' && item.progress === 'caught_up' && item.title.details?.early_access === false) {
@@ -770,8 +725,7 @@ export function useRemoveItemWithUndo() {
         after?.()
       },
       commit: async () => {
-        const { error } = await supabase!.from('user_items').delete().eq('id', item.id)
-        if (error) throw error
+        await db!.items.remove([item.id])
         await queryClient.invalidateQueries({ queryKey: key })
       },
       restore: () => void queryClient.invalidateQueries({ queryKey: key }),
@@ -855,11 +809,7 @@ export function useBulkItems() {
       hide: () =>
         queryClient.setQueryData<UserItem[]>(key, (l) => (l ?? []).map((i) => (ids.includes(i.id) ? { ...i, archivedAt: stamp } : i))),
       commit: async () => {
-        const { error } = await supabase!
-          .from('user_items')
-          .update({ archived_at: stamp ?? null })
-          .in('id', ids)
-        if (error) throw error
+        await db!.items.setArchived(ids, stamp ?? null)
         await queryClient.invalidateQueries({ queryKey: key })
       },
       restore: () => void queryClient.invalidateQueries({ queryKey: key }),
@@ -872,8 +822,7 @@ export function useBulkItems() {
       message: `Removed ${plural(ids.length)}`,
       hide: () => queryClient.setQueryData<UserItem[]>(key, (l) => (l ?? []).filter((i) => !ids.includes(i.id))),
       commit: async () => {
-        const { error } = await supabase!.from('user_items').delete().in('id', ids)
-        if (error) throw error
+        await db!.items.remove(ids)
         await queryClient.invalidateQueries({ queryKey: key })
       },
       restore: () => void queryClient.invalidateQueries({ queryKey: key }),

@@ -69,14 +69,19 @@ against the running hosted app before the next.
 - 2d. Accounts: sign-in, sessions, first-launch "create the admin account", password rules (already shared).
 *Gate: after 2a, since it touches the hosted app.*
 
-2a progress (Dec 15): the interface (`src/lib/data/types.ts`), the hosted driver (`supabaseDriver.ts`) and the way to
-check it (`supabaseDriver.test.ts` records the exact Supabase calls each operation makes) are in place, with
-**notifications** and the profile time zone moved over and checked in the running app. Still to move, by number of
-data calls: backup (18), collections (12), library (9), file import (8), shares (6), importer (5), push, "new for
-you", history (4 each), then the smaller ones (homeDismiss, StatusPanel, CalendarFeed, TitlePreview, onboarding,
-roles, addSimilar), the 17 function calls, and sign-in (10). Note: the hosted driver can't run against a real
-database in tests, so it is checked by the recorded-call tests plus the running app; the SQLite driver (2c) gets the
-real contract tests.
+2a done (Dec 15): every data call in the app now goes through the interface (`src/lib/data/types.ts`) and the
+hosted driver (`supabaseDriver.ts`): notifications, profile, shares, collections, history, push, library items,
+prices, import skips, file import, backup, status, calendar feed, public share pages, the 17 function calls and
+sign-in/session/password. Only `src/lib/data/` and `src/lib/supabase.ts` still touch Supabase, apart from three
+leftovers to resolve in 2c: `titleSources.ts` reads the error class `FunctionsHttpError` (supabase-js) to turn a
+function's error reply into a message, `AppShell.tsx` uses `isSupabaseConfigured`, and `ResetPassword.tsx` uses
+`recoveryTokens` captured in `supabase.ts` (the hosted reset-link format). The hosted driver can't run against a
+real database in tests, so it is checked by 40-odd recorded-call tests (each pins the exact Supabase calls an
+operation makes) plus the running app; the SQLite driver (2c) gets the real contract tests.
+
+**Server-side half still open (decide at 2c):** the 23 Edge Functions still use Supabase's client directly
+(`admin().from(...)`). They need the same layer on the server before the container can run them over SQLite; that
+is part of 2c, not 2a.
 
 **Stage 3: functions running for real.** Wire the 23 handlers to the new data client; the `daily` job and the other
 schedules run from an in-process scheduler (replacing pg_cron and the GitHub workflows).

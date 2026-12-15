@@ -1,10 +1,10 @@
 // GOG link (by public profile username; GOG has no sign-in for other apps) and the ownership check.
 import { functionError } from './titleSources'
-import { supabase } from './supabase'
+import { data as backend } from './data'
 import type { OwnedResult } from './steam'
 
 async function call<T>(body: Record<string, unknown>): Promise<T> {
-  const { data, error } = await supabase!.functions.invoke('gog', { body })
+  const { data, error } = await backend!.functions.invoke('gog', body)
   if (error) throw await functionError(error)
   return data as T
 }

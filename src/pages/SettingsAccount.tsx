@@ -6,7 +6,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { Loader2 } from 'lucide-react'
 import { useAuth, resetRedirectUrl } from '../lib/auth'
-import { requestPasswordReset, supabase } from '../lib/supabase'
+import { data as backend } from '../lib/data'
 import { plainError } from '../lib/errors'
 import { passwordProblem } from '../lib/password'
 import { PasswordField } from '../components/PasswordField'
@@ -81,19 +81,19 @@ function PasswordChange({ email }: { email: string }) {
     if (!current) return fail('current', 'Enter your current password.')
     if (next !== again) return fail('again', 'The two new passwords don’t match.')
     if (next === current) return fail('next', 'That’s your current password. Choose a different one.')
-    if (!supabase) return
+    if (!backend) return
     setBusy('save')
     try {
       // The current password first (quick, and the likeliest mistake), then the new one's strength and breach checks.
-      const check = await supabase.auth.signInWithPassword({ email, password: current })
-      if (check.error) {
-        if (check.error.code === 'invalid_credentials') return fail('current', 'That isn’t your current password.')
-        throw check.error
+      try {
+        await backend.auth.signIn(email, current)
+      } catch (e) {
+        if ((e as { code?: string }).code === 'invalid_credentials') return fail('current', 'That isn’t your current password.')
+        throw e
       }
       const problem = await passwordProblem(next, [email])
       if (problem) return fail('next', problem)
-      const { error } = await supabase.auth.updateUser({ password: next })
-      if (error) throw error
+      await backend.auth.setPassword(next)
       await passwordChosen(queryClient)
       close()
       setNote({ ok: true, text: 'Password changed. Use the new one next time you sign in.' })
@@ -108,7 +108,7 @@ function PasswordChange({ email }: { email: string }) {
     setNote(null)
     setBusy('reset')
     try {
-      await requestPasswordReset(email, resetRedirectUrl())
+      await backend!.auth.requestPasswordReset(email, resetRedirectUrl())
       setNote({ ok: true, text: `A link to choose a new password is on its way to ${email}.` })
     } catch (err) {
       setNote({ ok: false, text: plainError(err, 'Couldn’t send the link. Try again.') })

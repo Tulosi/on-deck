@@ -1,6 +1,6 @@
 // Steam account link (Steam OpenID — the user signs in on steamcommunity.com) and the ownership check.
 import { functionError } from './titleSources'
-import { supabase } from './supabase'
+import { data as backend } from './data'
 
 const OPENID = 'https://steamcommunity.com/openid/login'
 const ID_SELECT = 'http://specs.openid.net/auth/2.0/identifier_select'
@@ -36,7 +36,7 @@ export function steamReplyParams(search: string): Record<string, string> | null 
 }
 
 async function call<T>(body: Record<string, unknown>): Promise<T> {
-  const { data, error } = await supabase!.functions.invoke('steam', { body })
+  const { data, error } = await backend!.functions.invoke('steam', body)
   if (error) throw await functionError(error)
   return data as T
 }

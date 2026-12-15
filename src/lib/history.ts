@@ -4,7 +4,7 @@
 import { useSyncExternalStore } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from './auth'
-import { supabase } from './supabase'
+import { data } from './data'
 import { libraryKey, useItems, useUpdateItem } from './library'
 import { statusLabel } from './statusLabels'
 import type { HistoryEntry, MediaType, UserItem } from '../types'
@@ -80,14 +80,9 @@ export function useHistoryLog() {
   const { allItems, isSample } = useItems()
   const query = useQuery({
     queryKey: historyKey(user?.id),
-    enabled: !loading && !!user && !!supabase,
+    enabled: !loading && !!user && !!data,
     queryFn: async () => {
-      const { data, error } = await supabase!
-        .from('history_entries')
-        .select('id, item_id, kind, at, verdict, favourite, rated_at, note, detail, source')
-        .order('at', { ascending: false })
-      if (error) throw error
-      return (data as Row[]).map(toEntry)
+      return ((await data!.history.list()) as unknown as Row[]).map(toEntry)
     },
   })
   const edits = useSyncExternalStore(subscribeSample, () => sampleEdits)
@@ -211,16 +206,14 @@ export function useHistoryActions(item: UserItem) {
         setSampleEdits((s) => ({ ...s, added: [...s.added, entry] }))
         return
       }
-      const { error } = await supabase!.from('history_entries').insert({
-        item_id: item.id,
+      await data!.history.add({
+        itemId: item.id,
         kind: input.kind,
         at: input.at,
         verdict: input.verdict ?? null,
         favourite: input.favourite ?? false,
         note: input.note?.trim() || null,
-        source: 'manual',
       })
-      if (error) throw error
       if (input.kind === 'finished') await syncPast((d) => [...d, input.at])
       await refresh()
     },
@@ -244,8 +237,7 @@ export function useHistoryActions(item: UserItem) {
       if (input.verdict !== undefined) patch.verdict = input.verdict
       if (input.favourite !== undefined) patch.favourite = input.favourite
       if (input.note !== undefined) patch.note = input.note?.trim() || null
-      const { error } = await supabase!.from('history_entries').update(patch).eq('id', entry.id)
-      if (error) throw error
+      await data!.history.update(entry.id, patch)
       // The latest finish's rating is the title's rating ("Your take"): keep the two the same.
       if (
         isCurrentFinish(entry.at) &&
@@ -268,8 +260,7 @@ export function useHistoryActions(item: UserItem) {
         setSampleEdits((s) => ({ ...s, removed: [...s.removed, entry.id] }))
         return
       }
-      const { error } = await supabase!.from('history_entries').delete().eq('id', entry.id)
-      if (error) throw error
+      await data!.history.remove(entry.id)
       if (entry.kind === 'finished' && !isCurrentFinish(entry.at))
         await syncPast((d) => d.filter((x) => +new Date(x) !== +new Date(entry.at)))
       await refresh()

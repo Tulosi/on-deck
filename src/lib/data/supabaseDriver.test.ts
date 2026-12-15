@@ -168,3 +168,119 @@ describe('profile read/update (hosted driver)', () => {
     expect(f.calls).toEqual(['from("profiles")', 'update({"onboarding":{"done":true}})', 'eq("user_id", "u1")'])
   })
 })
+
+describe('history, push, items (hosted driver)', () => {
+  it('history: newest first; add marks the entry manual; update and remove by id', async () => {
+    const l = fakeClient([{ id: 'h1' }])
+    expect(await createSupabaseData(l.db).history.list()).toEqual([{ id: 'h1' }])
+    expect(l.calls).toEqual([
+      'from("history_entries")',
+      'select("id, item_id, kind, at, verdict, favourite, rated_at, note, detail, source")',
+      'order("at", {"ascending":false})',
+    ])
+    const a = fakeClient()
+    await createSupabaseData(a.db).history.add({ itemId: 'i1', kind: 'finished', at: 'T', verdict: null, favourite: false, note: null })
+    expect(a.calls[1]).toBe(
+      'insert({"item_id":"i1","kind":"finished","at":"T","verdict":null,"favourite":false,"note":null,"source":"manual"})',
+    )
+    const u = fakeClient()
+    await createSupabaseData(u.db).history.update('h1', { note: 'x' })
+    expect(u.calls).toEqual(['from("history_entries")', 'update({"note":"x"})', 'eq("id", "h1")'])
+    const r = fakeClient()
+    await createSupabaseData(r.db).history.remove('h1')
+    expect(r.calls).toEqual(['from("history_entries")', 'delete()', 'eq("id", "h1")'])
+  })
+  it('push: list all columns newest first; remove by endpoint or id', async () => {
+    const l = fakeClient([{ id: 'p1' }])
+    expect(await createSupabaseData(l.db).push.list()).toEqual([{ id: 'p1' }])
+    expect(l.calls).toEqual(['from("push_subscriptions")', 'select("*")', 'order("created_at", {"ascending":false})'])
+    const e = fakeClient()
+    await createSupabaseData(e.db).push.removeByEndpoint('https://x')
+    expect(e.calls).toEqual(['from("push_subscriptions")', 'delete()', 'eq("endpoint", "https://x")'])
+    const i = fakeClient()
+    await createSupabaseData(i.db).push.removeById('p1')
+    expect(i.calls).toEqual(['from("push_subscriptions")', 'delete()', 'eq("id", "p1")'])
+  })
+  it('items.removeByTitle: one title, this person only', async () => {
+    const f = fakeClient()
+    await createSupabaseData(f.db).items.removeByTitle('u1', 't1')
+    expect(f.calls).toEqual(['from("user_items")', 'delete()', 'eq("title_id", "t1")', 'eq("user_id", "u1")'])
+  })
+})
+
+describe('items, prices, imports, status, feed (hosted driver)', () => {
+  it('items.update reads back only what the database stamps', async () => {
+    const f = fakeClient({ updated_at: 'T' } as unknown as unknown[])
+    expect(await createSupabaseData(f.db).items.update('i1', { notes: 'x' })).toEqual({ updated_at: 'T' })
+    expect(f.calls).toEqual([
+      'from("user_items")',
+      'update({"notes":"x"})',
+      'eq("id", "i1")',
+      'select("updated_at, last_activity_at, started_at, completed_at, stalled_at")',
+      'single()',
+    ])
+  })
+  it('items: ensure leaves an existing title alone; archive and remove work on id lists', async () => {
+    const e = fakeClient()
+    await createSupabaseData(e.db).items.ensure('t1')
+    expect(e.calls).toEqual(['from("user_items")', 'upsert({"title_id":"t1"}, {"onConflict":"user_id,title_id","ignoreDuplicates":true})'])
+    const a = fakeClient()
+    await createSupabaseData(a.db).items.setArchived(['a', 'b'], null)
+    expect(a.calls).toEqual(['from("user_items")', 'update({"archived_at":null})', 'in("id", ["a","b"])'])
+    const r = fakeClient()
+    await createSupabaseData(r.db).items.remove(['a'])
+    expect(r.calls).toEqual(['from("user_items")', 'delete()', 'in("id", ["a"])'])
+  })
+  it('items.addImported: starting status, existing titles left alone', async () => {
+    const f = fakeClient()
+    await createSupabaseData(f.db).items.addImported('u1', 't1', { progress: 'in_progress', owned: true, startedAt: 'T' })
+    expect(f.calls[1]).toBe(
+      'upsert({"user_id":"u1","title_id":"t1","progress":"in_progress","owned":true,"started_at":"T"}, {"onConflict":"user_id,title_id","ignoreDuplicates":true})',
+    )
+  })
+  it('prices: one region, uppercased; one title in one region', async () => {
+    const f = fakeClient([{ title_id: 'g' }])
+    expect(await createSupabaseData(f.db).prices.forCountry('ca')).toEqual([{ title_id: 'g' }])
+    expect(f.calls.slice(0, 4)).toEqual(['from("game_prices")', 'select("*")', 'eq("country_code", "CA")', 'order("title_id")'])
+    const t = fakeClient()
+    await createSupabaseData(t.db).prices.forTitle('g', 'us')
+    expect(t.calls).toEqual(['from("game_prices")', 'select("*")', 'eq("title_id", "g")', 'eq("country_code", "US")', 'maybeSingle()'])
+  })
+  it('importSkips: skip in batches of 200, unskip by key', async () => {
+    const f = fakeClient()
+    await createSupabaseData(f.db).importSkips.skip(
+      'u1',
+      Array.from({ length: 250 }, (_, i) => `k${i}`),
+    )
+    expect(f.calls.filter((c) => c.startsWith('upsert(')).length).toBe(2)
+    const u = fakeClient()
+    await createSupabaseData(u.db).importSkips.unskip(['a'])
+    expect(u.calls).toEqual(['from("import_skips")', 'delete()', 'in("key", ["a"])'])
+  })
+  it('calendar feed: read the token; replacing deletes the old link first', async () => {
+    const t = fakeClient({ token: 'tok' } as unknown as unknown[])
+    expect(await createSupabaseData(t.db).calendarFeed.token()).toBe('tok')
+    const c = fakeClient({ token: 'new' } as unknown as unknown[])
+    expect(await createSupabaseData(c.db).calendarFeed.create('u1', { replace: true })).toBe('new')
+    expect(c.calls).toEqual([
+      'from("calendar_feeds")',
+      'delete()',
+      'eq("user_id", "u1")',
+      'from("calendar_feeds")',
+      'insert({"user_id":"u1"})',
+      'select("token")',
+      'single()',
+    ])
+  })
+  it('history.replaceForItem: clears the item, then inserts the rows for it', async () => {
+    const f = fakeClient()
+    await createSupabaseData(f.db).history.replaceForItem('i1', [{ kind: 'finished' }])
+    expect(f.calls).toEqual([
+      'from("history_entries")',
+      'delete()',
+      'eq("item_id", "i1")',
+      'from("history_entries")',
+      'insert([{"item_id":"i1","kind":"finished"}])',
+    ])
+  })
+})

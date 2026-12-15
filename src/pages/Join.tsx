@@ -7,7 +7,7 @@ import clsx from 'clsx'
 import { Loader2 } from 'lucide-react'
 import { usePageTitle } from '../lib/usePageTitle'
 import { useAuth } from '../lib/auth'
-import { supabase } from '../lib/supabase'
+import { data as backend } from '../lib/data'
 import { joinCall } from '../lib/adminApi'
 import { plainError } from '../lib/errors'
 import { passwordProblem } from '../lib/password'
@@ -38,7 +38,7 @@ export function Join() {
   const [joining, setJoining] = useState(false)
   const check = useQuery({
     queryKey: ['invite', token],
-    enabled: !!supabase && !!token,
+    enabled: !!backend && !!token,
     retry: 1,
     staleTime: Infinity,
     queryFn: () => joinCall<Check>('invite.check', { token }),
@@ -47,7 +47,7 @@ export function Join() {
   return (
     <div className="mx-auto mt-6 max-w-sm md:mt-12">
       <div className="space-y-6 rounded-lg border border-line bg-surface p-6">
-        {!supabase ? (
+        {!backend ? (
           <p className="text-sm text-muted">Joining needs this On Deck’s server, which isn’t connected.</p>
         ) : loading || check.isPending || (joining && user) ? (
           <Loading label="Checking the invite" className="space-y-3">
@@ -131,8 +131,7 @@ function JoinForm({ token, invite, onJoining }: { token: string; invite: Extract
         setMade(true)
       }
       onJoining()
-      const { error } = await supabase!.auth.signInWithPassword({ email: address, password })
-      if (error) throw error
+      await backend!.auth.signIn(address, password)
       navigate('/welcome', { replace: true })
     } catch (err) {
       setProblem({

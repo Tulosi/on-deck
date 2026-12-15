@@ -5,11 +5,10 @@ import { useAuth } from './auth'
 import { functionError, refreshAvailability, refreshPrices } from './titleSources'
 import { pickSource, type WatchSource } from '../../supabase/functions/_shared/plexApply.ts'
 import { jfName, setJfProduct, type JfProduct } from './jfName'
-import { data } from './data'
-import { supabase } from './supabase'
+import { data, data as backend } from './data'
 
 export async function callFn<T>(name: string, body: Record<string, unknown>, signal?: AbortSignal): Promise<T> {
-  const { data, error } = await supabase!.functions.invoke(name, { body, signal })
+  const { data, error } = await backend!.functions.invoke(name, body, { signal })
   if (error) throw await functionError(error)
   return data as T
 }
@@ -149,7 +148,7 @@ export function useProfile() {
   const { user } = useAuth()
   return useQuery({
     queryKey: ['profile', user?.id],
-    enabled: !!user && !!supabase,
+    enabled: !!user && !!backend,
     queryFn: async () => {
       const row = await data!.profile.read(
         user!.id,
@@ -239,7 +238,7 @@ export function usePlexServers(enabled: boolean) {
   const { user } = useAuth()
   return useQuery({
     queryKey: ['plex-servers', user?.id],
-    enabled: !!user && !!supabase && enabled,
+    enabled: !!user && !!backend && enabled,
     staleTime: 30 * 60_000,
     retry: false,
     queryFn: () => callFn<{ servers: { name: string; owned: boolean }[] }>('plex-link', { action: 'servers' }),
@@ -250,7 +249,7 @@ export function usePlexStatus() {
   const { user } = useAuth()
   return useQuery({
     queryKey: ['plex', user?.id],
-    enabled: !!user && !!supabase,
+    enabled: !!user && !!backend,
     queryFn: () => callFn<PlexStatus>('plex-link', { action: 'status' }),
   })
 }
@@ -300,7 +299,7 @@ export function useJellyfinStatus() {
   const { user } = useAuth()
   return useQuery({
     queryKey: ['jellyfin', user?.id],
-    enabled: !!user && !!supabase,
+    enabled: !!user && !!backend,
     queryFn: async () => {
       const r = await callFn<JellyfinStatus>('jellyfin', { action: 'status' })
       if (r.linked) setJfProduct(r.product ?? 'jellyfin')
@@ -461,7 +460,7 @@ export function useJellyfinSeerr() {
   const { user } = useAuth()
   return useQuery({
     queryKey: ['jellyfin-seerr', user?.id],
-    enabled: !!user && !!supabase,
+    enabled: !!user && !!backend,
     queryFn: () => callFn<JellyfinSeerrInfo>('seerr', { action: 'jellyfin-info' }),
   })
 }

@@ -3,7 +3,7 @@
 // (`media_type` + `source` + `source_id`, e.g. movie · tmdb · 438631), so a file works on any On Deck server.
 // Left out on purpose: secrets and account links (Plex token, Seerr key, Steam link, calendar / share links,
 // push devices), alerts, and cached data (prices, availability), which are re-fetched.
-import { supabase } from './supabase'
+import { data as db } from './data'
 
 export const EXPORT_FORMAT = 'on-deck-export'
 export const EXPORT_VERSION = 1
@@ -95,20 +95,11 @@ const refKey = (r: Pick<TitleRef, 'media_type' | 'source' | 'source_id'>) => `${
 // ─── Export ────────────────────────────────────────────────────────────────
 
 export async function buildExport(userId: string): Promise<ExportFile> {
-  const db = supabase!
-  const [{ data: items, error: e1 }, { data: cols, error: e2 }, { data: profile, error: e3 }] = await Promise.all([
-    db
-      .from('user_items')
-      .select(
-        `id, ${ITEM_FIELDS.join(', ')}, title:titles(media_type, source, source_id, title, year), history:history_entries(${HISTORY_FIELDS.join(', ')})`,
-      ),
-    db
-      .from('collections')
-      .select('name, description, rules, created_at, collection_items(user_item_id, position, added_at)')
-      .order('created_at'),
-    db.from('profiles').select(SETTINGS_FIELDS.join(', ')).eq('user_id', userId).maybeSingle(),
+  const [items, cols, profile] = await Promise.all([
+    db!.items.exportRows(ITEM_FIELDS.join(', '), HISTORY_FIELDS.join(', ')),
+    db!.collections.exportRows(),
+    db!.profile.read(userId, SETTINGS_FIELDS.join(', ')),
   ])
-  if (e1 || e2 || e3) throw e1 ?? e2 ?? e3
   const refById = new Map<string, TitleRef>()
   const outItems = ((items ?? []) as unknown as Record<string, unknown>[]).map((row) => {
     const t = row.title as TitleRef
@@ -219,7 +210,6 @@ export async function importExport(
   file: ExportFile,
   opts: { replaceSettings: boolean; mode?: ImportMode; onProgress?: (done: number, total: number) => void },
 ): Promise<ImportReport> {
-  const db = supabase!
   const overwrite = opts.mode === 'overwrite'
   const report: ImportReport = {
     mode: overwrite ? 'overwrite' : 'merge',
@@ -235,8 +225,7 @@ export async function importExport(
   }
 
   // What's already in the library (by source reference).
-  const { data: mine, error } = await db.from('user_items').select('id, title:titles(media_type, source, source_id)')
-  if (error) throw error
+  const mine = await db!.items.titleRefs()
   const itemIdByKey = new Map<string, string>()
   for (const r of (mine ?? []) as unknown as { id: string; title: TitleRef }[]) itemIdByKey.set(refKey(r.title), r.id)
   report.wasEmpty = itemIdByKey.size === 0
@@ -264,13 +253,8 @@ export async function importExport(
     const [media_type, source] = k.split('|')
     for (let i = 0; i < refs.length; i += 100) {
       const ids = refs.slice(i, i + 100).map((r) => r.source_id)
-      const { data } = await db
-        .from('titles')
-        .select('id, source_id')
-        .eq('media_type', media_type)
-        .eq('source', source)
-        .in('source_id', ids)
-      for (const t of (data ?? []) as { id: string; source_id: string }[]) titleIdByKey.set(`${media_type}:${source}:${t.source_id}`, t.id)
+      const found = await db!.titles.findIds(media_type, source, ids).catch(() => [])
+      for (const t of found) titleIdByKey.set(`${media_type}:${source}:${t.source_id}`, t.id)
     }
   }
 
@@ -288,7 +272,7 @@ export async function importExport(
         report.failed.push({ title: it.title.title, reason: `unknown source "${it.title.source}"` })
       } else {
         const { fn, body } = add(it.title)
-        const { data, error: e } = await db.functions.invoke(fn, { body })
+        const { data, error: e } = await db!.functions.invoke(fn, body)
         if (e || !data?.title?.id) report.failed.push({ title: it.title.title, reason: 'couldn’t be fetched from its source' })
         else titleIdByKey.set(refKey(it.title), data.title.id as string)
       }
@@ -305,14 +289,14 @@ export async function importExport(
         existing.slice(i, i + 20).map((it) => {
           const patch: Record<string, unknown> = { ...ITEM_DEFAULTS }
           for (const f of ITEM_FIELDS) if (it[f] !== undefined) patch[f] = it[f]
-          return db
-            .from('user_items')
-            .update(patch)
-            .eq('id', itemIdByKey.get(refKey(it.title))!)
+          return db!.items
+            .patch(itemIdByKey.get(refKey(it.title))!, patch)
+            .then(() => true)
+            .catch(() => false)
         }),
       )
-      results.forEach((r, j) => {
-        if (r.error) report.failed.push({ title: existing[i + j].title.title, reason: 'couldn’t be updated' })
+      results.forEach((ok, j) => {
+        if (!ok) report.failed.push({ title: existing[i + j].title.title, reason: 'couldn’t be updated' })
       })
     }
   }
@@ -327,15 +311,11 @@ export async function importExport(
     })
   for (let i = 0; i < rows.length; i += 100) {
     const chunk = rows.slice(i, i + 100)
-    const { data, error: e } = await db
-      .from('user_items')
-      .upsert(chunk, { onConflict: 'user_id,title_id', ignoreDuplicates: true })
-      .select('id, title_id')
-    if (e) {
-      chunk.forEach(() => report.failed.push({ title: '(batch)', reason: e.message }))
-      continue
+    try {
+      report.added += await db!.items.insertMany(chunk)
+    } catch (e) {
+      chunk.forEach(() => report.failed.push({ title: '(batch)', reason: (e as { message?: string }).message ?? 'failed' }))
     }
-    report.added += data?.length ?? 0
   }
   opts.onProgress?.(total, total)
 
@@ -344,17 +324,17 @@ export async function importExport(
     const fileKeys = new Set(fileItems.map((it) => refKey(it.title)))
     const extra = [...itemIdByKey].filter(([k]) => !fileKeys.has(k)).map(([, id]) => id)
     for (let i = 0; i < extra.length; i += 100) {
-      const { error: e } = await db
-        .from('user_items')
-        .delete()
-        .in('id', extra.slice(i, i + 100))
-      if (e) report.failed.push({ title: '(removing titles not in the file)', reason: e.message })
-      else report.removed += Math.min(100, extra.length - i)
+      try {
+        await db!.items.remove(extra.slice(i, i + 100))
+        report.removed += Math.min(100, extra.length - i)
+      } catch (e) {
+        report.failed.push({ title: '(removing titles not in the file)', reason: (e as { message?: string }).message ?? 'failed' })
+      }
     }
   }
 
   // Refresh the id map (new entries included) for collections.
-  const { data: after } = await db.from('user_items').select('id, title:titles(media_type, source, source_id)')
+  const after = await db!.items.titleRefs().catch(() => [])
   itemIdByKey.clear()
   for (const r of (after ?? []) as unknown as { id: string; title: TitleRef }[]) itemIdByKey.set(refKey(r.title), r.id)
 
@@ -366,56 +346,59 @@ export async function importExport(
     const id = itemIdByKey.get(refKey(it.title))
     const history = it.history as Record<string, unknown>[] | undefined
     if (!id || !replaced.has(refKey(it.title)) || !Array.isArray(history)) continue
-    await db.from('history_entries').delete().eq('item_id', id)
-    if (history.length) {
-      const { error: e } = await db.from('history_entries').insert(
+    try {
+      await db!.history.replaceForItem(
+        id,
         history.map((h) => {
-          const r: Record<string, unknown> = { item_id: id }
+          const r: Record<string, unknown> = {}
           for (const f of HISTORY_FIELDS) if (h[f] !== undefined) r[f] = h[f]
           return r
         }),
       )
-      if (e) report.failed.push({ title: it.title.title, reason: 'history couldn’t be restored' })
+    } catch {
+      report.failed.push({ title: it.title.title, reason: 'history couldn’t be restored' })
     }
   }
 
   // Collections: create, or top up a same-named one (overwrite: make it match the file).
-  const { data: existingCols } = await db.from('collections').select('id, name, rules, collection_items(user_item_id)')
-  const cols = (existingCols ?? []) as { id: string; name: string; rules: string | null; collection_items: { user_item_id: string }[] }[]
+  const cols = (await db!.collections.listForMerge()) as unknown as {
+    id: string
+    name: string
+    rules: string | null
+    collection_items: { user_item_id: string }[]
+  }[]
   const nameKey = (n: string) => n.trim().toLowerCase()
   if (overwrite) {
     const fileNames = new Set((file.collections ?? []).map((c) => nameKey(c.name)))
     for (const x of cols.filter((x) => !fileNames.has(nameKey(x.name)))) {
-      const { error: e } = await db.from('collections').delete().eq('id', x.id)
-      if (!e) report.collectionsRemoved++
+      const removed = await db!.collections
+        .remove(x.id)
+        .then(() => true)
+        .catch(() => false)
+      if (removed) report.collectionsRemoved++
     }
   }
   for (const c of file.collections ?? []) {
     const match = cols.find((x) => nameKey(x.name) === nameKey(c.name))
     let colId = match?.id
     if (match && overwrite) {
-      await db.from('collections').update({ description: c.description, rules: c.rules }).eq('id', match.id)
-      await db.from('collection_items').delete().eq('collection_id', match.id)
+      await db!.collections.update(match.id, { description: c.description, rules: c.rules }).catch(() => undefined)
+      await db!.collections.replaceItems(match.id, []).catch(() => undefined)
       match.collection_items = []
     }
     const present = new Set((match?.collection_items ?? []).map((x) => x.user_item_id))
     if (!colId) {
-      const { data, error: e } = await db
-        .from('collections')
-        .insert({ name: c.name, description: c.description, rules: c.rules })
-        .select('id')
-        .single()
-      if (e) continue
-      colId = data.id as string
+      try {
+        colId = (await db!.collections.create({ name: c.name, description: c.description, rules: c.rules })).id
+      } catch {
+        continue
+      }
       report.collectionsCreated++
     }
     if (c.rules != null) continue // smart: rebuilt from its rules
-    const add = c.items
-      .map((r) => itemIdByKey.get(refKey(r)))
-      .filter((id): id is string => !!id && !present.has(id))
-      .map((id, i) => ({ collection_id: colId!, user_item_id: id, position: present.size + i }))
+    const add = c.items.map((r) => itemIdByKey.get(refKey(r))).filter((id): id is string => !!id && !present.has(id))
     if (add.length) {
-      await db.from('collection_items').insert(add)
+      await db!.collections.addItems(colId!, add, present.size).catch(() => undefined)
       if (match) report.collectionsUpdated++
     }
   }
@@ -425,8 +408,10 @@ export async function importExport(
     const patch: Record<string, unknown> = {}
     for (const f of SETTINGS_FIELDS) if (file.settings[f] !== undefined) patch[f] = file.settings[f]
     if (Object.keys(patch).length) {
-      const { error: e } = await db.from('profiles').update(patch).eq('user_id', userId)
-      report.settingsApplied = !e
+      report.settingsApplied = await db!.profile
+        .update(userId, patch)
+        .then(() => true)
+        .catch(() => false)
     }
   }
   return report

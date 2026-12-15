@@ -2,7 +2,8 @@
 // The server side is supabase/functions/_shared/push.ts; the handler is public/push-sw.js.
 import { useCallback, useEffect, useState } from 'react'
 import { useAuth } from './auth'
-import { supabase } from './supabase'
+import { data } from './data'
+import { data as backend } from './data'
 
 /** VAPID public key (public by design; the private key is a Supabase secret). */
 export const VAPID_PUBLIC_KEY = 'BPvzzG70nvYgf9eHNy4BEu_-1AQDD9heOiWbd91E1IgY24UXV-0SbAfIVjAJhOeEfNcGbTO7Q9ALJgxqXj-HH-0'
@@ -102,22 +103,18 @@ export function usePush() {
   const [detail, setDetail] = useState<string | null>(null)
 
   const load = useCallback(async () => {
-    if (!user || !supabase) return
-    const { data } = await supabase
-      .from('push_subscriptions')
-      // '*' so the list still loads if the location columns aren't there yet.
-      .select('*')
-      .order('created_at', { ascending: false })
-    const list = (data ?? []).map((d) => ({
-      id: d.id as string,
-      endpoint: d.endpoint as string,
-      device: d.device as string | null,
-      createdAt: d.created_at as string,
-      lastPushAt: d.last_push_at as string | null,
-      ip: (d.ip as string | null) ?? null,
-      city: (d.city as string | null) ?? null,
-      region: (d.region as string | null) ?? null,
-      country: (d.country as string | null) ?? null,
+    if (!user || !data) return
+    const rows = await data.push.list()
+    const list = rows.map((d) => ({
+      id: d.id,
+      endpoint: d.endpoint,
+      device: d.device,
+      createdAt: d.created_at,
+      lastPushAt: d.last_push_at,
+      ip: d.ip ?? null,
+      city: d.city ?? null,
+      region: d.region ?? null,
+      country: d.country ?? null,
     }))
     setDevices(list)
     if (support !== 'supported') return
@@ -129,7 +126,7 @@ export function usePush() {
       setEnabled(mine && Notification.permission === 'granted')
       if (mine && !reported) {
         reported = true
-        const { data: seen } = await supabase.functions.invoke('push', { body: { action: 'seen', endpoint: sub!.endpoint } })
+        const { data: seen } = await backend!.functions.invoke<{ seen?: boolean }>('push', { action: 'seen', endpoint: sub!.endpoint })
         if ((seen as { ok?: boolean } | null)?.ok) void load()
       }
     } catch {
@@ -189,16 +186,18 @@ export function usePush() {
 
       // 4. Save it.
       const json = sub.toJSON() as { endpoint: string; keys: { p256dh: string; auth: string } }
-      const { error: insertError } = await supabase!.from('push_subscriptions').insert({
-        user_id: user!.id,
-        endpoint: json.endpoint,
-        p256dh: json.keys.p256dh,
-        auth: json.keys.auth,
-        device: `${deviceLabel()}${brave ? ' (Brave)' : ''}`,
-      })
-      // Already saved (same endpoint) is fine.
-      if (insertError && insertError.code !== '23505') {
-        setDetail(insertError.message)
+      try {
+        // Already saved (same endpoint) is fine: add() just says no.
+        await data!.push.add(user!.id, {
+          endpoint: json.endpoint,
+          p256dh: json.keys.p256dh,
+          auth: json.keys.auth,
+          device: `${deviceLabel()}${brave ? ' (Brave)' : ''}`,
+        })
+      } catch (insertError) {
+        setDetail(
+          insertError instanceof Error ? insertError.message : String((insertError as { message?: string })?.message ?? insertError),
+        )
         setError('Couldn’t save this device. Please try again.')
         return
       }
@@ -216,7 +215,7 @@ export function usePush() {
       const reg = await registration().catch(() => null)
       const sub = await reg?.pushManager.getSubscription()
       if (sub) {
-        await supabase!.from('push_subscriptions').delete().eq('endpoint', sub.endpoint)
+        await data!.push.removeByEndpoint(sub.endpoint)
         await sub.unsubscribe()
       }
       await load()
@@ -226,14 +225,13 @@ export function usePush() {
   }
 
   const removeDevice = async (id: string) => {
-    const { error: delError } = await supabase!.from('push_subscriptions').delete().eq('id', id)
-    if (delError) throw delError
+    await data!.push.removeById(id)
     await load()
   }
 
   const test = async (): Promise<{ sent: number; devices: number } | null> => {
     setError(null)
-    const { data, error: fnError } = await supabase!.functions.invoke('push', { body: { action: 'test' } })
+    const { data, error: fnError } = await backend!.functions.invoke<{ sent: number; devices: number }>('push', { action: 'test' })
     if (fnError) {
       setError('Couldn’t send a test notification.')
       return null

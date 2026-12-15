@@ -1,7 +1,7 @@
 // Calls to the `admin` function (Admin area). The function checks the caller's role for every action.
 import { useCallback } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { supabase } from './supabase'
+import { data as backend } from './data'
 import { useAuth } from './auth'
 import { functionError } from './titleSources'
 
@@ -29,7 +29,7 @@ export interface CheckReply {
 }
 
 export async function adminCall<T>(action: string, body: Record<string, unknown> = {}): Promise<T> {
-  const { data, error } = await supabase!.functions.invoke('admin', { body: { action, ...body } })
+  const { data, error } = await backend!.functions.invoke('admin', { action, ...body })
   if (error) throw await functionError(error)
   return data as T
 }
@@ -38,7 +38,7 @@ export function useServices() {
   const { user } = useAuth()
   return useQuery({
     queryKey: ['admin', 'services', user?.id],
-    enabled: !!user && !!supabase,
+    enabled: !!user && !!backend,
     queryFn: () => adminCall<{ canSave: boolean; services: AdminService[] }>('services.list'),
   })
 }
@@ -99,7 +99,7 @@ export function usePeople() {
   const { user } = useAuth()
   return useQuery({
     queryKey: ['admin', 'people', user?.id],
-    enabled: !!user && !!supabase,
+    enabled: !!user && !!backend,
     queryFn: () => adminCall<PeopleList>('people.list'),
   })
 }
@@ -117,7 +117,7 @@ export const inviteUrl = (token: string) => `${window.location.origin}${import.m
 // ─── Joining (no sign-in needed) ───────────────────────────────────────────
 
 export async function joinCall<T>(action: string, body: Record<string, unknown> = {}): Promise<T> {
-  const { data, error } = await supabase!.functions.invoke('join', { body: { action, ...body } })
+  const { data, error } = await backend!.functions.invoke('join', { action, ...body })
   if (error) throw await functionError(error)
   return data as T
 }
@@ -126,7 +126,7 @@ export async function joinCall<T>(action: string, body: Record<string, unknown> 
 export function useSignupMode() {
   return useQuery({
     queryKey: ['signup-mode'],
-    enabled: !!supabase,
+    enabled: !!backend,
     staleTime: 5 * 60_000,
     retry: 1,
     queryFn: () => joinCall<{ signup: SignupMode }>('signup.mode').then((r) => r.signup),

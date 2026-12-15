@@ -4,7 +4,8 @@ import { Link, useNavigate } from 'react-router-dom'
 import { Loader2 } from 'lucide-react'
 import { Wordmark } from '../components/Logo'
 import { useAuth } from '../lib/auth'
-import { recoveryTokens, supabase } from '../lib/supabase'
+import { recoveryTokens } from '../lib/supabase'
+import { data as backend } from '../lib/data'
 import { plainError } from '../lib/errors'
 import { passwordProblem } from '../lib/password'
 import { PasswordField } from '../components/PasswordField'
@@ -41,25 +42,21 @@ export function ResetPassword() {
   const started = useRef(false)
 
   useEffect(() => {
-    if (!supabase || started.current) return
+    if (!backend || started.current) return
     started.current = true
     const params = new URLSearchParams(window.location.search)
     const tokenHash = params.get('token_hash')
     if (recoveryTokens) {
       setVerifying(true)
-      supabase.auth
-        .setSession(recoveryTokens)
-        .then(({ error }) => {
-          if (error) setLinkProblem('This reset link is invalid or has expired.')
-        })
+      backend.auth
+        .recoverWithTokens(recoveryTokens)
+        .catch(() => setLinkProblem('This reset link is invalid or has expired.'))
         .finally(() => setVerifying(false))
     } else if (tokenHash && params.get('type') === 'recovery') {
       setVerifying(true)
-      supabase.auth
-        .verifyOtp({ token_hash: tokenHash, type: 'recovery' })
-        .then(({ error }) => {
-          if (error) setLinkProblem(plainError(error))
-        })
+      backend.auth
+        .recoverWithCode(tokenHash)
+        .catch((error) => setLinkProblem(plainError(error)))
         .finally(() => setVerifying(false))
     }
     // Drop tokens / codes from the address bar once read.
@@ -70,7 +67,7 @@ export function ResetPassword() {
 
   async function submit(e: FormEvent) {
     e.preventDefault()
-    if (!supabase) return
+    if (!backend) return
     if (password !== confirm) {
       setError('The two passwords don’t match.')
       return
@@ -83,12 +80,14 @@ export function ResetPassword() {
       setError(problem)
       return
     }
-    const { error } = await supabase.auth.updateUser({ password })
-    setBusy(false)
-    if (error) {
+    try {
+      await backend.auth.setPassword(password)
+    } catch (error) {
+      setBusy(false)
       setError(plainError(error))
       return
     }
+    setBusy(false)
     // A reset also ends a temporary password an admin set (the database clears the flag).
     await passwordChosen(queryClient)
     setDone(true)

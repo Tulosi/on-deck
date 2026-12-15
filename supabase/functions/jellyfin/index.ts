@@ -61,7 +61,7 @@ serve(async (req) => {
   try {
     switch (body?.action) {
       case 'start': {
-        const url = checkPublicUrl(String(body.url ?? ''), 'jellyfin')
+        const url = await checkPublicUrl(String(body.url ?? ''), 'jellyfin')
         const s: JfServer = { url, deviceId }
         const info = await publicInfo(s)
         if (info.product === 'emby') throw new HttpError(400, 'jellyfin_is_emby')
@@ -70,7 +70,7 @@ serve(async (req) => {
       }
 
       case 'check': {
-        const url = checkPublicUrl(String(body.url ?? ''), 'jellyfin')
+        const url = await checkPublicUrl(String(body.url ?? ''), 'jellyfin')
         const secret = typeof body.secret === 'string' ? body.secret.slice(0, 200) : ''
         if (!secret) throw new HttpError(400, 'missing_secret')
         const s: JfServer = { url, deviceId }
@@ -94,7 +94,7 @@ serve(async (req) => {
       }
 
       case 'password': {
-        const url = checkPublicUrl(String(body.url ?? ''), 'jellyfin')
+        const url = await checkPublicUrl(String(body.url ?? ''), 'jellyfin')
         const username = typeof body.username === 'string' ? body.username.trim().slice(0, 200) : ''
         const password = typeof body.password === 'string' ? body.password.slice(0, 500) : ''
         if (!username) throw new HttpError(400, 'missing_username')

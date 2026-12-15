@@ -107,7 +107,7 @@ serve(async (req) => {
     readIntegration(user.id, 'jellyfin_user_id, jellyfin_seerr_url, jellyfin_seerr_key, jellyfin_seerr_user, jellyfin_seerr_user_name')
 
   if (body?.action === 'jellyfin-connect') {
-    const base = checkSeerrUrl(String(body.seerrUrl ?? ''))
+    const base = await checkSeerrUrl(String(body.seerrUrl ?? ''))
     const key = typeof body.apiKey === 'string' ? body.apiKey.trim().slice(0, 200) : ''
     if (!key) throw new HttpError(400, 'seerr_key_missing')
     const jf = await loadJf()
@@ -138,7 +138,7 @@ serve(async (req) => {
   }
 
   if (body?.action === 'test') {
-    const base = checkSeerrUrl(typeof body.seerrUrl === 'string' ? body.seerrUrl : (integ.seerrUrl ?? ''))
+    const base = await checkSeerrUrl(typeof body.seerrUrl === 'string' ? body.seerrUrl : (integ.seerrUrl ?? ''))
     if (!integ.plexToken) throw new HttpError(400, 'plex_not_linked')
     const cookie = await login(base, integ.plexToken)
     const me = await seerrFetch(base, '/api/v1/auth/me', { headers: { Cookie: cookie, Accept: 'application/json' } })
@@ -157,14 +157,14 @@ serve(async (req) => {
   if (body.server === 'jellyfin') {
     const jf = await loadJf()
     if (!jf?.jellyfin_seerr_url || !jf.jellyfin_seerr_key) return json({ configured: false, missing: ['seerr'] })
-    base = checkSeerrUrl(jf.jellyfin_seerr_url)
+    base = await checkSeerrUrl(jf.jellyfin_seerr_url)
     auth = keyAuth(jf.jellyfin_seerr_key, jf.jellyfin_seerr_user)
   } else {
     // Not set up yet → tell the app, so it can show "Set up Plex" instead of an error.
     if (!integ.plexToken || !integ.seerrUrl) {
       return json({ configured: false, missing: [!integ.plexToken && 'plex', !integ.seerrUrl && 'seerr'].filter(Boolean) })
     }
-    base = checkSeerrUrl(integ.seerrUrl)
+    base = await checkSeerrUrl(integ.seerrUrl)
     auth = await login(base, integ.plexToken)
   }
   const d = await details(base, auth, mediaType, tmdbId)

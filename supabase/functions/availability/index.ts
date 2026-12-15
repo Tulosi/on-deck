@@ -95,7 +95,7 @@ serve(async (req) => {
   const plexSetUp = !!(integ.plexToken && integ.seerrUrl)
   if (plexSetUp) {
     try {
-      const base = checkSeerrUrl(integ.seerrUrl!)
+      const base = await checkSeerrUrl(integ.seerrUrl!)
       seerr = { base, cookie: await login(base, integ.plexToken!) }
     } catch (err) {
       console.error('seerr login failed — Plex status skipped this run', err)
@@ -124,7 +124,7 @@ serve(async (req) => {
   let jfSeerr: { base: string; auth: Record<string, string> } | null = null
   if (jellyfin && jf?.jellyfin_seerr_url && jf.jellyfin_seerr_key) {
     try {
-      jfSeerr = { base: checkSeerrUrl(jf.jellyfin_seerr_url), auth: keyAuth(jf.jellyfin_seerr_key, jf.jellyfin_seerr_user) }
+      jfSeerr = { base: await checkSeerrUrl(jf.jellyfin_seerr_url), auth: keyAuth(jf.jellyfin_seerr_key, jf.jellyfin_seerr_user) }
     } catch {
       jfSeerr = null
     }

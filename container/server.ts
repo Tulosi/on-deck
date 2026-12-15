@@ -1,0 +1,67 @@
+// The self-host server (Stage 1 of docs/SELFHOST-PLAN.md): one Deno process that serves the app, hosts the Edge
+// Function handlers, and keeps the install's secrets in the data volume.
+//
+//   npm run build:selfhost && deno run -A container/server.ts        → http://localhost:8080
+//
+// Settings (environment): PORT (8080), DATA_DIR (./data, the mounted volume in Docker), WEB_DIR (the built app),
+// FUNCTIONS_DIR (the Edge Function sources), ONDECK_VERSION. For trying the app against an existing Supabase
+// project, ONDECK_BACKEND_URL + ONDECK_ANON_KEY (both public values) are passed on to the app in /config.js.
+import { fileURLToPath } from 'node:url'
+import { loadSecrets } from './secrets.ts'
+import { createFunctionHost } from './functions.ts'
+import { serveStatic } from './static.ts'
+
+const here = new URL('.', import.meta.url)
+const PORT = Number(Deno.env.get('PORT') ?? 8080)
+const DATA_DIR = Deno.env.get('DATA_DIR') ?? 'data'
+const WEB_DIR = Deno.env.get('WEB_DIR') ?? fileURLToPath(new URL('../dist-selfhost', here))
+const FUNCTIONS_DIR = Deno.env.get('FUNCTIONS_DIR') ?? fileURLToPath(new URL('../supabase/functions', here))
+const VERSION = Deno.env.get('ONDECK_VERSION') ?? 'dev'
+const started = Date.now()
+
+const json = (body: unknown, status = 200, headers: HeadersInit = {}) =>
+  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...headers } })
+
+/** What the app reads before it starts (src/lib/supabase.ts → window.__ONDECK__). Never cached. */
+function configScript(): Response {
+  const url = Deno.env.get('ONDECK_BACKEND_URL')
+  const anonKey = Deno.env.get('ONDECK_ANON_KEY')
+  const config = { selfhost: true, version: VERSION, ...(url && anonKey ? { url, anonKey } : {}) }
+  return new Response(`window.__ONDECK__=${JSON.stringify(config)}\n`, {
+    headers: { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-store' },
+  })
+}
+
+if (import.meta.main) {
+  await Deno.mkdir(DATA_DIR, { recursive: true })
+  const secrets = await loadSecrets(DATA_DIR)
+  console.log(
+    secrets.created ? `Generated the install secrets in ${DATA_DIR}/secrets.json` : `Using the install secrets in ${DATA_DIR}/secrets.json`,
+  )
+
+  const functions = createFunctionHost(FUNCTIONS_DIR)
+
+  const server = Deno.serve(
+    { port: PORT, hostname: '0.0.0.0', onListen: ({ port }) => console.log(`On Deck ${VERSION} listening on :${port}`) },
+    async (req) => {
+      const { pathname } = new URL(req.url)
+      try {
+        if (pathname === '/healthz')
+          return json({ ok: true, version: VERSION, backend: false, uptimeSeconds: Math.round((Date.now() - started) / 1000) })
+        if (pathname === '/config.js') return configScript()
+        if (pathname.startsWith('/functions/v1/')) return await functions.handle(req)
+        // The routes a backend will answer (Stage 2): not the app's pages, so a missing one is a plain 404.
+        if (/^\/(auth|rest|realtime|storage)\//.test(pathname)) return json({ error: 'backend_not_ready' }, 404)
+        return await serveStatic(req, WEB_DIR)
+      } catch (err) {
+        console.error(err)
+        return json({ error: 'internal_error' }, 500)
+      }
+    },
+  )
+
+  const stop = () => void server.shutdown().then(() => Deno.exit(0))
+  Deno.addSignalListener('SIGTERM', stop)
+  Deno.addSignalListener('SIGINT', stop)
+  await server.finished
+}

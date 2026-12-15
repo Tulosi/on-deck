@@ -66,7 +66,7 @@ function restrictCors(req: Request, res: Response): Response {
  */
 export function serve(handler: (req: Request) => Promise<Response>, options: { strictCors?: boolean } = {}) {
   const finish = (req: Request, res: Response) => (options.strictCors ? restrictCors(req, res) : res)
-  Deno.serve(async (req) => {
+  const respond = async (req: Request): Promise<Response> => {
     if (req.method === 'OPTIONS') return finish(req, new Response('ok', { headers: corsHeaders }))
     try {
       return finish(req, await handler(req))
@@ -75,7 +75,12 @@ export function serve(handler: (req: Request) => Promise<Response>, options: { s
       console.error(err)
       return finish(req, json({ error: 'internal_error' }, 500))
     }
-  })
+  }
+  // The self-host server runs every function in one process: it sets this to collect each handler instead of
+  // letting each function start its own listener (container/server.ts). On Supabase it's unset.
+  const host = (globalThis as { __ONDECK_HOST__?: (handler: (req: Request) => Promise<Response>) => void }).__ONDECK_HOST__
+  if (host) host(respond)
+  else Deno.serve(respond)
 }
 
 /** Placeholder response for functions that aren't implemented yet. */

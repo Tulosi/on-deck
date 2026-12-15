@@ -28,10 +28,14 @@ function appVersion() {
 // GitHub Pages serves the site from /<repo-name>/. Override with VITE_BASE if the repo name changes.
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
-  const base = mode === 'production' ? (env.VITE_BASE ?? '/on-deck/') : '/'
+  // The self-host build (`npm run build:selfhost`) is served from the container's root and reads its backend address
+  // at run time from /config.js (see container/server.ts), so one image fits every install.
+  const selfhost = env.VITE_TARGET === 'selfhost'
+  const base = selfhost || mode !== 'production' ? '/' : (env.VITE_BASE ?? '/on-deck/')
 
   return {
     base,
+    build: { outDir: selfhost ? 'dist-selfhost' : 'dist' },
     define: { __APP_VERSION__: JSON.stringify(appVersion()) },
     // Live updates and file storage aren't used: small stand-ins replace supabase-js's realtime and storage clients
     // (see src/lib/realtimeStub.ts and storageStub.ts).
@@ -44,6 +48,11 @@ export default defineConfig(({ mode }) => {
     plugins: [
       react(),
       tailwindcss(),
+      // Self-host only: load the install's address before the app starts (a plain script, so it runs first).
+      selfhost && {
+        name: 'ondeck-selfhost-config',
+        transformIndexHtml: () => [{ tag: 'script', attrs: { src: '/config.js' }, injectTo: 'head-prepend' as const }],
+      },
       VitePWA({
         // 'prompt': a new version waits until you reload (src/lib/pwaUpdate.ts offers it with a toast), instead of the old
         // one hanging on until a second reload.
@@ -63,7 +72,13 @@ export default defineConfig(({ mode }) => {
           // Posters, backdrops and cast photos (TMDB, IGDB): kept after the first view so they show at once next time,
           // even after the browser clears its own cache. Only good answers are kept (the images load with CORS, so a
           // failure can't be stored as an unreadable response).
+          // Self-host: the server's own routes are never the app's pages.
+          ...(selfhost ? { navigateFallbackDenylist: [/^\/(auth|rest|functions|healthz|config\.js)/] } : {}),
           runtimeCaching: [
+            // Self-host: the install's address, fresh when online and the last one when not.
+            ...(selfhost
+              ? [{ urlPattern: /\/config\.js$/, handler: 'NetworkFirst' as const, options: { cacheName: 'install-config' } }]
+              : []),
             {
               // Built files have a hash in their name, so a kept copy is never stale.
               urlPattern: ({ url, sameOrigin }) => sameOrigin && url.pathname.includes('/assets/') && url.pathname.endsWith('.js'),

@@ -1,0 +1,21 @@
+# On Deck, self-hosted. Copy to docker-compose.yml, then:  docker compose up -d   (open http://<this machine>:8080)
+#
+# Synology (Container Manager): Project → Create → paste this file → set the volume path below to a folder on a
+# volume (for example /volume1/docker/on-deck) → Build/Start.
+#
+# Stage 1 of docs/SELFHOST-PLAN.md: serves the app in its sample-data preview, makes the install secrets, and hosts
+# the function handlers. Accounts and your own library arrive with Stage 2.
+services:
+  on-deck:
+    build:
+      context: .. # the repository root (this file lives in container/)
+      dockerfile: container/Dockerfile
+    # image: ghcr.io/tulosi/on-deck:latest   # once releases are published (Stage 6)
+    container_name: on-deck
+    restart: unless-stopped
+    ports:
+      - '8080:8080' # change the left number to use another port on this machine
+    volumes:
+      - ./data:/data # everything On Deck keeps: secrets now, the database later. Back this folder up.
+    environment:
+      TZ: UTC # your time zone, e.g. Europe/London

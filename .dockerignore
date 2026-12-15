@@ -1,0 +1,12 @@
+.git
+node_modules
+dist
+dist-selfhost
+dev-dist
+data
+docs
+.env
+.env.*
+supabase/.temp
+supabase/.branches
+.playwright-mcp

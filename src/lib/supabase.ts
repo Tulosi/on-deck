@@ -1,7 +1,15 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 
-const url = import.meta.env.VITE_SUPABASE_URL as string | undefined
-const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
+declare global {
+  interface Window {
+    /** Self-host build: the server writes this into /config.js (its address and public key), so one image fits every install. */
+    __ONDECK__?: { url?: string; anonKey?: string }
+  }
+}
+
+const runtime = typeof window === 'undefined' ? undefined : window.__ONDECK__
+const url = runtime?.url ?? (import.meta.env.VITE_SUPABASE_URL as string | undefined)
+const anonKey = runtime?.anonKey ?? (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined)
 
 /**
  * Password-reset links are sent in the "implicit" style (tokens in the #fragment) so they work on any

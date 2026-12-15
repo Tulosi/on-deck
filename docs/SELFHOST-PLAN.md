@@ -1,0 +1,96 @@
+# Self-hosting On Deck: staged plan
+
+Decided Dec 15, 2026: **two versions, one codebase.**
+
+- **Hosted** (the owner's own): GitHub Pages + Supabase, as today. Stays.
+- **Self-host** (for everyone else): one Docker container (`container/`) that serves the same app and its own
+  backend, with all data in one mounted volume. First test target: the owner's Synology NAS.
+
+**Rule: a change to one version is mirrored to the other where relevant.** The way to make that cheap is to share
+code, so most changes need no mirroring at all (see the map below). Each stage ends with a check and waits for a
+go-ahead before the next starts.
+
+## Mirror map
+
+| Part | Shared? | Notes |
+| --- | --- | --- |
+| `src/` (the whole frontend) | **Shared**, one build per target | The self-host build differs only by `VITE_TARGET=selfhost` (base `/`, reads its backend address at run time from `/config.js`) and by which data driver is used. |
+| Pure logic (`plexApply`, `password`, `filters`, …) | **Shared** | Already plain TypeScript. Keep it free of Supabase imports. |
+| Edge Function handlers (`supabase/functions/*/index.ts`) | **Shared** | The self-host server runs the same files. Only `_shared/http.ts` (how a handler registers) and the data driver differ. |
+| Database schema (`supabase/migrations/`) | **Shared source, two forms** | Postgres for hosted. Stage 2 adds the SQLite form; a migration is added to both. |
+| Auth, REST, jobs | **Differs** | Hosted: Supabase (GoTrue, PostgREST, pg_cron). Self-host: the container's own server (Stage 2+). |
+| Connection URL rules (`checkPublicUrl`) | **Differs on purpose** | Hosted blocks home-network and http addresses (cloud SSRF guard). Self-host allows them (Stage 5). |
+| Deploy | **Differs** | Hosted: push to `main`, then `supabase functions deploy`. Self-host: version tag, then image. |
+
+Checklist for any change: does it touch `supabase/`, `src/lib/supabase.ts`, `vite.config.ts` or `container/`? If so,
+say in the commit how the other version is covered (or why it doesn't apply).
+
+## The database: SQLite (decided)
+
+SQLite plus one Deno server, as decided Nov 29 and confirmed Dec 8 (`docs/ADMIN-BUILD-PLAN.md` → At 1.0,
+`docs/ROADMAP.md`). Other databases and sync engines were considered and set aside; that isn't reopened here. What
+changed on Dec 15 is only that the hosted Supabase version stays too, so the two backends must not drift.
+
+## How the code reaches the database: a data-access layer (decided Dec 15)
+
+The usual way apps with both a hosted and a self-hosted edition do it: one data layer with two drivers. The app code
+calls named operations (`library.list`, `items.update`, `auth.signIn`), never `supabase.from(...)` directly.
+
+- **Hosted driver:** the same Supabase calls as today, moved behind the interface. Still a static site talking to
+  Supabase from the browser: no new server to run, behaviour unchanged.
+- **Self-host driver:** the browser calls the container's own small API; the container runs the SQLite queries.
+- **Edge Functions** get the same treatment on the server: they call the data layer instead of `admin().from(...)`,
+  so one handler runs on both (a Supabase implementation and a SQLite one).
+- **Access rules** (today's Row Level Security, 19 tables) stay in Postgres for hosted. For SQLite they are written
+  once, per operation, in server code.
+- **Mirroring:** the operations are one TypeScript interface. A new query is added to the interface, so it can't be
+  written for one driver and forgotten for the other (the build fails), and the shared test suite runs against both.
+
+Cost, accepted: about 65 call sites in the app (38 table queries, 2 RPCs, 17 function calls, 10 auth calls) plus the
+server-side queries in the functions move behind the layer, hosted included. Done in small steps, each one checked
+against the running hosted app before the next.
+
+## Stages
+
+**Stage 1: the container shell** (built Dec 15, awaiting your check)
+- `VITE_TARGET=selfhost` build (`npm run build:selfhost` → `dist-selfhost/`), same app, base `/`.
+- `container/server.ts`: one Deno server. Serves the app (with the right caching), `/healthz`, a run-time
+  `/config.js`, and hosts the Edge Function handlers at `/functions/v1/<name>`. On first start it generates the
+  install secrets (`APP_SECRET`, `JOB_SECRET`, VAPID keys) into `/data/secrets.json`.
+- `container/Dockerfile`, `docker-compose.example.yml`, Synology notes.
+- Result: a container you can start and open. With no backend yet it runs the app in its sample-data preview mode.
+
+**Stage 2: the data layer.** In order, each step checked before the next:
+- 2a. The interface and the hosted driver: move the app's queries behind it, area by area (library, collections,
+  history, settings…). No behaviour change; the hosted app is the test.
+- 2b. The SQLite schema (from the 63 migrations, 19 tables) and migration runner with backup on start.
+- 2c. The container's API and the SQLite driver, with the per-operation access rules, and the shared test suite
+  running against both drivers.
+- 2d. Accounts: sign-in, sessions, first-launch "create the admin account", password rules (already shared).
+*Gate: after 2a, since it touches the hosted app.*
+
+**Stage 3: functions running for real.** Wire the 23 handlers to the new data client; the `daily` job and the other
+schedules run from an in-process scheduler (replacing pg_cron and the GitHub workflows).
+
+**Stage 4: the admin parts.** Admin → Services keys, install-generated secrets in use, email (SMTP), invites and
+reset emails, web push.
+
+**Stage 5: connections and prices.** LAN and http addresses for Plex/Jellyfin/Seerr (hosted keeps the guard),
+gg.deals called directly (decided Dec 13), nothing assumed to be reachable from the cloud.
+
+**Stage 6: release pipeline and updates.** Tag → multi-arch image on GHCR + GitHub Release, update notices,
+backup and migrate on start, the signed "Update now" (see `docs/ADMIN-BUILD-PLAN.md` → At 1.0).
+
+**Stage 7: your Synology test, then docs.** Install guide for Synology Container Manager, backup and restore notes,
+a pass over the mirror map.
+
+(`selfhost/` in the working copy is the owner's private scratch folder, excluded from git: the Jellyfin proxy notes and mocks. The container code lives in `container/`.)
+
+## Running Stage 1
+
+```
+npm run build:selfhost
+deno run -A container/server.ts          # http://localhost:8080
+```
+
+or, with Docker: see `container/docker-compose.example.yml`.

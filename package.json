@@ -7,10 +7,11 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build && cp dist/index.html dist/404.html",
+    "build:selfhost": "tsc -b && VITE_TARGET=selfhost vite build",
     "preview": "vite preview",
     "typecheck": "tsc -b",
-    "format": "prettier --write \"src/**/*.{ts,tsx,css}\" \"supabase/functions/**/*.ts\" \"scripts/**/*.{ts,mjs}\" \"*.ts\"",
-    "format:check": "prettier --check \"src/**/*.{ts,tsx,css}\" \"supabase/functions/**/*.ts\" \"scripts/**/*.{ts,mjs}\" \"*.ts\"",
+    "format": "prettier --write \"src/**/*.{ts,tsx,css}\" \"supabase/functions/**/*.ts\" \"scripts/**/*.{ts,mjs}\" \"*.ts\" \"container/**/*.ts\"",
+    "format:check": "prettier --check \"src/**/*.{ts,tsx,css}\" \"supabase/functions/**/*.ts\" \"scripts/**/*.{ts,mjs}\" \"*.ts\" \"container/**/*.ts\"",
     "test": "vitest run",
     "lint": "oxlint src"
   },

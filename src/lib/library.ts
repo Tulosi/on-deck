@@ -316,6 +316,23 @@ export function withPrice(item: UserItem, r: PriceRow | undefined): UserItem {
   }
 }
 
+/**
+ * Reads every row of a query. The server hands back at most 1000 rows per request and says nothing when it cuts a
+ * list short, so a bigger table is read in pages of 1000 until a short page comes back.
+ */
+const PAGE = 1000
+async function readAll<T>(
+  page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>,
+): Promise<{ data: T[]; error: { message: string } | null }> {
+  const rows: T[] = []
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await page(from, from + PAGE - 1)
+    if (error) return { data: rows, error }
+    rows.push(...(data ?? []))
+    if ((data?.length ?? 0) < PAGE) return { data: rows, error: null }
+  }
+}
+
 export function useItems() {
   const { user, loading: authLoading } = useAuth()
   const queryClient = useQueryClient()
@@ -329,15 +346,23 @@ export function useItems() {
       if (!user) return sampleItems.map((i) => ({ ...i, title: { ...i.title } }))
       // Four reads, run side by side: the library, stored availability (movies/TV, written by the
       // `availability` function), and game prices for the user's region (shared cache from `prices`).
-      const itemsReq = supabase!
-        .from('user_items')
-        .select(
-          `id, owned, progress, verdict, favourite, priority, notes, current_season, current_episode, plex_sync, watch_source, plex_server, notify, rating_skipped, stalled_at, archived_at, completed_at, started_at, created_at, updated_at, last_activity_at, snoozed_until, past_completions, reading, season_overrides, episode_overrides, steam_playtime_minutes, steam_last_played, gog_playtime_minutes, gog_last_played, title:titles(${TITLE_COLUMNS})`,
-        )
-        .order('created_at', { ascending: false })
-      const availReq = supabase!
-        .from('user_availability')
-        .select('title_id, plex_status, jellyfin_status, plex_link, jellyfin_link, streaming, available, became_available_at, checked_at')
+      const itemsReq = readAll((from, to) =>
+        supabase!
+          .from('user_items')
+          .select(
+            `id, owned, progress, verdict, favourite, priority, notes, current_season, current_episode, plex_sync, watch_source, plex_server, notify, rating_skipped, stalled_at, archived_at, completed_at, started_at, created_at, updated_at, last_activity_at, snoozed_until, past_completions, reading, season_overrides, episode_overrides, steam_playtime_minutes, steam_last_played, gog_playtime_minutes, gog_last_played, title:titles(${TITLE_COLUMNS})`,
+          )
+          .order('created_at', { ascending: false })
+          .order('id')
+          .range(from, to),
+      )
+      const availReq = readAll((from, to) =>
+        supabase!
+          .from('user_availability')
+          .select('title_id, plex_status, jellyfin_status, plex_link, jellyfin_link, streaming, available, became_available_at, checked_at')
+          .order('title_id')
+          .range(from, to),
+      )
       // Prices are for your region: from the loaded profile when there is one (it's kept on the device), so the
       // prices read starts straight away instead of waiting on a separate read of the region.
       const known = queryClient.getQueryData<{ country_code?: string | null }>(['profile', user.id])
@@ -349,11 +374,16 @@ export function useItems() {
             .eq('user_id', user!.id)
             .maybeSingle()
             .then(({ data: prof }) => prof?.country_code as string | undefined)
+      // The price cache is shared by everyone on this server, so it can pass 1000 rows: read it in pages.
       const pricesReq = country.then((code) =>
-        supabase!
-          .from('game_prices')
-          .select('*')
-          .eq('country_code', (code ?? 'US').toUpperCase()),
+        readAll((from, to) =>
+          supabase!
+            .from('game_prices')
+            .select('*')
+            .eq('country_code', (code ?? 'US').toUpperCase())
+            .order('title_id')
+            .range(from, to),
+        ),
       )
       const [{ data, error }, { data: avail }, { data: priceRows }] = await Promise.all([itemsReq, availReq, pricesReq])
       if (error) throw error

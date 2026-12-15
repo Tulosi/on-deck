@@ -52,10 +52,24 @@ export default defineConfig(({ mode }) => {
         // Web Push: the generated service worker also loads the push handler (public/push-sw.js).
         workbox: {
           importScripts: ['push-sw.js'],
+          // Big code that most visits never open (the password-strength word lists, the Stats charts) isn't downloaded
+          // with every install and update: it is kept the first time it is used instead (the rule below).
+          manifestTransforms: [
+            async (entries) => ({
+              manifest: entries.filter((e) => !(e.url.startsWith('assets/') && e.url.endsWith('.js') && e.size > 500_000)),
+              warnings: [],
+            }),
+          ],
           // Posters, backdrops and cast photos (TMDB, IGDB): kept after the first view so they show at once next time,
           // even after the browser clears its own cache. Only good answers are kept (the images load with CORS, so a
           // failure can't be stored as an unreadable response).
           runtimeCaching: [
+            {
+              // Built files have a hash in their name, so a kept copy is never stale.
+              urlPattern: ({ url, sameOrigin }) => sameOrigin && url.pathname.includes('/assets/') && url.pathname.endsWith('.js'),
+              handler: 'CacheFirst',
+              options: { cacheName: 'lazy-code', expiration: { maxEntries: 40 }, cacheableResponse: { statuses: [200] } },
+            },
             {
               urlPattern: /^https:\/\/(image\.tmdb\.org|images\.igdb\.com)\//,
               handler: 'CacheFirst',

@@ -15,6 +15,7 @@ import { PasswordField, fieldInputClass } from '../components/PasswordField'
 import { buttonClass } from './settingsParts'
 import { useSignOut } from '../lib/signOut'
 import { Bone, Loading } from '../components/Skeleton'
+import { useNoIndex } from '../lib/useNoIndex'
 
 type Check =
   | { state: 'pending'; inviter: string | null; note: string | null; email: string | null; name: string | null }
@@ -29,6 +30,7 @@ const GONE: Record<Exclude<Check['state'], 'pending'>, string> = {
 
 export function Join() {
   usePageTitle('Join On Deck')
+  useNoIndex()
   const { token = '' } = useParams()
   const { user, loading } = useAuth()
   const signOut = useSignOut()

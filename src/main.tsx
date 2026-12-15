@@ -8,6 +8,7 @@ import '@fontsource-variable/chivo'
 import '@fontsource-variable/chivo-mono'
 import './index.css'
 import { AppShell } from './components/AppShell'
+import { ErrorBoundary } from './components/ErrorBoundary'
 import { Home } from './pages/Home'
 import { NotFound } from './pages/Placeholders'
 import { lazyPage } from './components/LazyPage'
@@ -75,50 +76,52 @@ if (basename !== '/' && window.location.pathname === basename.slice(0, -1)) {
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <PersistQueryClientProvider
-      client={queryClient}
-      persistOptions={{
-        persister,
-        buster: CACHE_BUSTER,
-        maxAge: 7 * 24 * 60 * 60_000,
-        dehydrateOptions: { shouldDehydrateQuery: shouldKeep },
-      }}
-    >
-      <AuthProvider>
-        <BrowserRouter basename={basename}>
-          <Routes>
-            <Route path="/s/:token" element={<SharedList />} />
-            <Route element={<AppShell />}>
-              <Route index element={<Home />} />
-              <Route path="library" element={<Library />} />
-              {/* Old category pages → Library shortcuts. */}
-              <Route path="movies" element={<Navigate to="/library?type=movie" replace />} />
-              <Route path="tv" element={<Navigate to="/library?type=tv" replace />} />
-              <Route path="games" element={<Navigate to="/library?type=game" replace />} />
-              <Route path="books" element={<Navigate to="/library?type=book" replace />} />
-              <Route path="title/:id" element={<TitleDetail />} />
-              <Route path="preview/:type/:source/:id" element={<TitlePreview />} />
-              <Route path="calendar" element={<Waitlist />} />
-              <Route path="search" element={<SearchPage />} />
-              <Route path="import/:source" element={<ImportPage />} />
-              <Route path="import-file/:service" element={<ImportFile />} />
-              <Route path="waitlist" element={<RedirectWaitlist />} />
-              <Route path="collections" element={<Collections />} />
-              <Route path="collections/:id" element={<CollectionDetail />} />
-              <Route path="logbook" element={<Logbook />} />
-              <Route path="stats" element={<Navigate to="/logbook?tab=stats" replace />} />
-              <Route path="settings" element={<Settings />} />
-              <Route path="admin" element={<Admin />} />
-              <Route path="admin/setup" element={<AdminSetup />} />
-              <Route path="login" element={<Login />} />
-              <Route path="join/:token" element={<Join />} />
-              <Route path="welcome" element={<Welcome />} />
-              <Route path="reset-password" element={<ResetPassword />} />
-              <Route path="*" element={<NotFound />} />
-            </Route>
-          </Routes>
-        </BrowserRouter>
-      </AuthProvider>
-    </PersistQueryClientProvider>
+    <ErrorBoundary scope="app">
+      <PersistQueryClientProvider
+        client={queryClient}
+        persistOptions={{
+          persister,
+          buster: CACHE_BUSTER,
+          maxAge: 7 * 24 * 60 * 60_000,
+          dehydrateOptions: { shouldDehydrateQuery: shouldKeep },
+        }}
+      >
+        <AuthProvider>
+          <BrowserRouter basename={basename}>
+            <Routes>
+              <Route path="/s/:token" element={<SharedList />} />
+              <Route element={<AppShell />}>
+                <Route index element={<Home />} />
+                <Route path="library" element={<Library />} />
+                {/* Old category pages → Library shortcuts. */}
+                <Route path="movies" element={<Navigate to="/library?type=movie" replace />} />
+                <Route path="tv" element={<Navigate to="/library?type=tv" replace />} />
+                <Route path="games" element={<Navigate to="/library?type=game" replace />} />
+                <Route path="books" element={<Navigate to="/library?type=book" replace />} />
+                <Route path="title/:id" element={<TitleDetail />} />
+                <Route path="preview/:type/:source/:id" element={<TitlePreview />} />
+                <Route path="calendar" element={<Waitlist />} />
+                <Route path="search" element={<SearchPage />} />
+                <Route path="import/:source" element={<ImportPage />} />
+                <Route path="import-file/:service" element={<ImportFile />} />
+                <Route path="waitlist" element={<RedirectWaitlist />} />
+                <Route path="collections" element={<Collections />} />
+                <Route path="collections/:id" element={<CollectionDetail />} />
+                <Route path="logbook" element={<Logbook />} />
+                <Route path="stats" element={<Navigate to="/logbook?tab=stats" replace />} />
+                <Route path="settings" element={<Settings />} />
+                <Route path="admin" element={<Admin />} />
+                <Route path="admin/setup" element={<AdminSetup />} />
+                <Route path="login" element={<Login />} />
+                <Route path="join/:token" element={<Join />} />
+                <Route path="welcome" element={<Welcome />} />
+                <Route path="reset-password" element={<ResetPassword />} />
+                <Route path="*" element={<NotFound />} />
+              </Route>
+            </Routes>
+          </BrowserRouter>
+        </AuthProvider>
+      </PersistQueryClientProvider>
+    </ErrorBoundary>
   </StrictMode>,
 )

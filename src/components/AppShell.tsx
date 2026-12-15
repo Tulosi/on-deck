@@ -3,6 +3,7 @@ import { useSmartCollectionSync } from '../lib/collections'
 import { useTimezoneSync } from '../lib/notifications'
 import { Suspense, ViewTransition } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
+import { ErrorBoundary } from './ErrorBoundary'
 import { useRenewalCheck, useScoreBackfill } from '../lib/library'
 import { useBackgroundChecks } from '../lib/backgroundChecks'
 import { isSupabaseConfigured } from '../lib/supabase'
@@ -76,13 +77,15 @@ export function AppShell() {
             }
           >
             <div className="page-in">
-              {pathname === '/reset-password' ? (
-                <Outlet />
-              ) : (
-                <NewPasswordGate>
+              <ErrorBoundary resetKey={pathname}>
+                {pathname === '/reset-password' ? (
                   <Outlet />
-                </NewPasswordGate>
-              )}
+                ) : (
+                  <NewPasswordGate>
+                    <Outlet />
+                  </NewPasswordGate>
+                )}
+              </ErrorBoundary>
             </div>
           </Suspense>
         </main>

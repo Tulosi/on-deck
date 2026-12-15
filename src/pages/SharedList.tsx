@@ -13,6 +13,7 @@ import { SectionBlock } from '../components/SectionBlock'
 import { statusLabel } from '../lib/statusLabels'
 import type { MediaType, Progress, UserItem } from '../types'
 import { Bone, BoneText, Loading } from '../components/Skeleton'
+import { useNoIndex } from '../lib/useNoIndex'
 
 interface SharedRow {
   media_type: MediaType
@@ -172,6 +173,7 @@ export function SharedList() {
   const { token = '' } = useParams()
   const [type, setType] = useState<MediaType | null>(null)
   usePageTitle('Shared list')
+  useNoIndex()
 
   const q = useQuery({
     queryKey: ['shared', token],

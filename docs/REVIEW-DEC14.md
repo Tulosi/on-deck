@@ -44,14 +44,13 @@ tappable, chunk-load failures auto-reload once.
    and scroll lock, but Tab can leave the dialog into the page behind; screen readers can still reach it. The
    `ConfirmDialog` and `TitleExtras` use native `<dialog>.showModal()` and are fine. Fix: use `<dialog>` for all, or
    add `inert` to the app root while open. `useDialog` also assigns `close.current` during render (move to an effect).
-6. **Light-theme contrast on small text.** Measured on Home in light mode: the 11px "Dismiss" links (×20) and "Low"
-   badges read about 2.6–2.8:1, "Clear all" ~2:1 (WCAG AA wants 4.5:1). Dark is fine. Likely the faint/muted colour
-   over a card or scrim that doesn't switch with the theme. Needs a visual look in sample mode; fix by tying those
-   backgrounds to theme tokens.
+6. **Light-theme contrast on small text: withdrawn.** The 2–3:1 readings came from forcing the theme in the DOM while
+   the tab was hidden, so colour transitions never finished and the numbers were stale (the real tokens are 5.3:1).
+   Still worth a visual check in a real light-mode session.
 7. **Small text and targets.** 119 text nodes at 11px and 37 hard-coded `text-[9–11px]` spots; 178 uses of
-   `text-faint`. On phones, Dismiss (41×17), Clear all (47×16), Check now (18×18) and the "All"/"Calendar" heading
-   links (~20px high) are under WCAG 2.5.8's 24px minimum. Fix: raise the floor to 12px and give these a 24–44px
-   hit area (the existing `hit` utility pattern).
+   `text-faint`. The small controls I measured (Dismiss, Clear all, Check now) mostly carry the `hit` utility, which
+   adds a 44px invisible hit area, so the target-size part is largely mitigated; the heading links ("All",
+   "Calendar") should be checked for it. Remaining fix: raise the text floor to 12px.
 8. **Phone Library header spends ~40% of the first screen on controls.** At 375×812 the first title starts about
    325px down: toolbar, title/count, Select + Collections, Covers/List + Share, Show archived. Fold Select/Collections
    into the Filters row or an overflow menu, and show "Show archived" only when there are archived titles (11 here).

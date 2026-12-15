@@ -96,6 +96,18 @@ the migrations on every start.
 - `/data` must be on the NAS's own disk (a Docker volume or a normal shared folder), not an SMB / NFS mount: SQLite's WAL
   mode breaks on network shares.
 
+**2c (in progress, Dec 15): the self-host data driver and API.** Built and tested, not yet committed:
+- `container/data/sqlite.ts`: every operation of the data layer over SQLite, one driver per signed-in person. It does what
+  Row Level Security does on the hosted side (queries are scoped to the person; a write that names an item or collection
+  checks it is theirs), keeps the role and password-flag guards, and writes the history entries in the same transaction.
+- `container/api.ts`: `POST /api/data` and `POST /api/public`. Only stores and methods the driver really has can be called
+  (the list is read from the driver). Until 2d every data call answers "not signed in".
+- `src/lib/data/remoteDriver.ts`: the browser side; forwards each call, so a new operation needs no change there.
+- `container/data/contract_test.ts` (14 tests) and `container/api_test.ts` (3, browser driver through the API to SQLite).
+- Still to do in 2c: the 23 Edge Functions reaching the data layer (needs a go-ahead: they are shared with the hosted app),
+  the three Supabase leftovers in the app, and the hosted-export to self-host-import round trip (done once the app runs
+  against the container in 2d, when sign-in exists).
+
 **Kept in code, not in the schema (so none is lost):**
 - `log_history` (the history entries a status change writes) moves into the SQLite driver's write transaction in 2c. Its
   steps depend on order, which SQLite triggers don't guarantee. Logic kept in two forms (hosted: trigger; self-host: driver).

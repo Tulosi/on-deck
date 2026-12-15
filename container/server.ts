@@ -11,6 +11,7 @@ import { loadSecrets } from './secrets.ts'
 import { createFunctionHost } from './functions.ts'
 import { migrate, openDatabase } from './db/migrate.ts'
 import { serveStatic } from './static.ts'
+import { createApi } from './api.ts'
 
 const here = new URL('.', import.meta.url)
 const PORT = Number(Deno.env.get('PORT') ?? 8080)
@@ -47,6 +48,8 @@ if (import.meta.main) {
   if (migrated.applied.length === 0) console.log('The database is up to date')
 
   const functions = createFunctionHost(FUNCTIONS_DIR)
+  // Nobody can sign in yet (accounts are Stage 2d), so every data call is answered "not signed in".
+  const api = createApi(database, () => null)
 
   const server = Deno.serve(
     { port: PORT, hostname: '0.0.0.0', onListen: ({ port }) => console.log(`On Deck ${VERSION} listening on :${port}`) },
@@ -63,6 +66,8 @@ if (import.meta.main) {
           })
         if (pathname === '/config.js') return configScript()
         if (pathname.startsWith('/functions/v1/')) return await functions.handle(req)
+        const answered = await api(req)
+        if (answered) return answered
         // The routes a backend will answer (Stage 2): not the app's pages, so a missing one is a plain 404.
         if (/^\/(auth|rest|realtime|storage)\//.test(pathname)) return json({ error: 'backend_not_ready' }, 404)
         return await serveStatic(req, WEB_DIR)

@@ -129,7 +129,7 @@ function NegSwitch({ label, neg, onChange }: { label: string; neg: boolean; onCh
     </button>
   )
   return (
-    <span role="group" aria-label={`${label}: include or exclude`} className="inline-flex rounded-md border border-line p-px text-[11px]">
+    <span role="group" aria-label={`${label}: include or exclude`} className="inline-flex rounded-md border border-line p-px text-xs">
       {opt(!neg, 'is', false)}
       {opt(neg, 'is not', true)}
     </span>
@@ -169,7 +169,7 @@ function OptionGroup<T extends string>({
         <p className="text-xs font-medium text-muted">{label}</p>
         {neg && <NegSwitch label={label} neg={neg.value} onChange={neg.set} />}
       </div>
-      {hint && <p className="-mt-1 text-[11px] text-faint">{hint}</p>}
+      {hint && <p className="-mt-1 text-xs text-faint">{hint}</p>}
       <div className="flex flex-wrap gap-1.5">
         {options.map((o) => {
           const on = selected.includes(o)
@@ -194,7 +194,7 @@ function OptionGroup<T extends string>({
             >
               {on && (excluding ? <X className="size-3 text-bad" /> : <Check className="size-3" />)}
               {name}
-              {n != null && <span className="font-mono text-[10px] text-faint">{n}</span>}
+              {n != null && <span className="font-mono text-[11px] text-faint">{n}</span>}
             </button>
           )
         })}
@@ -410,7 +410,7 @@ function AvailButton({
     >
       {on && <Check className="size-3" />}
       {children}
-      <span className="font-mono text-[10px] text-faint">{n}</span>
+      <span className="font-mono text-[11px] text-faint">{n}</span>
     </button>
   )
 }
@@ -514,7 +514,7 @@ function FiltersButton({ f, set }: { f: Filters; set: (next: Filters) => void })
         <SlidersHorizontal className="size-3.5" />
         Filters
         {count > 0 && (
-          <span className="grid min-w-4 place-items-center rounded-full bg-accent px-1 font-mono text-[10px] text-accent-fg">{count}</span>
+          <span className="grid min-w-4 place-items-center rounded-full bg-accent px-1 font-mono text-[11px] text-accent-fg">{count}</span>
         )}
       </button>
       {open && (

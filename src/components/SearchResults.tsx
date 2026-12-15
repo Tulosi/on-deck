@@ -211,11 +211,11 @@ function ResultSection({ section, empty, render }: { section: SearchSection; emp
       ) : section.inLibrary > 0 ? (
         // Titles you already have, under their own heading; the rest follow under theirs.
         <>
-          <p className="px-4 pt-1 pb-1 text-[11px] text-faint">In your library</p>
+          <p className="px-4 pt-1 pb-1 text-xs text-faint">In your library</p>
           <ul className="divide-y divide-line border-y border-line">{section.results.slice(0, section.inLibrary).map(render)}</ul>
           {section.results.length > section.inLibrary && (
             <>
-              <p className="px-4 pt-3 pb-1 text-[11px] text-faint">More results</p>
+              <p className="px-4 pt-3 pb-1 text-xs text-faint">More results</p>
               <ul className="divide-y divide-line border-t border-line pb-1">{section.results.slice(section.inLibrary).map(render)}</ul>
             </>
           )}

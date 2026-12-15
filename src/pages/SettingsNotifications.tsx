@@ -56,7 +56,7 @@ export function DealThreshold({ value, disabled, onSave }: { value: number; disa
         aria-valuetext={`${pct}% off or more`}
         className="w-full max-w-sm accent-[var(--color-accent)]"
       />
-      <div className="flex max-w-sm justify-between text-[11px] text-faint tabular-nums">
+      <div className="flex max-w-sm justify-between text-xs text-faint tabular-nums">
         <span>10%</span>
         <span>50%</span>
         <span>90%</span>
@@ -168,7 +168,7 @@ export function PushControls() {
       <p role="alert" className="text-sm text-bad empty:hidden">
         {push.error ?? ''}
       </p>
-      {push.error && push.detail && <p className="font-mono text-[11px] text-faint">{push.detail}</p>}
+      {push.error && push.detail && <p className="font-mono text-xs text-faint">{push.detail}</p>}
     </div>
   )
 }

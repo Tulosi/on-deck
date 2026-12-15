@@ -123,10 +123,7 @@ function Collage({ items }: { items: UserItem[] }) {
           return t?.coverUrl ? (
             <img key={t.id} src={t.coverUrl} alt="" loading="lazy" className="size-full object-cover" />
           ) : (
-            <div
-              key={t?.id ?? `empty-${i}`}
-              className="grid size-full place-items-center bg-surface px-1 text-center text-[11px] text-faint"
-            >
+            <div key={t?.id ?? `empty-${i}`} className="grid size-full place-items-center bg-surface px-1 text-center text-xs text-faint">
               {t?.title ?? ''}
             </div>
           )

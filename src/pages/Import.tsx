@@ -43,7 +43,7 @@ function Tile({ c, on, skipped, onToggle }: { c: Candidate; on: boolean; skipped
           <Check className="size-3.5" />
         </span>
         {(c.suggested || skipped) && (
-          <span className="absolute bottom-1.5 left-1.5 rounded bg-black/75 px-1.5 py-0.5 font-mono text-[11px] text-white">
+          <span className="absolute bottom-1.5 left-1.5 rounded bg-black/75 px-1.5 py-0.5 font-mono text-xs text-white">
             {skipped ? 'SKIPPED BEFORE' : 'SUGGESTED'}
           </span>
         )}

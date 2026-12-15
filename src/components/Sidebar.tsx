@@ -346,7 +346,7 @@ export function Sidebar() {
           className="hit flex w-full items-center justify-between px-3 pt-1 text-xs text-faint hover:text-fg"
         >
           Keyboard shortcuts
-          <kbd className="grid h-5 min-w-5 place-items-center rounded border border-line px-1 font-mono text-[11px]">?</kbd>
+          <kbd className="grid h-5 min-w-5 place-items-center rounded border border-line px-1 font-mono text-xs">?</kbd>
         </button>
       </div>
     </aside>

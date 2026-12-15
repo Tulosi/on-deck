@@ -38,7 +38,7 @@ import type { UserItem } from '../types'
  */
 /** Dismiss under a poster: a small faint word, so the posters stay the loudest thing in the row. Inset like the title
  * and year lines above it (PosterCard's px-0.5), so all three start at the same point. */
-const underPoster = 'hit mt-1 ml-0.5 text-[11px] text-faint hover:text-fg'
+const underPoster = 'hit mt-1 ml-0.5 text-xs text-faint hover:text-fg'
 
 export function Home() {
   const { items: allItems, isLoading, isSample, error } = useItems()

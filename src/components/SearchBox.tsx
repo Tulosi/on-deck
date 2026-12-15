@@ -241,7 +241,7 @@ export function SearchBox() {
         )}
         {/* Keyboard hint, only with a mouse/trackpad and while the box is empty and unfocused. */}
         {!text && !open && (
-          <kbd className="hidden shrink-0 rounded border border-line px-1.5 font-mono text-[11px] text-faint pointer-fine:sm:block">/</kbd>
+          <kbd className="hidden shrink-0 rounded border border-line px-1.5 font-mono text-xs text-faint pointer-fine:sm:block">/</kbd>
         )}
       </label>
 

@@ -375,7 +375,7 @@ function PickDialog({ onClose }: { onClose: () => void }) {
                   onClick={() => (empty ? toast({ message: why }) : spin(k))}
                   title={empty ? why : undefined}
                   className={clsx(
-                    'flex flex-col items-center gap-1 rounded-lg border px-0.5 py-2.5 text-xs whitespace-nowrap transition-[color,border-color,background-color,transform] duration-150 disabled:opacity-40 max-[24rem]:text-[11px]',
+                    'flex flex-col items-center gap-1 rounded-lg border px-0.5 py-2.5 text-xs whitespace-nowrap transition-[color,border-color,background-color,transform] duration-150 disabled:opacity-40 max-[24rem]:text-xs',
                     empty ? 'border-line text-muted opacity-40' : 'enabled:active:scale-[0.97]',
                     !empty &&
                       (kind === k
@@ -435,7 +435,7 @@ function PickDialog({ onClose }: { onClose: () => void }) {
               <div className="mt-3 grid grid-cols-2 border-y border-line">
                 {['Status', 'Where'].map((label, n) => (
                   <div key={label} className={clsx('min-w-0 py-2 pr-2', n > 0 && 'border-l border-line pl-2.5')}>
-                    <p className="text-[11px] leading-4 text-faint">{label}</p>
+                    <p className="text-xs leading-4 text-faint">{label}</p>
                     <div className="mt-0.5 flex h-[2lh] items-start pt-1 text-[13px] leading-snug">
                       <span className="h-3 w-4/5 rounded bg-raised" />
                     </div>
@@ -482,7 +482,7 @@ function PickDialog({ onClose }: { onClose: () => void }) {
                       ['Where', where ?? '—'],
                     ].map(([label, value], n) => (
                       <div key={label} className={clsx('min-w-0 py-2 pr-2', n > 0 && 'border-l border-line pl-2.5')}>
-                        <dt className="text-[11px] leading-4 text-faint">{label}</dt>
+                        <dt className="text-xs leading-4 text-faint">{label}</dt>
                         <dd className="mt-0.5 line-clamp-2 h-[2lh] text-[13px] leading-snug text-fg" title={value}>
                           {value}
                         </dd>

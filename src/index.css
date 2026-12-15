@@ -498,6 +498,12 @@ details[open]::details-content {
   animation: vt-month-out 160ms var(--ease-out) both;
   --month-dx: 24px;
 }
+/* Registered, so the browser treats the slide distance as one value instead of re-resolving it through the keyframes. */
+@property --month-dx {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
 @keyframes vt-month-in {
   from {
     opacity: 0;

@@ -79,7 +79,7 @@ function LinkRow({ link, label }: { link: ShareLink; label: string }) {
           <option value="never">Never</option>
         </select>
       </label>
-      <p className="truncate font-mono text-[11px] text-faint">{url}</p>
+      <p className="truncate font-mono text-xs text-faint">{url}</p>
     </li>
   )
 }

@@ -760,7 +760,7 @@ function Heatmap({ cells }: { cells: { date: Date; n: number }[] }) {
             <div key={i} className="grid content-start gap-[3px]">
               {/* Out of flow, so a label never widens its week's column. */}
               <span className="relative h-4" aria-hidden>
-                <span className="absolute top-0 left-0 text-[11px] leading-4 whitespace-nowrap text-faint">{months[i]}</span>
+                <span className="absolute top-0 left-0 text-xs leading-4 whitespace-nowrap text-faint">{months[i]}</span>
               </span>
               {w.map((c) => (
                 <span

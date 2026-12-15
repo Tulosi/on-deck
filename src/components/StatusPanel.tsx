@@ -124,7 +124,7 @@ export function StatusPanel() {
                     <p className="text-sm text-fg">{c.label}</p>
                     <p className={clsx('text-xs', c.state === 'ok' || c.state === 'off' ? 'text-muted' : ui.className)}>{c.message}</p>
                   </div>
-                  <span className="shrink-0 font-mono text-[11px] text-faint">
+                  <span className="shrink-0 font-mono text-xs text-faint">
                     {c.ms != null ? `${c.ms} ms` : ''}
                     {c.status && c.state !== 'ok' ? ` (${c.status})` : ''}
                   </span>
@@ -176,7 +176,7 @@ export function StatusPanel() {
                   </p>
                   {late && <p className="mt-0.5 text-xs text-warn">Overdue: it should have run again by now.</p>}
                   {run && (errorText || typeof run.summary.error === 'string') && (
-                    <p className="mt-0.5 font-mono text-[11px] break-words text-bad">{errorText || String(run.summary.error)}</p>
+                    <p className="mt-0.5 font-mono text-xs break-words text-bad">{errorText || String(run.summary.error)}</p>
                   )}
                 </div>
               </li>

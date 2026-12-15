@@ -104,3 +104,12 @@ tappable, chunk-load failures auto-reload once.
 
 Notes: one in-app browser step failed and the tool attached a screenshot of the signed-in Library; it was not saved,
 shared or used beyond reading counts. No code, data or settings were changed; this file is the only addition.
+
+## Progress (Dec 15)
+
+Done: 1 (paged reads), 2 (error boundary), 3 (tests, lint, CI gate; Oxlint, since typescript-eslint doesn't yet
+support TypeScript 7), 4 (precache 3.4 MB → 1.7 MB), 5 (dialog focus trap), 7 (text floor 12px outside poster
+chips and tiny count badges; the small controls already had 44px hit areas), 8 (phone header), 11 (list rows),
+12 (dependencies), 13 (noindex), 15 (`@property --month-dx`). Written, awaiting deploy: 9 (join rate limit), 10
+(DNS check). Open: 14 (CORS, a function change: deploy with the rest), 16 (split large files), 17 (this index
+now exists: [REVIEWS.md](REVIEWS.md)).

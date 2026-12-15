@@ -46,7 +46,7 @@ function Row({
           <Price>{formatPrice(option.price, currency)}</Price>
         </span>
         {option.atLow && (
-          <span className="rounded border border-good/60 bg-good/10 px-1.5 py-0.5 text-[11px] font-medium text-good">Historical low</span>
+          <span className="rounded border border-good/60 bg-good/10 px-1.5 py-0.5 text-xs font-medium text-good">Historical low</span>
         )}
         {option.url && (
           <a

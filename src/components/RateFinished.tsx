@@ -91,7 +91,7 @@ function PromptCard({ p }: { p: RatePrompt }) {
           >
             <ThumbsDown className="size-3.5" /> Nope
           </button>
-          <button type="button" onClick={() => void skip()} className="ml-auto pl-1 text-[11px] whitespace-nowrap text-faint hover:text-fg">
+          <button type="button" onClick={() => void skip()} className="ml-auto pl-1 text-xs whitespace-nowrap text-faint hover:text-fg">
             Dismiss
           </button>
         </div>

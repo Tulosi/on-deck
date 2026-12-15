@@ -327,14 +327,14 @@ function CalendarView({ entries, month, setMonth }: { entries: WaitlistEntry[]; 
                     {list.slice(0, 2).map((e) => (
                       <span
                         key={`${e.item.id}:${e.event.kind}`}
-                        className="flex items-center gap-1 truncate rounded bg-raised px-1 py-0.5 text-[11px] text-fg"
+                        className="flex items-center gap-1 truncate rounded bg-raised px-1 py-0.5 text-xs text-fg"
                         title={`${e.item.title.title}, ${eventLabel(e.event)}`}
                       >
                         <Thumb entry={e} className="h-5 w-3.5 rounded-sm border-0" />
                         <span className="truncate">{e.item.title.title}</span>
                       </span>
                     ))}
-                    {list.length > 2 && <span className="px-1 text-[11px] text-muted">+{list.length - 2} more</span>}
+                    {list.length > 2 && <span className="px-1 text-xs text-muted">+{list.length - 2} more</span>}
                   </span>
                 </button>
               )

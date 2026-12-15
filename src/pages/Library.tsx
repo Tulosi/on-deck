@@ -3,6 +3,7 @@ import { usePageTitle } from '../lib/usePageTitle'
 import { useCallback, useMemo, useRef, useState, ViewTransition, type RefObject } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { CheckSquare, Eye, EyeOff, Layers, LayoutGrid, Loader2, Rows3, Share2, Sparkles, X } from 'lucide-react'
+import { OverflowMenu, type MenuItem } from '../components/OverflowMenu'
 import { BulkBar, SelectableCard } from '../components/BulkBar'
 import { PageHeader } from '../components/PageHeader'
 import { PageSkeleton } from '../components/LazyPage'
@@ -300,6 +301,45 @@ export function Library() {
         ? 'Scores on one 0–100 scale: IMDb × 10, Steam %, Hardcover × 20'
         : null
 
+  const phoneMenu: MenuItem[] = [
+    ...(results.length > 0
+      ? [
+          {
+            key: 'select',
+            label: selecting ? 'Done selecting' : 'Select titles',
+            icon: <CheckSquare className="size-4 text-muted" />,
+            onSelect: () => {
+              if (selecting) return stopSelecting()
+              if (rows) setView('covers')
+              setSelecting(true)
+            },
+          },
+        ]
+      : []),
+    { key: 'collections', label: 'Collections', icon: <Layers className="size-4 text-muted" />, to: '/collections' },
+    ...(archivedCount > 0 && f.archived !== 'only'
+      ? [
+          {
+            key: 'archived',
+            label: f.archived === 'hide' ? 'Show archived' : 'Hide archived',
+            note: String(archivedCount),
+            icon: f.archived === 'hide' ? <EyeOff className="size-4 text-muted" /> : <Eye className="size-4 text-muted" />,
+            onSelect: () => set({ ...f, archived: f.archived === 'hide' ? 'include' : 'hide' }),
+          },
+        ]
+      : []),
+    ...(!editing && (activeCount(f) > 0 || f.sort !== DEFAULT_SORT || anyReversed(f))
+      ? [
+          {
+            key: 'smart',
+            label: 'Save as smart collection',
+            icon: <Sparkles className="size-4 text-muted" />,
+            onSelect: () => setSaving(true),
+          },
+        ]
+      : []),
+  ]
+
   return (
     <div>
       <PageHeader title={title} meta={meta}>
@@ -309,7 +349,7 @@ export function Library() {
             type="button"
             onClick={() => setSaving((v) => !v)}
             aria-expanded={saving}
-            className="flex h-9 items-center gap-1.5 rounded-md border border-line px-3 text-xs text-fg hover:border-accent"
+            className="hidden h-9 items-center gap-1.5 rounded-md border border-line px-3 text-xs text-fg hover:border-accent md:flex"
           >
             <Sparkles className="size-3.5" /> Save as smart collection
           </button>
@@ -326,20 +366,13 @@ export function Library() {
             }}
             aria-pressed={selecting}
             className={clsx(
-              'hit flex h-9 items-center gap-1.5 rounded-md border px-3 text-xs hover:border-accent',
+              'hit hidden h-9 items-center gap-1.5 rounded-md border px-3 text-xs hover:border-accent md:flex',
               selecting ? 'border-accent bg-accent/10 text-fg' : 'border-line text-fg',
             )}
           >
             <CheckSquare className="size-3.5" /> {selecting ? 'Done' : 'Select'}
           </button>
         )}
-        {/* Phones: Collections isn't in the tab bar, so it's reached from here. */}
-        <Link
-          to="/collections"
-          className="hit flex h-9 items-center gap-1.5 rounded-md border border-line px-3 text-xs text-fg hover:border-accent md:hidden"
-        >
-          <Layers className="size-3.5" /> Collections
-        </Link>
         {/* Last, so it keeps its place at the right edge whichever buttons are showing. */}
         <div role="radiogroup" aria-label="Show as" className="flex rounded-md border border-line p-0.5 text-xs">
           {[
@@ -361,7 +394,7 @@ export function Library() {
               )}
             >
               <v.icon className="size-3.5" />
-              {v.label}
+              <span className="sr-only md:not-sr-only">{v.label}</span>
             </button>
           ))}
         </div>
@@ -377,6 +410,8 @@ export function Library() {
             {getOrCreate.isPending ? <Loader2 className="size-3.5 animate-spin" /> : <Share2 className="size-3.5" />}
           </button>
         )}
+        {/* Phones only: what has no room in the header (the same actions show as buttons from md up). */}
+        {!isSample && phoneMenu.length > 0 && <OverflowMenu label="More actions" items={phoneMenu} className="md:hidden" />}
       </PageHeader>
       {sectionNote && <p className="-mt-2 mb-4 text-sm text-muted">{sectionNote}</p>}
       {editing && (
@@ -442,9 +477,16 @@ export function Library() {
       <ActiveFilters f={f} set={set} covered={{ archived: archivedCount > 0, released: preReleaseCount > 0 && hidesPreRelease }} />
       {/* Quick show/hide switches for the two things people most often want out of the way. */}
       {(archivedCount > 0 || preReleaseCount > 0) && f.archived !== 'only' && (
-        <div className="-mt-3 mb-4 flex flex-wrap gap-2">
+        <div
+          className={clsx(
+            '-mt-3 mb-4 flex-wrap gap-2',
+            // On phones the archived switch lives in the ⋯ menu; it only shows here while archived titles are on.
+            preReleaseCount > 0 || f.archived === 'include' ? 'flex' : 'hidden md:flex',
+          )}
+        >
           {archivedCount > 0 && (
             <ToggleChip
+              className={f.archived === 'include' ? undefined : 'hidden md:flex'}
               on={f.archived === 'hide'}
               onClick={() => set({ ...f, archived: f.archived === 'hide' ? 'include' : 'hide' })}
               hide="Hide archived"
@@ -572,13 +614,28 @@ export function Library() {
  * A show/hide switch: `on` means the things are hidden, so it offers to show them (and the reverse). The label says
  * what tapping it does.
  */
-function ToggleChip({ on, onClick, hide, show }: { on: boolean; onClick: () => void; hide: string; show: string }) {
+function ToggleChip({
+  on,
+  onClick,
+  hide,
+  show,
+  className,
+}: {
+  on: boolean
+  onClick: () => void
+  hide: string
+  show: string
+  className?: string
+}) {
   const Icon = on ? Eye : EyeOff
   return (
     <button
       type="button"
       onClick={onClick}
-      className="hit flex h-8 items-center gap-1.5 rounded-md border border-line px-2.5 text-xs text-muted hover:border-accent hover:text-fg"
+      className={clsx(
+        'hit flex h-8 items-center gap-1.5 rounded-md border border-line px-2.5 text-xs text-muted hover:border-accent hover:text-fg',
+        className,
+      )}
     >
       <Icon className="size-3.5" />
       {on ? show : hide}

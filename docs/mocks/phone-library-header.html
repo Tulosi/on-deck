@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>On Deck: phone Library header mock (sample data)</title>
+<style>
+  :root{--bg:#1e1812;--surface:#261f18;--raised:#30271f;--line:#3e342a;--fg:#f2ece2;--muted:#b0a493;--faint:#9a8e7e;--accent:#f4e04d;--accent-fg:#1e1812}
+  *{box-sizing:border-box}
+  body{margin:0;background:#120e0a;color:var(--fg);font:15px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+  .page{max-width:1280px;margin:0 auto;padding:32px 20px 80px}
+  h1{font-size:22px;margin:0 0 4px;letter-spacing:-.01em}
+  .lede{color:var(--muted);margin:0 0 28px;max-width:66ch}
+  .row{display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start}
+  figure{margin:0}
+  figcaption{font-size:13px;color:var(--muted);margin:0 0 10px;max-width:375px}
+  figcaption b{color:var(--fg)}
+  .phone{width:375px;height:812px;background:var(--bg);border:1px solid var(--line);border-radius:28px;overflow:hidden;position:relative;display:flex;flex-direction:column}
+  .top{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line)}
+  .mark{display:inline-flex;gap:2px;align-items:center}
+  .mark i{display:block;width:16px;height:16px;border-radius:50%;border:4.5px solid #f2ece2}
+  .mark u{display:block;width:12px;height:18px;background:var(--accent);border-radius:0 9px 9px 0}
+  .search{flex:1;height:44px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--faint);padding:0 14px;display:flex;align-items:center;font-size:15px}
+  .av{width:34px;height:34px;border-radius:50%;background:var(--raised);display:grid;place-items:center;color:var(--accent);font-weight:600}
+  .bar{display:flex;gap:8px;padding:10px 16px;border-bottom:1px solid var(--line)}
+  .btn{height:36px;padding:0 12px;border:1px solid var(--line);border-radius:8px;background:transparent;color:var(--fg);font:inherit;font-size:14px;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+  .btn.icon{width:36px;padding:0;justify-content:center}
+  .btn .dot{width:8px;height:8px;border-radius:50%;background:var(--accent)}
+  .sp{flex:1}
+  .body{padding:20px 16px;overflow:hidden;flex:1;position:relative}
+  .title{display:flex;align-items:baseline;gap:10px;margin:0 0 14px}
+  .title h2{margin:0;font-size:28px;letter-spacing:-.02em}
+  .title span{color:var(--faint);font-size:16px}
+  .tools{display:flex;gap:8px;justify-content:flex-end;margin-bottom:8px}
+  .seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;padding:2px}
+  .seg span{height:32px;padding:0 12px;display:inline-flex;align-items:center;gap:6px;font-size:14px;color:var(--muted);border-radius:6px}
+  .seg span.on{background:var(--raised);color:var(--fg)}
+  .list{border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--surface);margin-top:12px}
+  .li{display:flex;justify-content:space-between;gap:10px;padding:13px 14px;border-top:1px solid var(--line)}
+  .li:first-child{border-top:0}
+  .li b{display:block;font-weight:600}
+  .li small{color:var(--muted);font-size:13px}
+  .li em{font-style:normal;color:var(--muted);align-self:center;font-variant-numeric:tabular-nums}
+  .nav{display:flex;border-top:1px solid var(--line);background:var(--surface);padding:8px 0 14px;margin-top:auto}
+  .nav span{flex:1;text-align:center;font-size:11.5px;color:var(--muted)}
+  .nav span.on{color:var(--accent)}
+  .ruler{position:absolute;left:0;right:0;border-top:1px dashed var(--accent);color:var(--accent);font-size:11px;text-align:right;padding-right:8px;pointer-events:none}
+  .menu{position:absolute;right:16px;top:176px;width:230px;background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 30px #000a;padding:6px;z-index:3}
+  .menu div{display:flex;align-items:center;gap:10px;padding:11px 10px;border-radius:6px;font-size:14.5px}
+  .menu div+div{border-top:1px solid var(--line)}
+  .menu small{margin-left:auto;color:var(--faint)}
+  .panel{position:absolute;left:0;right:0;bottom:0;background:var(--surface);border-top:1px solid var(--line);border-radius:16px 16px 0 0;padding:14px 16px 22px;z-index:3}
+  .panel h3{margin:0 0 10px;font-size:15px}
+  .chips{display:flex;flex-wrap:wrap;gap:8px}
+  .chip{height:34px;padding:0 12px;border:1px solid var(--line);border-radius:17px;display:inline-flex;align-items:center;font-size:14px;color:var(--fg)}
+  .chip.on{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+  .scrim{position:absolute;inset:0;background:#000a;z-index:2}
+  table{border-collapse:collapse;font-size:13.5px;margin-top:26px}
+  td,th{padding:7px 14px 7px 0;text-align:left;border-bottom:1px solid var(--line)}
+  th{color:var(--faint);font-weight:500}
+  .why{max-width:80ch;color:var(--muted);margin-top:22px}
+  .why li{margin:6px 0}
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>Phone Library header: proposal</h1>
+  <p class="lede">At 375 × 812 the Library's controls take about 325&nbsp;px before the first title appears. The proposal keeps everything reachable, but moves the rarely used controls out of the way. Sample data only; nothing here is built.</p>
+
+  <div class="row">
+    <figure>
+      <figcaption><b>Now.</b> Three rows of controls under the title. First title starts at about 325&nbsp;px.</figcaption>
+      <div class="phone">
+        <div class="top"><span class="mark"><i></i><u></u></span><div class="search">Search your library…</div><div class="av">A</div></div>
+        <div class="bar"><span class="btn">All ▾</span><span class="btn">Filters</span><span class="btn">Sort</span><span class="sp"></span><span class="btn icon">🏷</span></div>
+        <div class="body">
+          <div class="title"><h2>Library</h2><span>110</span></div>
+          <div class="tools"><span class="btn">☑ Select</span><span class="btn">Collections</span></div>
+          <div class="tools"><span class="seg"><span>Covers</span><span class="on">List</span></span><span class="btn icon">⤴</span></div>
+          <div class="tools" style="justify-content:flex-start"><span class="btn" style="color:var(--muted)">👁 Show archived (11)</span></div>
+          <div class="list">
+            <div class="li"><div><b>Sample Show A</b><small>Caught up</small></div><em>S02E08</em></div>
+            <div class="li"><div><b>Sample Game B</b><small>CA$1.80, 91% off</small></div><em></em></div>
+            <div class="li"><div><b>Sample Movie C</b><small>2027</small></div><em>—</em></div>
+          </div>
+          <div class="ruler" style="top:214px">first title ≈ 325px</div>
+        </div>
+        <div class="nav"><span>Home</span><span>TV</span><span>Movies</span><span>Games</span><span>Books</span><span class="on">More</span></div>
+      </div>
+    </figure>
+
+    <figure>
+      <figcaption><b>Proposed.</b> One slim row: Covers/List, Share and a ⋯ menu. First title starts at about 200&nbsp;px.</figcaption>
+      <div class="phone">
+        <div class="top"><span class="mark"><i></i><u></u></span><div class="search">Search your library…</div><div class="av">A</div></div>
+        <div class="bar"><span class="btn">All ▾</span><span class="btn"><span class="dot"></span>Filters</span><span class="btn">Sort</span><span class="sp"></span><span class="btn icon">🏷</span></div>
+        <div class="body">
+          <div class="title" style="margin-bottom:10px"><h2>Library</h2><span>110</span><span class="sp"></span><span class="seg"><span>▦</span><span class="on">☰</span></span><span class="btn icon">⤴</span><span class="btn icon">⋯</span></div>
+          <div class="list" style="margin-top:0">
+            <div class="li"><div><b>Sample Show A</b><small>Caught up</small></div><em>S02E08</em></div>
+            <div class="li"><div><b>Sample Game B</b><small>CA$1.80, 91% off</small></div><em></em></div>
+            <div class="li"><div><b>Sample Movie C</b><small>2027</small></div><em>—</em></div>
+            <div class="li"><div><b>Sample Show D</b><small>On Plex</small></div><em>1 season</em></div>
+            <div class="li"><div><b>Sample Game E</b><small>2027</small></div><em>—</em></div>
+            <div class="li"><div><b>Sample Show F</b><small>Caught up</small></div><em>S02E06</em></div>
+          </div>
+          <div class="ruler" style="top:76px">first title ≈ 200px</div>
+        </div>
+        <div class="nav"><span>Home</span><span>TV</span><span>Movies</span><span>Games</span><span>Books</span><span class="on">More</span></div>
+      </div>
+    </figure>
+
+    <figure>
+      <figcaption><b>Proposed, ⋯ open.</b> Select and Collections move here; Archived is a switch.</figcaption>
+      <div class="phone">
+        <div class="top"><span class="mark"><i></i><u></u></span><div class="search">Search your library…</div><div class="av">A</div></div>
+        <div class="bar"><span class="btn">All ▾</span><span class="btn"><span class="dot"></span>Filters</span><span class="btn">Sort</span><span class="sp"></span><span class="btn icon">🏷</span></div>
+        <div class="body">
+          <div class="title" style="margin-bottom:10px"><h2>Library</h2><span>110</span><span class="sp"></span><span class="seg"><span>▦</span><span class="on">☰</span></span><span class="btn icon">⤴</span><span class="btn icon" style="background:var(--raised)">⋯</span></div>
+          <div class="list" style="margin-top:0">
+            <div class="li"><div><b>Sample Show A</b><small>Caught up</small></div><em>S02E08</em></div>
+            <div class="li"><div><b>Sample Game B</b><small>CA$1.80, 91% off</small></div><em></em></div>
+            <div class="li"><div><b>Sample Movie C</b><small>2027</small></div><em>—</em></div>
+          </div>
+          <div class="menu" style="top:112px">
+            <div>☑ Select titles</div>
+            <div>▤ Collections</div>
+            <div>👁 Show archived <small>11</small></div>
+          </div>
+        </div>
+        <div class="nav"><span>Home</span><span>TV</span><span>Movies</span><span>Games</span><span>Books</span><span class="on">More</span></div>
+      </div>
+    </figure>
+  </div>
+
+  <table>
+    <tr><th>Control</th><th>Now</th><th>Proposed</th></tr>
+    <tr><td>Covers / List</td><td>Own row</td><td>Title row, icons only (labels stay for screen readers)</td></tr>
+    <tr><td>Share this view</td><td>Beside Covers/List</td><td>Same, unchanged</td></tr>
+    <tr><td>Select</td><td>Button, own row</td><td>⋯ menu. While selecting, the bar at the bottom stays as it is</td></tr>
+    <tr><td>Collections</td><td>Button, own row</td><td>⋯ menu (also still in More)</td></tr>
+    <tr><td>Show archived (n)</td><td>Button, own row</td><td>⋯ menu, with the count; the "Including archived" pill still shows while on</td></tr>
+    <tr><td>Filters</td><td>Button</td><td>Same, with a dot when filters are active</td></tr>
+  </table>
+  <ul class="why">
+    <li>Gains about 125&nbsp;px, roughly two more list rows or one more row of covers above the fold.</li>
+    <li>Costs one extra tap for Select, Collections and Archived. Those are occasional actions; browsing is the common one.</li>
+    <li>Tablet and desktop keep the current labelled buttons; this only applies under the <code>sm</code> breakpoint.</li>
+    <li>The ⋯ menu needs a proper menu pattern: focus moves in, Esc closes, arrow keys move, 44&nbsp;px rows.</li>
+  </ul>
+</div>
+</body>
+</html>

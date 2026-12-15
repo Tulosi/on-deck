@@ -10,4 +10,4 @@ supabase/.temp/
 supabase/.branches/
 .playwright-mcp/
 dist-selfhost/
-data/
+/data/

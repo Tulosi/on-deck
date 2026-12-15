@@ -69,6 +69,15 @@ against the running hosted app before the next.
 - 2d. Accounts: sign-in, sessions, first-launch "create the admin account", password rules (already shared).
 *Gate: after 2a, since it touches the hosted app.*
 
+2a progress (Dec 15): the interface (`src/lib/data/types.ts`), the hosted driver (`supabaseDriver.ts`) and the way to
+check it (`supabaseDriver.test.ts` records the exact Supabase calls each operation makes) are in place, with
+**notifications** and the profile time zone moved over and checked in the running app. Still to move, by number of
+data calls: backup (18), collections (12), library (9), file import (8), shares (6), importer (5), push, "new for
+you", history (4 each), then the smaller ones (homeDismiss, StatusPanel, CalendarFeed, TitlePreview, onboarding,
+roles, addSimilar), the 17 function calls, and sign-in (10). Note: the hosted driver can't run against a real
+database in tests, so it is checked by the recorded-call tests plus the running app; the SQLite driver (2c) gets the
+real contract tests.
+
 **Stage 3: functions running for real.** Wire the 23 handlers to the new data client; the `daily` job and the other
 schedules run from an in-process scheduler (replacing pg_cron and the GitHub workflows).
 

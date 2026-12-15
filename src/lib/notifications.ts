@@ -2,7 +2,8 @@
 import { useEffect } from 'react'
 import { useIsRestoring, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useAuth } from './auth'
-import { supabase } from './supabase'
+import { data } from './data'
+import type { NotificationRow } from './data/types'
 
 export interface Notification {
   id: string
@@ -23,26 +24,21 @@ export const READ_KEPT_MS = 30 * 86_400_000
 /** In the bell: not cleared, and not read more than 30 days ago. Everything else is in Cleared. */
 export const inBell = (n: Notification, now = Date.now()) => !n.clearedAt && !(n.readAt && now - Date.parse(n.readAt) > READ_KEPT_MS)
 
-type Row = Record<string, unknown>
 // "Seed" rows only mark what was already true when alerts were switched on; they aren't news.
-const isSeed = (n: Row) => !!(n.payload as { seed?: boolean } | null)?.seed
-const toNotification = (n: Row): Notification => ({
-  id: n.id as string,
-  titleId: n.title_id as string | null,
-  kind: n.kind as string,
-  message: n.message as string,
-  createdAt: n.created_at as string,
-  readAt: n.read_at as string | null,
-  clearedAt: n.cleared_at as string | null,
+const isSeed = (n: NotificationRow) => !!n.payload?.seed
+const toNotification = (n: NotificationRow): Notification => ({
+  id: n.id,
+  titleId: n.title_id,
+  kind: n.kind,
+  message: n.message,
+  createdAt: n.created_at,
+  readAt: n.read_at,
+  clearedAt: n.cleared_at,
 })
-const columns = 'id, title_id, kind, message, created_at, read_at, cleared_at, payload'
 
 async function latest(onlyUncleared: boolean): Promise<Notification[]> {
-  let q = supabase!.from('notifications').select(columns)
-  if (onlyUncleared) q = q.is('cleared_at', null)
-  const { data, error } = await q.order('created_at', { ascending: false }).limit(60)
-  if (error) throw error
-  return ((data ?? []) as Row[])
+  const rows = await data!.notifications.latest({ onlyUncleared, limit: 60 })
+  return rows
     .filter((n) => !isSeed(n))
     .slice(0, 50)
     .map(toNotification)
@@ -53,7 +49,7 @@ export function useNotifications() {
   const { user } = useAuth()
   return useQuery({
     queryKey: key(user?.id),
-    enabled: !!user && !!supabase,
+    enabled: !!user && !!data,
     refetchInterval: 15 * 60_000,
     queryFn: () => latest(false),
   })
@@ -67,7 +63,7 @@ export function useInbox() {
   const { user } = useAuth()
   return useQuery({
     queryKey: [...key(user?.id), 'inbox'],
-    enabled: !!user && !!supabase,
+    enabled: !!user && !!data,
     refetchInterval: 15 * 60_000,
     queryFn: () => latest(true),
   })
@@ -86,12 +82,7 @@ export function useMarkRead() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: async (ids?: string[]) => {
-      const now = new Date().toISOString()
-      let q = supabase!.from('notifications').update({ read_at: now }).is('read_at', null)
-      if (ids) q = q.in('id', ids)
-      const { error } = await q
-      if (error) throw error
-      return now
+      await data!.notifications.markRead(ids)
     },
     onMutate: (ids) => {
       const now = new Date().toISOString()
@@ -110,11 +101,7 @@ export function useClearNotifications() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: async ({ ids, restore = false }: { ids: string[]; restore?: boolean }) => {
-      const { error } = await supabase!
-        .from('notifications')
-        .update({ cleared_at: restore ? null : new Date().toISOString() })
-        .in('id', ids)
-      if (error) throw error
+      await data!.notifications.setCleared(ids, !restore)
     },
     onMutate: ({ ids, restore = false }) => {
       const now = new Date().toISOString()
@@ -132,19 +119,12 @@ export function useClearedNotifications(limit: number, enabled: boolean) {
   const { user } = useAuth()
   return useQuery({
     queryKey: [...key(user?.id), 'cleared', limit],
-    enabled: enabled && !!user && !!supabase,
+    enabled: enabled && !!user && !!data,
     // Keeps the list on screen while the next 10 load, instead of flashing empty.
     placeholderData: (previous) => previous,
     queryFn: async (): Promise<{ list: Notification[]; more: boolean }> => {
       const faded = new Date(Date.now() - READ_KEPT_MS).toISOString()
-      const { data, error } = await supabase!
-        .from('notifications')
-        .select(columns)
-        .or(`cleared_at.not.is.null,read_at.lt.${faded}`)
-        .order('created_at', { ascending: false })
-        .limit(limit + 1)
-      if (error) throw error
-      const rows = (data ?? []) as Row[]
+      const rows = await data!.notifications.cleared({ fadedBefore: faded, limit: limit + 1 })
       return {
         list: rows
           .slice(0, limit)
@@ -163,11 +143,7 @@ export function useRestoreNotification() {
   return useMutation({
     mutationFn: async (n: Notification) => {
       const faded = !inBell({ ...n, clearedAt: null })
-      const { error } = await supabase!
-        .from('notifications')
-        .update({ cleared_at: null, ...(faded && { read_at: new Date().toISOString() }) })
-        .eq('id', n.id)
-      if (error) throw error
+      await data!.notifications.restore(n.id, { markRead: faded })
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: key(user?.id) }),
   })
@@ -183,7 +159,7 @@ export function useTimezoneSync() {
   // Wait for the copy kept on the device, which holds the saved zone.
   const restoring = useIsRestoring()
   useEffect(() => {
-    if (!user || !supabase || restoring) return
+    if (!user || !data || restoring) return
     let tz: string | undefined
     try {
       tz = Intl.DateTimeFormat().resolvedOptions().timeZone
@@ -198,11 +174,6 @@ export function useTimezoneSync() {
     const saved = queryClient.getQueryData<{ timezone?: string | null }>(['profile', user.id])
     if (saved?.timezone === tz) return
     // One write, only when it differs (or none is saved yet).
-    void supabase
-      .from('profiles')
-      .update({ timezone: tz })
-      .eq('user_id', user.id)
-      .or(`timezone.is.null,timezone.neq."${tz}"`)
-      .then(() => queryClient.invalidateQueries({ queryKey: ['profile', user.id] })) // Settings shows the saved zone
+    void data.profile.setTimezoneIfChanged(user.id, tz).then(() => queryClient.invalidateQueries({ queryKey: ['profile', user.id] })) // Settings shows the saved zone
   }, [user, queryClient, restoring])
 }

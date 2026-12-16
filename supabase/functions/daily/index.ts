@@ -131,7 +131,9 @@ let callErrors: { fn: string; status: number; code: string }[] = []
 
 async function callFn(fn: string, body: Json, userId?: string): Promise<Json | null> {
   try {
-    const res = await fetch(`${secret('SUPABASE_URL')}/functions/v1/${fn}`, {
+    // Hosted: the project's functions address. Self-hosted: the container sets FUNCTIONS_BASE_URL to itself.
+    const base = Deno.env.get('FUNCTIONS_BASE_URL') ?? `${secret('SUPABASE_URL')}/functions/v1`
+    const res = await fetch(`${base}/${fn}`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',

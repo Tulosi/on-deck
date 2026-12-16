@@ -46,6 +46,12 @@ export const isSupabaseConfigured = supabase !== null
 /** A self-hosted build with no Supabase to talk to: the container itself is the backend (src/lib/data/remoteAuth.ts). */
 export const isSelfHosted = !!runtime?.selfhost && supabase === null
 
+/**
+ * Where the server functions are reached from outside the app, for links people copy (the calendar subscription):
+ * the Supabase project hosted, this server's own address when self-hosted.
+ */
+export const functionsUrl = isSelfHosted && typeof window !== 'undefined' ? `${window.location.origin}/functions/v1` : `${url}/functions/v1`
+
 /** Emails a password-reset link that works on any device (implicit flow; see captureRecoveryTokens). */
 export async function requestPasswordReset(email: string, redirectTo: string) {
   if (!url || !anonKey) throw new Error('Supabase is not configured')

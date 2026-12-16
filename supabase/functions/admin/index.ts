@@ -61,8 +61,12 @@ async function list() {
       const status = statuses.find((s) => s.service === def.id) ?? null
       // The last field is the secret one where there are two (Twitch's Client Secret).
       const shown = saved[saved.length - 1]
+      // "Built in" means the server itself holds a key (hosted does for TMDB). A server without one, such as a fresh
+      // self-hosted install, needs it set up like any other.
+      const builtInKey = def.fields.every((f) => !!Deno.env.get(f.name))
       return {
         ...def,
+        need: def.need === 'built_in' && !builtInKey ? ('needed' as const) : def.need,
         fields: def.fields.map(({ name, label, placeholder }) => ({ name, label, placeholder })),
         source,
         last4: shown?.last4 ?? null,

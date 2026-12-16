@@ -16,6 +16,9 @@ import { createAuth } from './auth.ts'
 import { setAuthenticator } from '../supabase/functions/_shared/http.ts'
 import { setStore } from '../supabase/functions/_shared/store.ts'
 import { createSqliteStore } from './functionStore.ts'
+import { createScheduler } from './scheduler.ts'
+import { refreshKeyshop } from './keyshop.ts'
+import { keyOrNull } from '../supabase/functions/_shared/keys.ts'
 
 const here = new URL('.', import.meta.url)
 const PORT = Number(Deno.env.get('PORT') ?? 8080)
@@ -51,6 +54,9 @@ if (import.meta.main) {
   const migrated = await migrate(database, { backupDir: `${DATA_DIR}/backups`, log: (m) => console.log(m) })
   if (migrated.applied.length === 0) console.log('The database is up to date')
 
+  // The `daily` job calls the other functions over HTTP; here they are this same server.
+  if (!Deno.env.get('FUNCTIONS_BASE_URL')) Deno.env.set('FUNCTIONS_BASE_URL', `http://127.0.0.1:${PORT}/functions/v1`)
+
   // The Edge Function handlers read and write through this store; here it is SQLite (hosted: Supabase).
   // Accounts: sign-in sessions in a cookie. The functions and the data API both ask it who is calling.
   const auth = createAuth(database, { allowedOrigins: (Deno.env.get('ALLOWED_ORIGINS') ?? '').split(',') })
@@ -60,6 +66,37 @@ if (import.meta.main) {
   setStore(createSqliteStore(database, auth))
   const functions = createFunctionHost(FUNCTIONS_DIR)
   const api = createApi(database, async (req) => (await auth.userFromRequest(req))?.id ?? null)
+
+  // Background work, in place of pg_cron: the `daily` function every 3 hours (release dates, availability, prices,
+  // notifications) and the key-shop prices every 6 hours. SCHEDULER=off turns it off (for running a second copy).
+  const scheduler =
+    Deno.env.get('SCHEDULER') === 'off'
+      ? null
+      : createScheduler(database, [
+          {
+            name: 'daily',
+            everyMs: 3 * 3_600_000,
+            recordsItself: true,
+            async run() {
+              const res = await fetch(`http://127.0.0.1:${PORT}/functions/v1/daily`, {
+                method: 'POST',
+                headers: { 'x-job-secret': Deno.env.get('JOB_SECRET') ?? secrets.JOB_SECRET, 'content-type': 'application/json' },
+                body: '{}',
+                signal: AbortSignal.timeout(300_000),
+              })
+              if (!res.ok) throw new Error(`daily answered ${res.status}`)
+              return (await res.json().catch(() => ({}))) as Record<string, unknown>
+            },
+          },
+          {
+            name: 'keyshop',
+            everyMs: 6 * 3_600_000,
+            async run() {
+              const key = await keyOrNull('GGDEALS_API_KEY')
+              return key ? await refreshKeyshop(database, key) : null
+            },
+          },
+        ])
 
   const server = Deno.serve(
     { port: PORT, hostname: '0.0.0.0', onListen: ({ port }) => console.log(`On Deck ${VERSION} listening on :${port}`) },
@@ -92,6 +129,7 @@ if (import.meta.main) {
 
   const stop = () =>
     void server.shutdown().then(() => {
+      scheduler?.stop()
       database.close()
       Deno.exit(0)
     })

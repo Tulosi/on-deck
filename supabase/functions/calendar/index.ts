@@ -23,7 +23,19 @@ import {
 // deno-lint-ignore no-explicit-any
 type Json = Record<string, any>
 
-const APP_URL = (Deno.env.get('APP_URL') ?? 'https://tulosi.github.io/on-deck').replace(/\/$/, '')
+/**
+ * The address event links point at. Hosted: the app's site. Self-hosted (the container sets FUNCTIONS_BASE_URL): the
+ * address the feed was asked for, unless APP_URL says otherwise.
+ */
+function appUrl(req: Request): string {
+  const set = Deno.env.get('APP_URL')
+  if (set) return set.replace(/\/$/, '')
+  if (!Deno.env.get('FUNCTIONS_BASE_URL')) return 'https://tulosi.github.io/on-deck'
+  const url = new URL(req.url)
+  const host = req.headers.get('x-forwarded-host') ?? req.headers.get('host') ?? url.host
+  const proto = req.headers.get('x-forwarded-proto') ?? url.protocol.replace(':', '')
+  return `${proto}://${host}`
+}
 const KEEP_PAST_DAYS = 60
 const TYPE_NAME: Record<string, string> = { movie: 'Movie', tv: 'TV show', game: 'Game', book: 'Book' }
 /** Readable file names (also used in the subscription URL's path). */
@@ -88,6 +100,7 @@ serve(
     const feedUser = await store().calendarFeeds.userIdByToken(token)
     if (!feedUser) return notFound()
 
+    const APP_URL = appUrl(req)
     const items = await store().items.forCalendar(feedUser)
 
     // "Today" a day early, so viewers west of UTC still get today's events.

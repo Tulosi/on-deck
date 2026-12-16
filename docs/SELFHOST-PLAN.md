@@ -200,4 +200,19 @@ or, with Docker: see `container/docker-compose.example.yml`.
 - **Locked out of a self-hosted server:** `docker exec on-deck ondeck users | reset <email> [--url <address>] | enable
   <email>` (`container/cli.ts`, the `ondeck` command in the image). `reset` prints a one-hour, single-use link; the server
   can stay up. Tested against a running container.
+- **Deeper local pass (Dec 2026, Docker image on ARM):** with titles seeded straight into SQLite, the owner walked the home
+  page, library, title pages (marking episodes, rating, favourite), collections, Logbook, calendar, Settings and Admin;
+  invite, join (single use), a second account's isolation, disable and enable, reset link, remove; the calendar feed and a
+  public share link without signing in. It found and fixed: the `daily` job couldn't call its sibling functions (they were
+  addressed through `SUPABASE_URL`; the container now sets `FUNCTIONS_BASE_URL` to itself); Admin called TMDB "Built in"
+  with no key behind it; and the calendar subscription link and event links pointed at the Supabase / hosted site.
+- **Scheduler (built):** `container/scheduler.ts` ticks once a minute and starts what is due, judged from `job_runs`, so a
+  restart doesn't repeat work and a server that was off catches up. `daily` runs every 3 hours (it calls the function over
+  HTTP with the server's `JOB_SECRET`); key-shop prices (`container/keyshop.ts`, the in-process twin of
+  `scripts/keyshop-prices.mjs`) every 6 hours, and are skipped quietly until a gg.deals key is saved. A failed run is
+  retried after a third of its interval. `SCHEDULER=off` turns it off. Checked in the image: first run a minute after
+  start, once only across a restart. Tests: `container/scheduler_test.ts`.
+- **Known gaps from that pass:** the Settings version line reads
+  "v0.0" in the image (no git history in the build, Stage 6); the password-change endpoint doesn't re-ask for the current
+  password (the Settings form does, as hosted).
 - **Still to do:** building and running the Docker image on the NAS (Intel/AMD, not just this Mac's ARM).

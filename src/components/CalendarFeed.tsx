@@ -4,6 +4,7 @@ import clsx from 'clsx'
 import { Check, ChevronDown, Copy, Loader2, RefreshCw } from 'lucide-react'
 import { useAuth } from '../lib/auth'
 import { data } from '../lib/data'
+import { functionsUrl } from '../lib/supabase'
 import type { FeedFilter } from '../../supabase/functions/_shared/releases.ts'
 import { Bone, Loading } from './Skeleton'
 
@@ -38,7 +39,7 @@ function feedUrls(token: string, only: FeedFilter) {
   // The file name in the path gives calendar apps a readable name (the function ignores it).
   const file =
     only === 'new' ? 'on-deck-default' : `on-deck-${{ all: 'everything', movie: 'movies', tv: 'tv', game: 'games', book: 'books' }[only]}`
-  const https = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/calendar/${file}.ics?token=${token}&only=${only}`
+  const https = `${functionsUrl}/calendar/${file}.ics?token=${token}&only=${only}`
   const webcal = https.replace(/^https?:/, 'webcal:')
   return {
     https,

@@ -163,3 +163,25 @@ deno run -A container/server.ts          # http://localhost:8080
 ```
 
 or, with Docker: see `container/docker-compose.example.yml`.
+
+## Stage 2d: accounts (built Dec 15; not yet pushed when written)
+
+- **Passwords:** PBKDF2-SHA256, 600,000 rounds, per-password salt, stored as `pbkdf2-sha256$rounds$salt$hash` so the
+  rounds can be raised later. An unknown email costs the same time as a wrong password.
+- **Sessions:** a random 32-byte token in an HttpOnly, SameSite=Lax cookie (Secure behind https); only its SHA-256 is
+  stored (`sessions`, migration `0002_accounts.sql`). 30 days from last use. Changing a password signs out the other
+  devices; disabling an account ends all of its sessions.
+- **Changes need the site's own origin:** a POST whose `Origin` isn't this server (or `ALLOWED_ORIGINS`) is treated as
+  signed out, for the data API, the functions and the auth routes alike.
+- **First launch:** while there are no accounts the sign-in page becomes "Create the owner account"
+  (`/api/auth/setup`, closed for good once an account exists; two at once can't both win).
+- **Reset links, no email:** an admin makes a one-hour, single-use link (Admin → People); it opens the app's reset page
+  with `token_hash`, and `/api/auth/recover` turns it into a sign-in. The sign-in page says so instead of offering email.
+- **Functions:** `requireUser` asks `setAuthenticator()` (the container's cookie check) when one is set; hosted never
+  sets it and still verifies Supabase's token, unchanged.
+- **Browser:** `src/lib/data/remoteAuth.ts` (auth + function calls); `data/index.ts` uses it when the page is a
+  self-host build with no Supabase configured.
+- **Mirror:** hosted sign-in is untouched (Supabase Auth). The only shared code that changed is `_shared/http.ts`
+  (an unused-on-hosted hook) and the Login page (first-run and admin-reset wording only appear when the driver says so).
+- **Still to do:** the hosted-export to self-host-import round trip; an Owner "reset from the server" command for a
+  fully locked-out install; building and running the Docker image on the NAS.

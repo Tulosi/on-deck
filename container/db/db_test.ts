@@ -16,7 +16,7 @@ Deno.test('migrations: a fresh database reaches the latest version, and running 
   const dir = tmp()
   const db = openDatabase(`${dir}/app.sqlite`)
   const first = await migrate(db, { backupDir: `${dir}/backups` })
-  assertEquals(first.applied, ['0001_baseline'])
+  assertEquals(first.applied, ['0001_baseline', '0002_accounts'])
   assertEquals(first.backup, null, 'nothing to protect in a brand-new database')
   const second = await migrate(db, { backupDir: `${dir}/backups` })
   assertEquals(second, { applied: [], backup: null })
@@ -171,7 +171,7 @@ Deno.test('schema map: booleans and JSON are told apart from the declared types,
   assertEquals(map.user_items.current_season, 'int')
   assertEquals(map.game_prices.steam_price, 'real')
   assertEquals(map.titles.title, 'text')
-  assertEquals(Object.keys(map).length, 22, '21 app tables and schema_migrations')
+  assertEquals(Object.keys(map).length, 24, '21 app tables, sessions, reset_tokens and schema_migrations')
   const row = decodeRow(map.user_items, {
     owned: 1,
     favourite: 0,

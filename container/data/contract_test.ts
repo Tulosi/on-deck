@@ -5,7 +5,7 @@ import type { DatabaseSync } from 'node:sqlite'
 import { migrate, openDatabase } from '../db/migrate.ts'
 import { createSqliteData, Forbidden, type SqliteData } from './sqlite.ts'
 
-const sleep = (ms = 12) => new Promise((r) => setTimeout(r, ms))
+const sleep = (ms = 30) => new Promise((r) => setTimeout(r, ms))
 
 async function setup() {
   const db = openDatabase(':memory:')

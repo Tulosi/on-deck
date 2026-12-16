@@ -113,6 +113,14 @@ export function admin(): SupabaseClient {
   return adminClient
 }
 
+type Authenticator = (req: Request) => Promise<{ id: string; email: string } | null>
+let authenticator: Authenticator | null = null
+
+/** Self-host: how a request proves who it is, in place of Supabase's access token. Hosted never calls this. */
+export function setAuthenticator(fn: Authenticator | null) {
+  authenticator = fn
+}
+
 /**
  * Verifies the caller's Supabase session (the user access token supabase-js sends as the Bearer token).
  * Functions set verify_jwt = false in config.toml and check here instead, because the gateway check
@@ -122,6 +130,12 @@ export async function requireUser(req: Request): Promise<User> {
   // The `daily` job calls functions on a user's behalf with the private JOB_SECRET and that user's id.
   const job = jobUserId(req)
   if (job) return { id: job } as User
+  // Self-host: the container knows who is signed in from the session cookie (container/auth.ts).
+  if (authenticator) {
+    const person = await authenticator(req)
+    if (!person) throw new HttpError(401, 'not_signed_in')
+    return { id: person.id, email: person.email } as User
+  }
   const token = req.headers.get('Authorization')?.replace(/^Bearer\s+/i, '')
   if (!token) throw new HttpError(401, 'not_signed_in')
   const { data, error } = await admin().auth.getUser(token)

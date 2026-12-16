@@ -9,6 +9,7 @@ import { decrypt, encrypt } from '../supabase/functions/_shared/admin/crypto.ts'
 import type { InviteRow, SealedInvite, ServerStore, SyncColumn } from '../supabase/functions/_shared/store.ts'
 import { decodeRow, describeSchema, encodeValue, type SchemaMap } from './db/schema.ts'
 import { createSqliteData } from './data/sqlite.ts'
+import type { Auth } from './auth.ts'
 
 // deno-lint-ignore no-explicit-any
 type Row = Record<string, any>
@@ -17,9 +18,8 @@ type Param = string | number | null
 const SYNC_COLUMNS: SyncColumn[] = ['plex_synced_at', 'jellyfin_synced_at', 'steam_synced_at', 'gog_synced_at']
 const marks = (n: number) => Array.from({ length: n }, () => '?').join(', ')
 const chunks = <T>(xs: T[], size = 500) => Array.from({ length: Math.ceil(xs.length / size) }, (_, i) => xs.slice(i * size, (i + 1) * size))
-const notReady = () => Promise.reject(new Error('accounts_not_ready'))
 
-export function createSqliteStore(db: DatabaseSync): ServerStore {
+export function createSqliteStore(db: DatabaseSync, auth: Auth): ServerStore {
   const kinds: SchemaMap = describeSchema(db)
   const run = (sql: string, ...p: Param[]) => db.prepare(sql).run(...p)
   const all = (sql: string, ...p: Param[]) => db.prepare(sql).all(...p) as Row[]
@@ -306,22 +306,37 @@ export function createSqliteStore(db: DatabaseSync): ServerStore {
 
     accounts: {
       async listPeople() {
-        // `disabled` and the last sign-in come with the sign-in tables in Stage 2d.
-        return all('SELECT id, email, created_at FROM users ORDER BY created_at').map((u) => ({
+        return all('SELECT id, email, created_at, last_sign_in_at, disabled_at FROM users ORDER BY created_at').map((u) => ({
           id: u.id as string,
           email: u.email as string,
           createdAt: u.created_at as string,
-          lastSignInAt: null,
-          disabled: false,
+          lastSignInAt: (u.last_sign_in_at as string | null) ?? null,
+          disabled: u.disabled_at !== null,
         }))
       },
       async person(id) {
         const u = get('SELECT id, email FROM users WHERE id = ?', id)
         return u ? { id: u.id as string, email: u.email as string } : null
       },
-      resetLink: notReady,
-      setDisabled: notReady,
-      create: notReady,
+      // No email on a self-hosted server: the link goes to the person who asked for it (an admin), to pass on. It opens
+      // the app's reset page with a one-hour, single-use code; /api/auth/recover turns the code into a sign-in.
+      async resetLink(email, redirectTo) {
+        const u = get('SELECT id FROM users WHERE email = ?', email.toLowerCase())
+        if (!u) throw new Error('not_found')
+        const token = await auth.makeResetToken(u.id as string)
+        const base = new URL(redirectTo || Deno.env.get('APP_URL') || 'http://localhost:8080/reset-password')
+        base.searchParams.set('token_hash', token)
+        base.searchParams.set('type', 'recovery')
+        return base.toString()
+      },
+      async setDisabled(id, disabled) {
+        auth.setDisabled(id, disabled)
+      },
+      async create(a) {
+        const id = await auth.createAccount({ email: a.email, password: a.password })
+        if (a.name) run('UPDATE profiles SET display_name = ? WHERE user_id = ?', a.name, id)
+        return id
+      },
       async delete(id) {
         run('DELETE FROM users WHERE id = ?', id)
       },

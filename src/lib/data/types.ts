@@ -247,6 +247,12 @@ export interface AuthStore {
   recoverWithTokens(tokens: { access_token: string; refresh_token: string }): Promise<void>
   /** Signs in from the one-time code a reset link carried; throws when it's no good. */
   recoverWithCode(tokenHash: string): Promise<void>
+  /** Self-host only: there is no email, so an admin makes reset links (the sign-in page says so). */
+  resetByAdmin?: boolean
+  /** Self-host only: true until the first account (the owner) has been made. */
+  needsSetup?(): Promise<boolean>
+  /** Self-host only: makes the first account and signs in as it. */
+  setup?(email: string, password: string, name?: string): Promise<void>
 }
 
 export interface DataLayer {

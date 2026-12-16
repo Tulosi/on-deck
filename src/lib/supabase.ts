@@ -3,7 +3,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 declare global {
   interface Window {
     /** Self-host build: the server writes this into /config.js (its address and public key), so one image fits every install. */
-    __ONDECK__?: { url?: string; anonKey?: string }
+    __ONDECK__?: { url?: string; anonKey?: string; selfhost?: boolean; version?: string }
   }
 }
 
@@ -42,6 +42,9 @@ export const supabase: SupabaseClient | null =
     : null
 
 export const isSupabaseConfigured = supabase !== null
+
+/** A self-hosted build with no Supabase to talk to: the container itself is the backend (src/lib/data/remoteAuth.ts). */
+export const isSelfHosted = !!runtime?.selfhost && supabase === null
 
 /** Emails a password-reset link that works on any device (implicit flow; see captureRecoveryTokens). */
 export async function requestPasswordReset(email: string, redirectTo: string) {

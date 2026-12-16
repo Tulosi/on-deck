@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { usePageTitle } from '../lib/usePageTitle'
 import { Link, Navigate, useSearchParams } from 'react-router-dom'
@@ -39,9 +39,14 @@ export function Login() {
   // Create account only shows while this On Deck takes new accounts without an invite (Admin → Users). Until that's
   // known the form waits (no Sign in header that turns into the switch); if it can't be found out, sign-in still works.
   const signup = useSignupMode()
-  const canCreate = signup.data === 'open'
-  const modeKnown = !signup.isPending
-  const mode: Mode = chosen === 'sign-up' && !canCreate ? 'sign-in' : chosen
+  // Self-host: a brand-new server has no accounts, and the first one made is the owner's.
+  const [firstRun, setFirstRun] = useState(false)
+  useEffect(() => {
+    void backend?.auth.needsSetup?.().then(setFirstRun, () => undefined)
+  }, [])
+  const canCreate = firstRun || signup.data === 'open'
+  const modeKnown = firstRun || !signup.isPending
+  const mode: Mode = firstRun ? 'sign-up' : chosen === 'sign-up' && !canCreate ? 'sign-in' : chosen
   const signUpRefused =
     chosen === 'sign-up' && modeKnown && !canCreate
       ? signup.data === 'closed'
@@ -126,6 +131,10 @@ export function Login() {
         setNotice(`If ${email} has an On Deck account, a reset link is on its way.`)
       } else {
         // Accounts are made on the server, which checks sign-up is still open.
+        if (firstRun) {
+          await backend!.auth.setup!(email, password)
+          return
+        }
         if (!made) {
           await joinCall('signup.create', { email, password })
           setMade(true)
@@ -165,15 +174,26 @@ export function Login() {
             {mode === 'forgot' ? (
               <div className="space-y-1">
                 <h1 className="text-lg font-semibold tracking-tight text-fg">Reset your password</h1>
-                <p className="text-sm text-muted">We’ll email you a link to set a new one.</p>
+                <p className="text-sm text-muted">
+                  {backend?.auth.resetByAdmin
+                    ? 'This On Deck doesn’t send email. Ask the person who runs it for a reset link.'
+                    : 'We’ll email you a link to set a new one.'}
+                </p>
               </div>
             ) : !modeKnown ? (
               // The switch's height, held while sign-up is looked up, so nothing jumps when it arrives.
               <div className="h-11 sm:h-[2.375rem]" aria-hidden="true" />
-            ) : !canCreate ? (
-              <p className="text-lg font-semibold tracking-tight text-fg" aria-hidden="true">
-                Sign in
-              </p>
+            ) : !canCreate || firstRun ? (
+              <div className="space-y-1">
+                <p className="text-lg font-semibold tracking-tight text-fg" aria-hidden={!firstRun}>
+                  {firstRun ? 'Create the owner account' : 'Sign in'}
+                </p>
+                {firstRun && (
+                  <p className="text-sm text-muted">
+                    This On Deck has no accounts yet. The first one is the owner’s, and can invite everyone else.
+                  </p>
+                )}
+              </div>
             ) : (
               // A two-way switch: screen readers hear which one is picked, not just see the shading.
               <div
@@ -205,133 +225,141 @@ export function Login() {
               </p>
             )}
 
-            <form onSubmit={submit} noValidate className="space-y-3">
-              <label className="block space-y-1.5">
-                <span className="text-xs text-muted">Email</span>
-                <input
-                  name="email"
-                  id="email"
-                  spellCheck={false}
-                  type="email"
-                  required
-                  autoComplete="email"
-                  value={email}
-                  aria-invalid={!!fieldErrors.email}
-                  aria-describedby={fieldErrors.email ? 'email-error' : undefined}
-                  onChange={(e) => {
-                    setEmail(e.target.value)
-                    setFieldErrors((f) => ({ ...f, email: undefined }))
-                  }}
-                  className={inputClass}
-                />
-                {fieldErrors.email && (
-                  <span id="email-error" className="block text-xs text-bad">
-                    {fieldErrors.email}
-                  </span>
-                )}
-              </label>
-              {mode !== 'forgot' && (
-                <div className="space-y-1.5">
-                  <span className="flex items-baseline justify-between">
-                    <label htmlFor="password" className="text-xs text-muted">
-                      Password
-                    </label>
-                    {mode === 'sign-in' && (
-                      <button type="button" onClick={() => switchMode('forgot')} className="hit text-xs text-accent-ink hover:underline">
-                        Forgot password?
-                      </button>
-                    )}
-                  </span>
-                  <div className="relative">
-                    <input
-                      name="password"
-                      id="password"
-                      type={showPassword ? 'text' : 'password'}
-                      required
-                      autoComplete={mode === 'sign-in' ? 'current-password' : 'new-password'}
-                      value={password}
-                      aria-invalid={!!fieldErrors.password}
-                      aria-describedby={fieldErrors.password ? 'password-error' : mode === 'sign-up' ? 'password-hint' : undefined}
-                      onChange={(e) => {
-                        setPassword(e.target.value)
-                        setFieldErrors((f) => ({ ...f, password: undefined, confirm: undefined }))
-                      }}
-                      className={clsx(inputClass, 'pr-11')}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword((v) => !v)}
-                      aria-label="Show password"
-                      aria-pressed={showPassword}
-                      aria-controls={mode === 'sign-up' ? 'password confirm-password' : 'password'}
-                      title={showPassword ? 'Hide password' : 'Show password'}
-                      className="absolute inset-y-0 right-0 grid w-11 place-items-center rounded-r-md text-muted hover:text-fg"
-                    >
-                      {showPassword ? <EyeOff className="size-4" aria-hidden="true" /> : <Eye className="size-4" aria-hidden="true" />}
-                    </button>
-                  </div>
-                  {fieldErrors.password ? (
-                    <span id="password-error" className="block text-xs text-bad">
-                      {fieldErrors.password}
-                    </span>
-                  ) : (
-                    mode === 'sign-up' && <PasswordStrength id="password-hint" password={password} userInputs={[email]} />
-                  )}
-                </div>
-              )}
-              {mode === 'sign-up' && (
+            {!(mode === 'forgot' && backend.auth.resetByAdmin) && (
+              <form onSubmit={submit} noValidate className="space-y-3">
                 <label className="block space-y-1.5">
-                  <span className="text-xs text-muted">Confirm password</span>
+                  <span className="text-xs text-muted">Email</span>
                   <input
-                    name="confirm-password"
-                    id="confirm-password"
-                    type={showPassword ? 'text' : 'password'}
+                    name="email"
+                    id="email"
+                    spellCheck={false}
+                    type="email"
                     required
-                    // new-password on both, so a password manager's suggested password fills both fields.
-                    autoComplete="new-password"
-                    value={confirm}
-                    aria-invalid={!!fieldErrors.confirm}
-                    aria-describedby={fieldErrors.confirm ? 'confirm-error' : undefined}
+                    autoComplete="email"
+                    value={email}
+                    aria-invalid={!!fieldErrors.email}
+                    aria-describedby={fieldErrors.email ? 'email-error' : undefined}
                     onChange={(e) => {
-                      setConfirm(e.target.value)
-                      setFieldErrors((f) => ({ ...f, confirm: undefined }))
-                    }}
-                    // Said as soon as you leave the field, not only on Create account.
-                    onBlur={() => {
-                      if (confirm && password && confirm !== password)
-                        setFieldErrors((f) => ({ ...f, confirm: 'The two passwords don’t match.' }))
+                      setEmail(e.target.value)
+                      setFieldErrors((f) => ({ ...f, email: undefined }))
                     }}
                     className={inputClass}
                   />
-                  {fieldErrors.confirm && (
-                    <span id="confirm-error" className="block text-xs text-bad">
-                      {fieldErrors.confirm}
+                  {fieldErrors.email && (
+                    <span id="email-error" className="block text-xs text-bad">
+                      {fieldErrors.email}
                     </span>
                   )}
                 </label>
-              )}
+                {mode !== 'forgot' && (
+                  <div className="space-y-1.5">
+                    <span className="flex items-baseline justify-between">
+                      <label htmlFor="password" className="text-xs text-muted">
+                        Password
+                      </label>
+                      {mode === 'sign-in' && (
+                        <button type="button" onClick={() => switchMode('forgot')} className="hit text-xs text-accent-ink hover:underline">
+                          Forgot password?
+                        </button>
+                      )}
+                    </span>
+                    <div className="relative">
+                      <input
+                        name="password"
+                        id="password"
+                        type={showPassword ? 'text' : 'password'}
+                        required
+                        autoComplete={mode === 'sign-in' ? 'current-password' : 'new-password'}
+                        value={password}
+                        aria-invalid={!!fieldErrors.password}
+                        aria-describedby={fieldErrors.password ? 'password-error' : mode === 'sign-up' ? 'password-hint' : undefined}
+                        onChange={(e) => {
+                          setPassword(e.target.value)
+                          setFieldErrors((f) => ({ ...f, password: undefined, confirm: undefined }))
+                        }}
+                        className={clsx(inputClass, 'pr-11')}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword((v) => !v)}
+                        aria-label="Show password"
+                        aria-pressed={showPassword}
+                        aria-controls={mode === 'sign-up' ? 'password confirm-password' : 'password'}
+                        title={showPassword ? 'Hide password' : 'Show password'}
+                        className="absolute inset-y-0 right-0 grid w-11 place-items-center rounded-r-md text-muted hover:text-fg"
+                      >
+                        {showPassword ? <EyeOff className="size-4" aria-hidden="true" /> : <Eye className="size-4" aria-hidden="true" />}
+                      </button>
+                    </div>
+                    {fieldErrors.password ? (
+                      <span id="password-error" className="block text-xs text-bad">
+                        {fieldErrors.password}
+                      </span>
+                    ) : (
+                      mode === 'sign-up' && <PasswordStrength id="password-hint" password={password} userInputs={[email]} />
+                    )}
+                  </div>
+                )}
+                {mode === 'sign-up' && (
+                  <label className="block space-y-1.5">
+                    <span className="text-xs text-muted">Confirm password</span>
+                    <input
+                      name="confirm-password"
+                      id="confirm-password"
+                      type={showPassword ? 'text' : 'password'}
+                      required
+                      // new-password on both, so a password manager's suggested password fills both fields.
+                      autoComplete="new-password"
+                      value={confirm}
+                      aria-invalid={!!fieldErrors.confirm}
+                      aria-describedby={fieldErrors.confirm ? 'confirm-error' : undefined}
+                      onChange={(e) => {
+                        setConfirm(e.target.value)
+                        setFieldErrors((f) => ({ ...f, confirm: undefined }))
+                      }}
+                      // Said as soon as you leave the field, not only on Create account.
+                      onBlur={() => {
+                        if (confirm && password && confirm !== password)
+                          setFieldErrors((f) => ({ ...f, confirm: 'The two passwords don’t match.' }))
+                      }}
+                      className={inputClass}
+                    />
+                    {fieldErrors.confirm && (
+                      <span id="confirm-error" className="block text-xs text-bad">
+                        {fieldErrors.confirm}
+                      </span>
+                    )}
+                  </label>
+                )}
 
-              {/* Announced by screen readers as soon as they appear. */}
-              {error && (
-                <p role="alert" className="text-sm text-bad">
-                  {error}
-                </p>
-              )}
-              {notice && (
-                <p role="status" className="text-sm text-good">
-                  {notice}
-                </p>
-              )}
+                {/* Announced by screen readers as soon as they appear. */}
+                {error && (
+                  <p role="alert" className="text-sm text-bad">
+                    {error}
+                  </p>
+                )}
+                {notice && (
+                  <p role="status" className="text-sm text-good">
+                    {notice}
+                  </p>
+                )}
 
-              <button
-                type="submit"
-                disabled={busy}
-                className="flex h-11 w-full items-center justify-center gap-2 rounded-md bg-accent text-sm font-medium text-accent-fg transition-transform duration-150 hover:brightness-95 active:scale-[0.97] disabled:opacity-60 sm:h-10"
-              >
-                {busy && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
-                {mode === 'sign-in' ? 'Sign in' : mode === 'sign-up' ? 'Create account' : 'Send reset link'}
-              </button>
-            </form>
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="flex h-11 w-full items-center justify-center gap-2 rounded-md bg-accent text-sm font-medium text-accent-fg transition-transform duration-150 hover:brightness-95 active:scale-[0.97] disabled:opacity-60 sm:h-10"
+                >
+                  {busy && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
+                  {mode === 'sign-in'
+                    ? 'Sign in'
+                    : mode === 'sign-up'
+                      ? firstRun
+                        ? 'Create owner account'
+                        : 'Create account'
+                      : 'Send reset link'}
+                </button>
+              </form>
+            )}
 
             {mode === 'forgot' && (
               <button type="button" onClick={() => switchMode('sign-in')} className="hit text-sm text-muted hover:text-fg">

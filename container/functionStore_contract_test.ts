@@ -2,6 +2,7 @@
 // same promises with Supabase calls; those are pinned in functionStore_test.ts).
 import { assert, assertEquals, assertRejects } from 'jsr:@std/assert@1'
 import { createSqliteStore } from './functionStore.ts'
+import { createAuth } from './auth.ts'
 import { createSqliteData } from './data/sqlite.ts'
 import { migrate, openDatabase } from './db/migrate.ts'
 
@@ -11,8 +12,9 @@ async function setup() {
   const db = openDatabase(':memory:')
   await migrate(db)
   db.prepare("INSERT INTO users (id, email, password_hash) VALUES ('alice', 'alice@x.com', 'x'), ('bob', 'bob@x.com', 'x')").run()
-  const s = createSqliteStore(db)
-  return { db, s, app: createSqliteData(db, 'alice') }
+  const auth = createAuth(db, { iterations: 1000 })
+  const s = createSqliteStore(db, auth)
+  return { db, s, auth, app: createSqliteData(db, 'alice') }
 }
 const T = (db: ReturnType<typeof openDatabase>, id: string, type: string, source: string, sid: string, extra = '{}') =>
   db
@@ -302,7 +304,15 @@ Deno.test('accounts: listing, titles counts, ownership transfer, profile setup a
   await s.accounts.delete('alice')
   assertEquals((await s.accounts.listPeople()).length, 1)
   assertEquals(await s.accounts.titleCounts(), [])
-  await assertRejects(() => s.accounts.create({ email: 'n@x.com', password: 'pw', name: null }), Error, 'accounts_not_ready')
+  const made = await s.accounts.create({ email: 'N@x.com', password: 'pw-123456', name: 'Nia' })
+  assertEquals(await s.profiles.read(made, 'display_name'), { display_name: 'Nia' })
+  await assertRejects(() => s.accounts.create({ email: 'n@x.com', password: 'pw-123456', name: null }), Error, 'already registered')
+  await s.accounts.setDisabled(made, true)
+  assertEquals((await s.accounts.listPeople()).find((p) => p.id === made)?.disabled, true)
+  const link = new URL(await s.accounts.resetLink('n@x.com', 'https://deck.example/reset-password'))
+  assertEquals([link.origin + link.pathname, link.searchParams.get('type')], ['https://deck.example/reset-password', 'recovery'])
+  assert((link.searchParams.get('token_hash') ?? '').length >= 40)
+  await assertRejects(() => s.accounts.resetLink('ghost@x.com', undefined), Error, 'not_found')
 })
 
 Deno.test('push devices, calendar feeds, import skips and job runs', async () => {

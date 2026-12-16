@@ -71,6 +71,15 @@ Deno.test("items: update hands back what the database stamped; other people's it
   assertEquals((await itemOf(a, 't-silo')).notes, null)
 })
 
+Deno.test('items: adding many skips a title already in the library, but a value the table rejects fails the batch', async () => {
+  const { a } = await setup()
+  assertEquals(await a.items.insertMany([{ title_id: 't-silo' }, { title_id: 't-dune' }]), 2)
+  assertEquals(await a.items.insertMany([{ title_id: 't-silo' }, { title_id: 't-game' }]), 1, 'the duplicate is skipped')
+  // Not silently dropped: the same batch fails on hosted, and the import lists it.
+  await assertRejects(() => a.items.insertMany([{ title_id: 't-silo', progress: 'in_progress', priority: 2 }]))
+  assertEquals((await a.items.listAll()).length, 3)
+})
+
 Deno.test('items: archive, remove, and removing by title', async () => {
   const { a, b } = await setup()
   await a.items.ensure('t-silo')

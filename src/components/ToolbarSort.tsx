@@ -168,23 +168,28 @@ export function SortButton({ f, set }: { f: Filters; set: (next: Filters) => voi
   const close = useCallback(() => setOpen(false), [])
   useDismiss(open, close, wrap)
   const changed = f.sort !== DEFAULT_SORT || anyReversed(f) || f.group !== 'none'
+  const named = f.sort !== DEFAULT_SORT
   return (
     <div ref={wrap} className="relative min-w-0 sm:hidden">
       <button
         type="button"
         aria-expanded={open}
         aria-haspopup="dialog"
-        // The label gives way on narrow phones, so the full name stays reachable.
-        title={f.sort === DEFAULT_SORT ? undefined : `Sorted by ${sortLabel(f.sort, f.types)}`}
+        // On the narrowest phones the sort's name has no room and the button is just the icon (lit while a sort or group
+        // is on), so the full name stays reachable here, and to screen readers through the hidden label.
+        title={named ? `Sorted by ${sortLabel(f.sort, f.types)}` : 'Group and sort'}
         onClick={() => setOpen((o) => !o)}
         className={clsx(
           'hit flex h-9 max-w-full min-w-0 items-center gap-1.5 rounded-lg border px-3 text-xs transition-colors',
+          named && 'max-[379px]:px-2.5',
           open || changed ? 'border-accent text-fg' : 'border-line text-muted hover:text-fg',
         )}
       >
         <ArrowDownUp className="size-3.5 shrink-0" aria-hidden="true" />
         {/* Names the sort when it isn't the default, so you can see what the list follows. */}
-        <span className="max-w-[7.5rem] min-w-0 truncate">{f.sort === DEFAULT_SORT ? 'Sort' : sortLabel(f.sort, f.types)}</span>
+        <span className={clsx('max-w-[7.5rem] min-w-0 truncate', named && 'max-[379px]:sr-only')}>
+          {named ? sortLabel(f.sort, f.types) : 'Sort'}
+        </span>
       </button>
       {open && (
         <div

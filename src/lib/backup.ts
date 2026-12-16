@@ -4,6 +4,8 @@
 // Left out on purpose: secrets and account links (Plex token, Seerr key, Steam link, calendar / share links,
 // push devices), alerts, and cached data (prices, availability), which are re-fetched.
 import { data as db } from './data'
+import { plainError } from './errors'
+import { functionError } from './titleSources'
 
 export const EXPORT_FORMAT = 'on-deck-export'
 export const EXPORT_VERSION = 1
@@ -273,8 +275,11 @@ export async function importExport(
       } else {
         const { fn, body } = add(it.title)
         const { data, error: e } = await db!.functions.invoke(fn, body)
-        if (e || !data?.title?.id) report.failed.push({ title: it.title.title, reason: 'couldn’t be fetched from its source' })
-        else titleIdByKey.set(refKey(it.title), data.title.id as string)
+        if (e || !data?.title?.id) {
+          // A server whose key for that source isn't set up says so ("Game search isn’t set up on this server yet").
+          const why = e ? plainError(await functionError(e), '') : ''
+          report.failed.push({ title: it.title.title, reason: why || 'couldn’t be fetched from its source' })
+        } else titleIdByKey.set(refKey(it.title), data.title.id as string)
       }
       opts.onProgress?.(++done, total)
     }

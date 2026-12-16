@@ -112,7 +112,9 @@ export function createSqliteData(db: DatabaseSync, userId: string): SqliteData {
   const insertRow = (table: string, row: Record<string, unknown>, orIgnore = false) => {
     const keys = Object.keys(row).filter((k) => row[k] !== undefined)
     const result = run(
-      `INSERT ${orIgnore ? 'OR IGNORE ' : ''}INTO ${table} (${columns(table, keys)}) VALUES (${marks(keys.length)})`,
+      // Only a duplicate is skipped: a value the table rejects (a bad status, say) must still fail, as it does hosted,
+      // where the import then lists the titles it couldn't add. `OR IGNORE` would drop those rows without a word.
+      `INSERT INTO ${table} (${columns(table, keys)}) VALUES (${marks(keys.length)})${orIgnore ? ' ON CONFLICT DO NOTHING' : ''}`,
       ...keys.map((k) => encode(table, k, row[k])),
     )
     return Number(result.changes)

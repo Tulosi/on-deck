@@ -190,5 +190,14 @@ or, with Docker: see `container/docker-compose.example.yml`.
 - **HTTPS and the service worker:** browsers only allow service workers on https or `localhost`. Over plain
   `http://<nas-ip>:8080` the app works but has no offline cache, home-screen install or push (the code skips the worker
   quietly). Put https in front (the nginx and Cloudflare route above) to get them. Say so in the README at Stage 6.
-- **Still to do:** the hosted-export to self-host-import round trip; an Owner "reset from the server" command for a
-  fully locked-out install; building and running the Docker image on the NAS.
+- **Hosted export → self-host import (tested):** `container/roundtrip.spec.ts` runs the app's real import and export
+  (`src/lib/backup.ts`) against the SQLite driver with a hosted-shaped backup: tracking fields, history, hand-picked
+  collections and settings arrive, export back out matches, a second import adds nothing, and a title whose source has
+  no key on the server is listed with "Game search isn't set up on this server yet" rather than a vague failure. The
+  new server needs its keys (the first-run admin guide) before an import can fetch titles. It found one driver bug:
+  the SQLite driver's `INSERT OR IGNORE` also dropped rows the table rejects (a bad priority, say) without any error;
+  it now skips only duplicates, as hosted does (contract test added).
+- **Locked out of a self-hosted server:** `docker exec on-deck ondeck users | reset <email> [--url <address>] | enable
+  <email>` (`container/cli.ts`, the `ondeck` command in the image). `reset` prints a one-hour, single-use link; the server
+  can stay up. Tested against a running container.
+- **Still to do:** building and running the Docker image on the NAS (Intel/AMD, not just this Mac's ARM).

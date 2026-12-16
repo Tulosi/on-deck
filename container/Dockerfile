@@ -22,6 +22,8 @@ COPY src/lib/data/types.ts ./src/lib/data/types.ts
 COPY --from=web /src/dist-selfhost ./web
 # Download the functions' npm packages now, so the container starts (and runs) without needing them fetched later.
 RUN deno cache container/server.ts supabase/functions/*/index.ts && mkdir -p /data && chown deno:deno /data
+# `docker exec on-deck ondeck users | reset <email> | enable <email>`: recovery from the server's shell (container/cli.ts).
+RUN printf '#!/bin/sh\nexec deno run --allow-read --allow-write=/data --allow-env --allow-sys /app/container/cli.ts "$@"\n' > /usr/local/bin/ondeck && chmod +x /usr/local/bin/ondeck
 VOLUME /data
 EXPOSE 8080
 USER deno

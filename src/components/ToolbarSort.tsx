@@ -173,6 +173,9 @@ export function SortButton({ f, set }: { f: Filters; set: (next: Filters) => voi
       <button
         type="button"
         aria-expanded={open}
+        aria-haspopup="dialog"
+        // The label gives way on narrow phones, so the full name stays reachable.
+        title={f.sort === DEFAULT_SORT ? undefined : `Sorted by ${sortLabel(f.sort, f.types)}`}
         onClick={() => setOpen((o) => !o)}
         className={clsx(
           'hit flex h-9 max-w-full min-w-0 items-center gap-1.5 rounded-lg border px-3 text-xs transition-colors',
@@ -184,7 +187,11 @@ export function SortButton({ f, set }: { f: Filters; set: (next: Filters) => voi
         <span className="max-w-[7.5rem] min-w-0 truncate">{f.sort === DEFAULT_SORT ? 'Sort' : sortLabel(f.sort, f.types)}</span>
       </button>
       {open && (
-        <div className="vt-chrome-filters pop-in origin-top fixed inset-x-3 top-28 z-40 max-h-[70vh] overflow-y-auto overscroll-contain rounded-xl border border-line bg-surface p-4 shadow-2xl shadow-black/40">
+        <div
+          role="dialog"
+          aria-label="Group and sort"
+          className="vt-chrome-filters pop-in origin-top fixed inset-x-3 top-28 z-40 max-h-[70vh] overflow-y-auto overscroll-contain rounded-xl border border-line bg-surface p-4 shadow-2xl shadow-black/40"
+        >
           <div className="mb-3 flex items-center justify-between">
             <p className="text-sm font-semibold text-fg">Group and sort</p>
             <button type="button" aria-label="Close" onClick={close} className="hit text-muted hover:text-fg">

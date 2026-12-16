@@ -38,7 +38,7 @@ export function TypeFilter({ value, onChange }: { value: MediaType | null; onCha
   return (
     <>
       {/* Phones, on every page that has it (Library included), so it looks the same everywhere. */}
-      <label className="relative flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-line px-3 text-xs text-fg focus-within:border-accent md:hidden">
+      <label className="hit relative flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-line px-3 text-xs text-fg focus-within:border-accent md:hidden">
         <ListFilter className="size-3.5 text-muted" aria-hidden="true" />
         <span>{value ? LABELS.type[value] : 'All'}</span>
         <ChevronDown className="size-3.5 text-muted" aria-hidden="true" />
@@ -118,7 +118,7 @@ export function TypesFilter({ value, onChange }: { value: MediaType[]; onChange:
           aria-expanded={open}
           aria-haspopup="true"
           onClick={() => setOpen((o) => !o)}
-          className="flex h-9 max-w-full min-w-0 items-center gap-1.5 rounded-lg border border-line px-3 text-xs text-fg aria-expanded:border-accent"
+          className="hit flex h-9 max-w-full min-w-0 items-center gap-1.5 rounded-lg border border-line px-3 text-xs text-fg aria-expanded:border-accent"
         >
           {/* Same size and shape as the buttons beside it (Pick, Poster info), so the row reads as one set. */}
           <ListFilter className="size-3.5 shrink-0 text-muted" aria-hidden="true" />

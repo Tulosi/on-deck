@@ -438,6 +438,7 @@ export function FiltersButton({ f, set }: { f: Filters; set: (next: Filters) => 
       <button
         type="button"
         aria-expanded={open}
+        aria-haspopup="dialog"
         onClick={() => setOpen((o) => !o)}
         className={clsx(
           'hit flex h-9 items-center gap-1.5 rounded-lg border px-3 text-xs transition-colors sm:h-7 sm:rounded-md sm:px-2.5',
@@ -453,6 +454,8 @@ export function FiltersButton({ f, set }: { f: Filters; set: (next: Filters) => 
       </button>
       {open && (
         <div
+          role="dialog"
+          aria-label="Filters"
           className="vt-chrome-filters pop-in origin-top fixed inset-x-3 top-28 z-40 max-h-[70vh] overflow-y-auto overscroll-contain rounded-xl sm:origin-top-left border border-line bg-surface p-4 shadow-2xl shadow-black/40 sm:absolute sm:inset-x-auto sm:top-9 sm:left-(--shift) sm:w-[32rem]"
           style={{ '--shift': `${shift}px` } as CSSProperties}
         >

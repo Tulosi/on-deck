@@ -111,7 +111,8 @@ export function TypesFilter({ value, onChange }: { value: MediaType[]; onChange:
     )
   return (
     <>
-      <div ref={box} className="relative min-w-0 md:hidden">
+      {/* Never squeezed: the other buttons in the row give way first (Sort's label truncates). */}
+      <div ref={box} className="relative shrink-0 md:hidden">
         <button
           type="button"
           aria-expanded={open}

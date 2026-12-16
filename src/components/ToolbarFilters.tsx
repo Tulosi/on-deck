@@ -445,7 +445,8 @@ export function FiltersButton({ f, set }: { f: Filters; set: (next: Filters) => 
         )}
       >
         <SlidersHorizontal className="size-3.5" />
-        Filters
+        {/* Phones: just the icon and its count (the row also holds Sort); the name stays for screen readers. */}
+        <span className="max-sm:sr-only">Filters</span>
         {count > 0 && (
           <span className="grid min-w-4 place-items-center rounded-full bg-accent px-1 font-mono text-[11px] text-accent-fg">{count}</span>
         )}

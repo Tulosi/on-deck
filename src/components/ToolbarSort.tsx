@@ -169,19 +169,19 @@ export function SortButton({ f, set }: { f: Filters; set: (next: Filters) => voi
   useDismiss(open, close, wrap)
   const changed = f.sort !== DEFAULT_SORT || anyReversed(f) || f.group !== 'none'
   return (
-    <div ref={wrap} className="relative sm:hidden">
+    <div ref={wrap} className="relative min-w-0 sm:hidden">
       <button
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
         className={clsx(
-          'hit flex h-9 items-center gap-1.5 rounded-lg border px-3 text-xs transition-colors',
+          'hit flex h-9 max-w-full min-w-0 items-center gap-1.5 rounded-lg border px-3 text-xs transition-colors',
           open || changed ? 'border-accent text-fg' : 'border-line text-muted hover:text-fg',
         )}
       >
         <ArrowDownUp className="size-3.5 shrink-0" aria-hidden="true" />
         {/* Names the sort when it isn't the default, so you can see what the list follows. */}
-        <span className="max-w-[7.5rem] truncate">{f.sort === DEFAULT_SORT ? 'Sort' : `Sort: ${sortLabel(f.sort, f.types)}`}</span>
+        <span className="max-w-[7.5rem] min-w-0 truncate">{f.sort === DEFAULT_SORT ? 'Sort' : sortLabel(f.sort, f.types)}</span>
       </button>
       {open && (
         <div className="vt-chrome-filters pop-in origin-top fixed inset-x-3 top-28 z-40 max-h-[70vh] overflow-y-auto overscroll-contain rounded-xl border border-line bg-surface p-4 shadow-2xl shadow-black/40">

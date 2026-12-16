@@ -21,14 +21,29 @@ if (!GGDEALS_API_KEY) {
 
 const num = (v) => (v != null && v !== '' && Number.isFinite(Number(v)) ? Number(v) : null)
 
+/** One gg.deals request, tried up to 3 times on network errors, timeouts and 5xx; a 4xx (bad key etc.) fails at once. */
+async function fetchRetry(url, country) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const res = await fetch(url, { signal: AbortSignal.timeout(20000) })
+      if (res.ok) return res
+      if (res.status < 500) throw Object.assign(new Error(`gg.deals ${res.status} for ${country}`), { final: true })
+      throw new Error(`gg.deals ${res.status} for ${country}`)
+    } catch (err) {
+      if (err.final || attempt >= 3) throw err
+      console.log(`gg.deals request failed (attempt ${attempt}), retrying: ${err.cause?.code ?? err.message}`)
+      await new Promise((r) => setTimeout(r, attempt * 3000))
+    }
+  }
+}
+
 /** gg.deals prices for up to 100 Steam app ids in one region → Map(appId → key-shop info). */
 async function ggdeals(appIds, country) {
   const out = new Map()
   for (let i = 0; i < appIds.length; i += 100) {
     const ids = appIds.slice(i, i + 100)
     const url = `https://api.gg.deals/v1/prices/by-steam-app-id/?ids=${ids.join(',')}&key=${GGDEALS_API_KEY}&region=${country.toLowerCase()}`
-    const res = await fetch(url, { signal: AbortSignal.timeout(20000) })
-    if (!res.ok) throw new Error(`gg.deals ${res.status} for ${country}`)
+    const res = await fetchRetry(url, country)
     const body = await res.json()
     for (const [appId, v] of Object.entries(body.data ?? {})) {
       if (!v) continue

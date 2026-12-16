@@ -7,6 +7,7 @@ export type Permission =
   | 'services' // see and change the service keys
   | 'email' // see and change the email settings
   | 'jobs' // see the background jobs
+  | 'updates' // see whether a newer On Deck is out, and turn the check off (self-hosted)
   | 'people.view' // see who has an account and pending invites
   | 'people.invite' // invite, add directly, cancel invites
   | 'people.reset' // make password reset links
@@ -21,6 +22,7 @@ const GRANTS: Record<Role, readonly Permission[]> = {
     'services',
     'email',
     'jobs',
+    'updates',
     'people.view',
     'people.invite',
     'people.reset',
@@ -34,6 +36,7 @@ const GRANTS: Record<Role, readonly Permission[]> = {
     'services',
     'email',
     'jobs',
+    'updates',
     'people.view',
     'people.invite',
     'people.reset',

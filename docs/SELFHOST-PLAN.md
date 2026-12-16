@@ -217,4 +217,18 @@ or, with Docker: see `container/docker-compose.example.yml`.
   given it: `docker build -f container/Dockerfile --build-arg ONDECK_BUILD=0.$(git rev-list --count HEAD) --build-arg
   ONDECK_BUILD_DATE=$(git log -1 --format=%cs) --build-arg ONDECK_SHA=$(git rev-parse --short HEAD) -t on-deck .`;
   without them it says "dev". Stage 6's release build will pass these.
+- **Release workflow (written, not yet run):** `.github/workflows/release.yml`. Pushing a tag like `v1.0.0` (it must be on
+  `main`) runs the checks (format, lint, app tests, typecheck, container tests), builds the image for `linux/amd64` and
+  `linux/arm64`, publishes `ghcr.io/tulosi/on-deck` as `1.0.0`, `1.0` and `latest` (a tag with a suffix such as
+  `v1.0.0-rc1` is a pre-release with only its own tag), and creates the GitHub Release with generated notes and the upgrade
+  command. The tag's version also becomes the build shown in Settings. The Intel/AMD image was built and started under
+  emulation on the ARM Mac (sign-up, data API and the `ondeck` command all answered), which is not the same as the NAS.
+  Before the first release: make the package public once (repo → Packages → on-deck → settings → visibility). 
+- **Update check (built):** once a day (and on "Check now") the server asks GitHub's latest-release address for the newest
+  release (`supabase/functions/_shared/updates.ts`; the scheduler job `updates`). The request is a plain GET carrying nothing
+  about the install. Admin (owner and admin, self-hosted only) shows "On Deck 1.3.0 is available" with the release notes,
+  the `docker pull` and Compose commands to copy, and a "Stop checking" switch; a release whose notes contain
+  `[image-only]` says it must be installed by pulling the image. A development build (`ONDECK_VERSION` not a version)
+  doesn't compare. `ONDECK_RELEASES_URL` points the check somewhere else (used to test it). It only tells: nothing installs
+  itself. Not built from the "At 1.0" plan: the signed in-app "Update now" bundle.
 - **Still to do:** building and running the Docker image on the NAS (Intel/AMD, not just this Mac's ARM).

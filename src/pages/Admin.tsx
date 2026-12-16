@@ -10,6 +10,8 @@ import { AdminServices } from '../components/AdminServices'
 import { AdminPeople } from '../components/AdminPeople'
 import { AdminEmail } from '../components/AdminEmail'
 import { SetupBanner } from './AdminSetup'
+import { AdminUpdates } from '../components/AdminUpdates'
+import { isSelfHosted } from '../lib/supabase'
 
 const LABEL: Record<AdminTab, string> = { services: 'Services', users: 'Users', email: 'Email' }
 
@@ -62,6 +64,7 @@ export function Admin() {
         <p className="mt-1 text-sm text-muted">Running this On Deck, as its {ROLE_NAMES[role]}. Your own account is in Settings.</p>
       </div>
       {tabs.includes('services') && <SetupBanner />}
+      {tabs.includes('services') && isSelfHosted && <AdminUpdates />}
       {tabs.length > 1 && (
         <div
           role="tablist"

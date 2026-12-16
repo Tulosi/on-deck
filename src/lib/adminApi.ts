@@ -51,6 +51,32 @@ export function useRefreshServices() {
   return useCallback(() => queryClient.invalidateQueries({ queryKey: ['admin', 'services', id] }), [queryClient, id])
 }
 
+// ─── Updates (self-hosted only) ─────────────────────────────────────────────
+
+export interface UpdateInfo {
+  /** False on the hosted site, which has no update check. */
+  supported: boolean
+  enabled: boolean
+  /** The running version; null for a development build, which can't be compared. */
+  current: string | null
+  latest: { version: string; name: string; notes: string; url: string; publishedAt: string | null; imageOnly: boolean } | null
+  available: boolean
+  checkedAt: string | null
+  error: string | null
+  pull: string | null
+  compose: string
+}
+
+export function useUpdates(enabled: boolean) {
+  const { user } = useAuth()
+  return useQuery({
+    queryKey: ['admin', 'updates', user?.id],
+    enabled: enabled && !!user && !!backend,
+    staleTime: 5 * 60_000,
+    queryFn: () => adminCall<UpdateInfo>('updates.get'),
+  })
+}
+
 // ─── People ────────────────────────────────────────────────────────────────
 
 export type PersonRole = 'owner' | 'admin' | 'people_manager' | 'member'

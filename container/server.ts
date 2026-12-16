@@ -18,6 +18,7 @@ import { setStore } from '../supabase/functions/_shared/store.ts'
 import { createSqliteStore } from './functionStore.ts'
 import { createScheduler } from './scheduler.ts'
 import { refreshKeyshop } from './keyshop.ts'
+import { checkNow, currentVersion, readState } from '../supabase/functions/_shared/updates.ts'
 import { keyOrNull } from '../supabase/functions/_shared/keys.ts'
 
 const here = new URL('.', import.meta.url)
@@ -86,6 +87,16 @@ if (import.meta.main) {
               })
               if (!res.ok) throw new Error(`daily answered ${res.status}`)
               return (await res.json().catch(() => ({}))) as Record<string, unknown>
+            },
+          },
+          {
+            name: 'updates',
+            everyMs: 24 * 3_600_000,
+            async run() {
+              if (!currentVersion() || !(await readState()).enabled) return null
+              const state = await checkNow(null)
+              if (state.error) throw new Error(state.error)
+              return { latest: state.latest?.version ?? null }
             },
           },
           {

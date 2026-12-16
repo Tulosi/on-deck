@@ -104,7 +104,7 @@ export interface ServerStore {
   appSecrets: { list(): Promise<{ name: string; ciphertext: string; iv: string }[]> }
   settings: {
     get(key: string): Promise<unknown | null>
-    set(key: string, value: unknown, by: string): Promise<void>
+    set(key: string, value: unknown, by: string | null): Promise<void>
   }
   accounts: {
     /** Everyone with an account. Throws on failure. */

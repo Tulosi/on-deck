@@ -6,6 +6,7 @@
 //   { action: 'services.test', service } → { state, message }
 //   { action: 'services.save', service, values: { KEY_NAME: value } } → { saved, state, message }
 //   { action: 'services.clear', service } → { cleared }
+//   { action: 'updates.get' | 'updates.check' | 'updates.set', enabled } → is a newer On Deck out (self-hosted only)
 //   People (see people.ts): people.list, people.invite, people.inviteLink, people.cancelInvite, people.add,
 //   people.resetLink, people.disable, people.enable, people.remove, people.setRole, people.transferOwnership,
 //   signup.set
@@ -16,6 +17,7 @@ import { canEncrypt, encrypt } from '../_shared/admin/crypto.ts'
 import { checkService, formatProblem, saveable, serviceById, SERVICES, type ServiceDef } from '../_shared/admin/services.ts'
 import { forgetKeys, keyOrNull, keySource, type KeyName } from '../_shared/keys.ts'
 import * as people from './people.ts'
+import * as updates from '../_shared/updates.ts'
 
 // deno-lint-ignore no-explicit-any
 type Json = Record<string, any>
@@ -154,6 +156,22 @@ serve(async (req) => {
     case 'services.clear':
       need(role, 'services')
       return json(await clear(serviceOf(body)))
+  }
+
+  switch (body?.action) {
+    case 'updates.get':
+      need(role, 'updates')
+      return json(await updates.describe())
+    case 'updates.check':
+      need(role, 'updates')
+      if (!updates.supported()) throw new HttpError(400, 'not_supported')
+      await updates.checkNow(user.id)
+      return json(await updates.describe())
+    case 'updates.set':
+      need(role, 'updates')
+      if (!updates.supported()) throw new HttpError(400, 'not_supported')
+      await updates.setEnabled(body.enabled !== false, user.id)
+      return json(await updates.describe())
   }
 
   const actor = { id: user.id, role }

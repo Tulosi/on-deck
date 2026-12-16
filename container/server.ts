@@ -18,7 +18,9 @@ import { setStore } from '../supabase/functions/_shared/store.ts'
 import { createSqliteStore } from './functionStore.ts'
 import { createScheduler } from './scheduler.ts'
 import { refreshKeyshop } from './keyshop.ts'
-import { checkNow, currentVersion, readState } from '../supabase/functions/_shared/updates.ts'
+import { checkNow, currentVersion, readState, setUpdater } from '../supabase/functions/_shared/updates.ts'
+import { createUpdater } from './updater.ts'
+import { RESTART_CODE } from './updateState.ts'
 import { keyOrNull } from '../supabase/functions/_shared/keys.ts'
 
 const here = new URL('.', import.meta.url)
@@ -138,12 +140,18 @@ if (import.meta.main) {
     },
   )
 
-  const stop = () =>
+  const shutdown = (code: number) =>
     void server.shutdown().then(() => {
       scheduler?.stop()
       database.close()
-      Deno.exit(0)
+      Deno.exit(code)
     })
+  const stop = () => shutdown(0)
+  // "Update now" and "Roll back" ask for a restart with code 75; the launcher starts whichever code is now active.
+  // Only under the launcher (the container's CMD): a bare `deno run server.ts` has nothing to restart it.
+  if (Deno.env.get('ONDECK_LAUNCHER') === '1') {
+    setUpdater(createUpdater({ db: database, dataDir: DATA_DIR, restart: () => void setTimeout(() => shutdown(RESTART_CODE), 800) }))
+  }
   Deno.addSignalListener('SIGTERM', stop)
   Deno.addSignalListener('SIGINT', stop)
   await server.finished

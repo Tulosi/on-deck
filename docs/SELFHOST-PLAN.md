@@ -232,3 +232,22 @@ or, with Docker: see `container/docker-compose.example.yml`.
   doesn't compare. `ONDECK_RELEASES_URL` points the check somewhere else (used to test it). It only tells: nothing installs
   itself. Not built from the "At 1.0" plan: the signed in-app "Update now" bundle.
 - **Still to do:** building and running the Docker image on the NAS (Intel/AMD, not just this Mac's ARM).
+
+
+## Signed "Update now" (built, not yet released)
+
+Admin → Services shows **Update now** when a newer release carries a signed bundle and the install can take it. Everything below was exercised in a throwaway container with a test key and a local release feed; **a real GitHub release and the real signing secret have not been tried.**
+
+- **Trust.** A bundle (container/, supabase/functions, types.ts, built web) is gzip-of-JSON, with a manifest `{version, minImage, deno, sha256, size, built}` signed with Ed25519. The public key is `container/update-key.pub` in the image (read-only to the server). The launcher re-verifies signature, size and hash on **every start**, so a file planted in `/data` is never run.
+- **Launcher** (`container/launcher.ts`, the image CMD, never itself updated): starts the server from the image or the active bundle, restarts on exit 75, forwards SIGTERM. After an update the new server must answer `/healthz` with its version within 90 s, else the launcher goes back and restores `pre-<version>.sqlite`. Three quick crashes drop the bundle for the image's code. A newer image always beats an older bundle; a `dev` image never uses bundles.
+- **Image-only** releases (`[image-only]` in the notes, a major bump, a different Deno, or a `minImage` above the image) show the pull command instead.
+- **Roll back** returns to the previous version without restoring the database; if the old code can't use the newer database it stays on the new one and says so.
+- **Hosted** never loads any of this (`updates.apply/rollback` refuse without `FUNCTIONS_BASE_URL`).
+
+### To switch it on (owner, once)
+
+1. `deno run --allow-read --allow-write scripts/make-update-key.ts` (writes the private key to a 0600 file and the public key to `container/update-key.pub`).
+2. Commit the public key. `gh secret set UPDATE_SIGNING_KEY < ondeck-update-signing.key`, keep a copy in a password manager, delete the file.
+3. Tag a release; the workflow signs and attaches `ondeck-<v>.{bundle.gz,manifest.json,manifest.sig}`. Without the secret the release still goes out with only the pull command.
+
+Losing the key means a new pair and one new image for everyone. No SMTP/email: invites and resets are copy-a-link and `ondeck reset`.

@@ -65,6 +65,13 @@ export interface UpdateInfo {
   error: string | null
   pull: string | null
   compose: string
+  /** The in-app update can be used for this release. */
+  canApply: boolean
+  /** Why it can't, when a release is out. */
+  applyNote: string | null
+  /** The version "Roll back" would go to (the image's own when it is the image); null when there's nowhere to go. */
+  rollbackTo: string | null
+  lastResult: { at: string; ok: boolean; version: string | null; message: string } | null
 }
 
 export function useUpdates(enabled: boolean) {

@@ -90,10 +90,48 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-  release:
-    needs: image
+  # The signed app bundle behind Admin's "Update now". Needs the repo secret UPDATE_SIGNING_KEY (scripts/make-update-key.ts);
+  # without it the release still goes out, just without the in-app update.
+  bundle:
+    needs: check
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - run: npm ci
+      - id: v
+        run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+      - name: Build the self-host app
+        run: npm run build:selfhost
+        env:
+          ONDECK_BUILD: ${{ steps.v.outputs.version }}
+      - name: Make and sign the bundle
+        run: deno run --allow-read --allow-write --allow-env scripts/build-bundle.ts "${{ steps.v.outputs.version }}" bundle-out
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bundle
+          path: bundle-out
+          if-no-files-found: ignore
+
+  release:
+    needs: [image, bundle]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: bundle
+          path: bundle-out
       - name: GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -102,5 +140,6 @@ jobs:
         run: |
           pre=""; case "$TAG" in *-*) pre="--prerelease" ;; esac
           # The notes you type come first, then GitHub's list of what changed since the last release.
-          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "On Deck ${TAG#v}" --generate-notes $pre \
+          files=""; [ -d bundle-out ] && files=$(ls bundle-out/* 2>/dev/null | tr '\n' ' ')
+          gh release create "$TAG" $files --repo "$GITHUB_REPOSITORY" --title "On Deck ${TAG#v}" --generate-notes $pre \
             --notes "Upgrade a self-hosted server: \`docker pull ${IMAGE,,}\`, then recreate the container. Your data volume keeps everything."

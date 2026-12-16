@@ -6,7 +6,7 @@
 //   { action: 'services.test', service } → { state, message }
 //   { action: 'services.save', service, values: { KEY_NAME: value } } → { saved, state, message }
 //   { action: 'services.clear', service } → { cleared }
-//   { action: 'updates.get' | 'updates.check' | 'updates.set', enabled } → is a newer On Deck out (self-hosted only)
+//   { action: 'updates.get' | 'updates.check' | 'updates.set' | 'updates.apply' | 'updates.rollback', enabled } → is a newer On Deck out (self-hosted only)
 //   People (see people.ts): people.list, people.invite, people.inviteLink, people.cancelInvite, people.add,
 //   people.resetLink, people.disable, people.enable, people.remove, people.setRole, people.transferOwnership,
 //   signup.set
@@ -167,6 +167,16 @@ serve(async (req) => {
       if (!updates.supported()) throw new HttpError(400, 'not_supported')
       await updates.checkNow(user.id)
       return json(await updates.describe())
+    case 'updates.apply':
+    case 'updates.rollback': {
+      need(role, 'updates')
+      const u = updates.getUpdater()
+      if (!u || !updates.supported()) throw new HttpError(400, 'not_supported')
+      if (body.action === 'updates.rollback') return json(await u.rollback())
+      const latest = (await updates.readState()).latest
+      if (!latest) throw new HttpError(400, 'Check for updates first.')
+      return json(await u.apply(latest))
+    }
     case 'updates.set':
       need(role, 'updates')
       if (!updates.supported()) throw new HttpError(400, 'not_supported')

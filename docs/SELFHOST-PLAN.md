@@ -183,5 +183,12 @@ or, with Docker: see `container/docker-compose.example.yml`.
   self-host build with no Supabase configured.
 - **Mirror:** hosted sign-in is untouched (Supabase Auth). The only shared code that changed is `_shared/http.ts`
   (an unused-on-hosted hook) and the Login page (first-run and admin-reset wording only appear when the driver says so).
+- **First run order (tested in the built image, Dec 2026):** after "Create the owner account" the owner lands on the admin
+  guide (`/admin/setup?first=1`: the outside-service keys, then who can join), and its Done step hands on to their own
+  library guide (`/welcome`). Leaving early does the same. Hosted never takes this path (its owner already set up). There
+  is no built-in TMDB key on a self-hosted install, so Movies and TV is a key to add like the others.
+- **HTTPS and the service worker:** browsers only allow service workers on https or `localhost`. Over plain
+  `http://<nas-ip>:8080` the app works but has no offline cache, home-screen install or push (the code skips the worker
+  quietly). Put https in front (the nginx and Cloudflare route above) to get them. Say so in the README at Stage 6.
 - **Still to do:** the hosted-export to self-host-import round trip; an Owner "reset from the server" command for a
   fully locked-out install; building and running the Docker image on the NAS.

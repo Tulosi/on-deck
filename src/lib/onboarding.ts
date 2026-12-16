@@ -6,6 +6,9 @@ import type { MediaType } from '../types'
 import { useAuth } from './auth'
 import { data } from './data'
 import { useItems } from './library'
+import { useRole } from './roles'
+import { readSetupProgress } from './setupSteps'
+import { isSelfHosted } from './supabase'
 import { useMustChangePassword } from '../components/NewPasswordGate'
 
 export type GuideStep = 'types' | 'watch' | 'library' | 'picks' | 'notify' | 'done'
@@ -112,6 +115,7 @@ export function useOnboardingRedirect() {
   const { data: progress } = useOnboarding()
   const { data: mustChange } = useMustChangePassword()
   const { allItems, isSample, isLoading, error, fresh } = useItems()
+  const { role, loading: roleLoading } = useRole()
   // Once per account per visit (signing in as someone else in the same tab counts again).
   const done = useRef<string | null>(null)
   useEffect(() => {
@@ -120,7 +124,14 @@ export function useOnboardingRedirect() {
     if (error || !fresh) return
     if (NO_REDIRECT.includes(pathname) || pathname.startsWith('/join/')) return
     if (allItems.length > 0) return
+    // A new self-hosted install's owner sets up the server's keys first (once), then their own library.
+    if (isSelfHosted && (roleLoading || (role === 'owner' && !readSetupProgress().finishedAt))) {
+      if (roleLoading) return
+      done.current = user.id
+      navigate('/admin/setup?first=1', { replace: true })
+      return
+    }
     done.current = user.id
     navigate('/welcome', { replace: true })
-  }, [user, isSample, isLoading, error, fresh, progress, mustChange, pathname, allItems.length, navigate])
+  }, [user, isSample, isLoading, error, fresh, progress, mustChange, pathname, allItems.length, navigate, role, roleLoading])
 }

@@ -43,6 +43,8 @@ export function AdminSetup() {
 
   const asked = params.get('step')
   const fromServices = params.get('from') === 'services'
+  // A new self-hosted install: this guide comes first, then the owner's own library guide.
+  const firstRun = params.get('first') === '1'
   const step = setupStepById(asked)
   const at: Place = step ? step.id : asked === 'done' || asked === 'join' ? asked : 'welcome'
 
@@ -65,7 +67,7 @@ export function AdminSetup() {
     setProgress(p)
     writeSetupProgress(p)
   }
-  const go = (to: Place) => setParams(to === 'welcome' ? {} : { step: to })
+  const go = (to: Place) => setParams({ ...(to === 'welcome' ? {} : { step: to }), ...(firstRun ? { first: '1' } : {}) })
   const backToServices = () => navigate('/admin?tab=services')
   const index = step ? SETUP_STEPS.indexOf(step) : -1
   const next = () => {
@@ -77,6 +79,8 @@ export function AdminSetup() {
     if (!progress.skipped.includes(id)) save({ ...progress, skipped: [...progress.skipped, id] })
     next()
   }
+  // Where leaving the guide goes: the personal guide on a first run, else Admin.
+  const leaveTo = firstRun ? '/welcome' : '/admin'
   const finish = (to: string) => {
     save({ ...progress, finishedAt: new Date().toISOString() })
     navigate(to)
@@ -86,8 +90,12 @@ export function AdminSetup() {
     <div className="mx-auto w-full max-w-4xl md:mt-6">
       <div className="mb-6 flex items-center justify-between gap-4">
         <p className="text-sm text-muted">{fromServices ? 'Admin → Services' : 'Setting up On Deck'}</p>
-        <Link to={fromServices ? '/admin?tab=services' : '/admin'} className="hit text-sm text-muted hover:text-fg">
-          {fromServices ? 'Back to Services' : 'Leave setup'}
+        <Link
+          to={fromServices ? '/admin?tab=services' : leaveTo}
+          onClick={firstRun ? () => save({ ...progress, finishedAt: new Date().toISOString() }) : undefined}
+          className="hit text-sm text-muted hover:text-fg"
+        >
+          {fromServices ? 'Back to Services' : firstRun ? 'Skip to your library setup' : 'Leave setup'}
         </Link>
       </div>
 
@@ -114,13 +122,14 @@ export function AdminSetup() {
             <Welcome
               heading={heading}
               done={SETUP_STEPS.filter((s) => isSetUp(byId.get(s.id))).length}
+              moviesReady={isSetUp(byId.get('tmdb'))}
               onStart={() => go(SETUP_STEPS[0].id)}
-              onLater={() => navigate('/admin')}
+              onLater={() => finish(leaveTo)}
             />
           ) : at === 'join' ? (
             <JoinStep heading={heading} onBack={() => go(SETUP_STEPS[SETUP_STEPS.length - 1].id)} onNext={() => go('done')} />
           ) : at === 'done' ? (
-            <Done heading={heading} byId={byId} onFinish={finish} />
+            <Done heading={heading} byId={byId} onFinish={finish} firstRun={firstRun} />
           ) : (
             step && (
               <ServiceStep
@@ -189,11 +198,13 @@ function Rail({
 function Welcome({
   heading,
   done,
+  moviesReady,
   onStart,
   onLater,
 }: {
   heading: RefObject<HTMLHeadingElement | null>
   done: number
+  moviesReady: boolean
   onStart: () => void
   onLater: () => void
 }) {
@@ -212,9 +223,12 @@ function Welcome({
         ) : (
           <>
             <p className="text-pretty text-muted">
-              Movies and TV work already. Games, books, scores and prices come from free outside services, and each needs a key from that
-              service. About {Math.max(5, Math.round(((SETUP_STEPS.length - done) / SETUP_STEPS.length) * 20))} minutes for the rest, and
-              you can stop at any point.
+              {moviesReady
+                ? 'Movies and TV work already. Games, books, scores and prices come'
+                : 'Movies, TV, games, books, scores and prices come'}{' '}
+              from free outside services, and each needs a key from that service. About{' '}
+              {Math.max(5, Math.round(((SETUP_STEPS.length - done) / SETUP_STEPS.length) * 20))} minutes for the rest, and you can stop at
+              any point.
             </p>
             <p className="text-sm text-faint">
               {done === 0 ? 'Nothing is set up yet.' : `${done} of ${SETUP_STEPS.length} are set up already; the guide shows each as done.`}{' '}
@@ -412,10 +426,12 @@ function Done({
   heading,
   byId,
   onFinish,
+  firstRun,
 }: {
   heading: RefObject<HTMLHeadingElement | null>
   byId: Map<string, AdminService>
   onFinish: (to: string) => void
+  firstRun: boolean
 }) {
   const working = SETUP_STEPS.filter((s) => isSetUp(byId.get(s.id)))
   const missing = SETUP_STEPS.filter((s) => !isSetUp(byId.get(s.id)))
@@ -449,15 +465,18 @@ function Done({
           <ul className="space-y-2">
             {missing.map((s) => (
               <li key={s.id} className="text-sm">
-                <span className="text-fg">{s.title}:</span> <span className="text-muted">{s.without}</span>
+                <span className="text-fg">{s.title}:</span>{' '}
+                <span className="text-muted">
+                  {s.id === 'tmdb' && byId.get('tmdb')?.source === 'none' ? 'Movie and TV search stays off.' : s.without}
+                </span>
               </li>
             ))}
           </ul>
         </section>
       )}
       <div className="flex flex-wrap gap-2">
-        <button type="button" onClick={() => onFinish('/')} className={primaryButtonClass}>
-          Go to On Deck
+        <button type="button" onClick={() => onFinish(firstRun ? '/welcome' : '/')} className={primaryButtonClass}>
+          {firstRun ? 'Next: set up your library' : 'Go to On Deck'}
         </button>
         <button type="button" onClick={() => onFinish('/admin?tab=services')} className={buttonClass}>
           Open Services

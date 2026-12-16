@@ -125,9 +125,12 @@ export async function refreshPricesBatch(
 export async function refreshTitle(sourceKey: string): Promise<void> {
   if (!backend) return
   const [mediaType, source, id] = sourceKey.split(':')
+  const fn = source === 'igdb' || source === 'steam' ? 'igdb' : source === 'hardcover' ? 'hardcover' : 'tmdb'
+  // A source with no key on this server answers "not set up" every time; ask it once a session, not once per title.
+  if (notSetUp.has(fn)) return
   await backend.functions
     .invoke(
-      source === 'igdb' || source === 'steam' ? 'igdb' : source === 'hardcover' ? 'hardcover' : 'tmdb',
+      fn,
       source === 'igdb'
         ? { action: 'add', igdbId: Number(id) }
         : source === 'steam'
@@ -136,5 +139,10 @@ export async function refreshTitle(sourceKey: string): Promise<void> {
             ? { action: 'add', hardcoverId: Number(id) }
             : { action: 'add', tmdbId: Number(id), mediaType },
     )
-    .catch(() => undefined)
+    .catch(async (err) => {
+      if (/^not_set_up_/.test((await functionError(err)).message)) notSetUp.add(fn)
+    })
 }
+
+/** Title sources that said they have no key on this server (reset by a page reload). */
+const notSetUp = new Set<string>()

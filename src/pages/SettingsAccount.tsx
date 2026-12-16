@@ -93,7 +93,7 @@ function PasswordChange({ email }: { email: string }) {
       }
       const problem = await passwordProblem(next, [email])
       if (problem) return fail('next', problem)
-      await backend.auth.setPassword(next)
+      await backend.auth.setPassword(next, current)
       await passwordChosen(queryClient)
       close()
       setNote({ ok: true, text: 'Password changed. Use the new one next time you sign in.' })

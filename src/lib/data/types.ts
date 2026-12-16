@@ -237,7 +237,8 @@ export interface AuthStore {
   /** Signs in; throws (with the server's `code`, e.g. 'invalid_credentials') when it fails. */
   signIn(email: string, password: string): Promise<{ userId: string; weakPasswordReasons: string[] }>
   /** Changes the signed-in person's password; throws when it fails. */
-  setPassword(password: string): Promise<void>
+  /** `current` is the password in use now; a self-hosted server asks for it unless the person just signed in. */
+  setPassword(password: string, current?: string): Promise<void>
   signOut(): Promise<void>
   /** Emails a password-reset link. */
   requestPasswordReset(email: string, redirectTo: string): Promise<void>

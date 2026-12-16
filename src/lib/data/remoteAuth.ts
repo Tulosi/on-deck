@@ -61,8 +61,8 @@ export function createRemoteAuth(opts: RemoteAuthOptions = {}): AuthStore & { no
       await refresh('SIGNED_IN')
       return { userId: r.userId, weakPasswordReasons: r.weakPasswordReasons ?? [] }
     },
-    async setPassword(password) {
-      await call('password', { password })
+    async setPassword(password, current) {
+      await call('password', { password, current })
     },
     async signOut() {
       await call('signout').catch(() => undefined)

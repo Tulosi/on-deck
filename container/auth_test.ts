@@ -157,3 +157,24 @@ Deno.test('the cookie is Secure behind https; unknown calls and GETs are refused
   assertEquals((await auth.handle(new Request('http://deck.test/api/auth/status')))!.status, 405)
   assertEquals(await auth.handle(new Request('http://deck.test/api/data', { method: 'POST' })), null)
 })
+
+Deno.test(
+  'an older sign-in has to give the current password to change it; a new one, or one told to choose a new password, does not',
+  async () => {
+    const { db, auth, call, cookieOf } = await setup()
+    const id = await auth.createAccount({ email: 'a@x.com', password: PW })
+    const cookie = cookieOf((await call('signin', { email: 'a@x.com', password: PW })).res)
+    const NEW = 'another long phrase 99'
+    // Just signed in: no current password needed.
+    assertEquals((await call('password', { password: NEW }, { cookie })).res.status, 200)
+    // The same sign-in an hour later: it must prove the current password.
+    db.exec("UPDATE sessions SET created_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-1 hour')")
+    const again = 'a third long phrase 77'
+    assertEquals((await call('password', { password: again }, { cookie })).res.status, 400)
+    assertEquals((await call('password', { password: again, current: 'wrong wrong wrong' }, { cookie })).res.status, 400)
+    assertEquals((await call('password', { password: again, current: NEW }, { cookie })).res.status, 200)
+    // Told to choose a new password (an admin set it): the old sign-in may.
+    db.prepare('UPDATE profiles SET must_change_password = 1 WHERE user_id = ?').run(id)
+    assertEquals((await call('password', { password: 'a fourth long phrase 55' }, { cookie })).res.status, 200)
+  },
+)

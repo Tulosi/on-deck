@@ -8,7 +8,12 @@ WORKDIR /src
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
-RUN npm run build:selfhost
+# The build number, date and commit shown in Settings (there is no git history in here). The release build passes them;
+# a plain build shows no number.
+ARG ONDECK_BUILD=
+ARG ONDECK_BUILD_DATE=
+ARG ONDECK_SHA=
+RUN ONDECK_BUILD=$ONDECK_BUILD ONDECK_BUILD_DATE=$ONDECK_BUILD_DATE ONDECK_SHA=$ONDECK_SHA npm run build:selfhost
 
 # 2. The server: Deno, the Edge Function sources, and the built app.
 FROM denoland/deno:2.9.8

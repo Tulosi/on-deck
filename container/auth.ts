@@ -12,7 +12,9 @@ import type { DatabaseSync } from 'node:sqlite'
 import { cleanEmail, hashToken, newToken, passwordProblem } from '../supabase/functions/_shared/admin/invites.ts'
 import { callerOf, tooMany } from '../supabase/functions/_shared/rateLimit.ts'
 
-export const COOKIE = 'ondeck_session'
+export /** How long after signing in a password change doesn't ask for the current password again. */
+const RECENT_SIGN_IN_MS = 10 * 60_000
+const COOKIE = 'ondeck_session'
 const SESSION_DAYS = 30
 const RESET_MINUTES = 60
 const ITERATIONS = 600_000
@@ -264,9 +266,21 @@ export function createAuth(db: DatabaseSync, options: AuthOptions = {}) {
     if (action === 'password') {
       const user = await userFromRequest(req)
       if (!user) return json({ error: 'not_signed_in' }, 401)
+      // A sign-in older than a few minutes has to prove the current password first, so a browser left open can't
+      // change it. A new sign-in (a reset link) is proof enough, and so is being asked to choose a new password.
+      const keep = cookieValue(req, COOKIE) ?? undefined
+      const session = keep ? get('SELECT created_at FROM sessions WHERE token_hash = ?', await hashToken(keep)) : null
+      const fresh = !!session && Date.now() - Date.parse(session.created_at as string) < RECENT_SIGN_IN_MS
+      const mustChange = !!get('SELECT 1 AS x FROM profiles WHERE user_id = ? AND must_change_password = 1', user.id)
+      if (!fresh && !mustChange) {
+        if (tooMany(`password:${user.id}`, 10, 15 * 60_000)) return json({ error: 'too_many_tries' }, 429)
+        const row = get('SELECT password_hash FROM users WHERE id = ?', user.id)
+        const current = typeof b.current === 'string' ? b.current.slice(0, 1000) : ''
+        if (!row || !(await verifyPassword(current, row.password_hash as string))) return json({ error: 'invalid_credentials' }, 400)
+      }
       const problem = await passwordProblem(b.password)
       if (problem) return json({ error: 'weak_password', message: problem }, 400)
-      await setPassword(user.id, b.password as string, cookieValue(req, COOKIE) ?? undefined)
+      await setPassword(user.id, b.password as string, keep)
       return json({ ok: true })
     }
 

@@ -22,7 +22,13 @@ function appVersion() {
       return ''
     }
   }
-  return { build: `${MAJOR}.${git('rev-list --count HEAD') || '0'}`, date: git('log -1 --format=%cs'), sha: git('rev-parse --short HEAD') }
+  // A Docker build has no git history, so the image's build arguments carry the same three facts (see container/Dockerfile).
+  const env = process.env
+  return {
+    build: env.ONDECK_BUILD || (git('rev-list --count HEAD') ? `${MAJOR}.${git('rev-list --count HEAD')}` : 'dev'),
+    date: env.ONDECK_BUILD_DATE || git('log -1 --format=%cs'),
+    sha: env.ONDECK_SHA || git('rev-parse --short HEAD'),
+  }
 }
 
 // GitHub Pages serves the site from /<repo-name>/. Override with VITE_BASE if the repo name changes.

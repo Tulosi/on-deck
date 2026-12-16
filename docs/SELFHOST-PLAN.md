@@ -212,7 +212,9 @@ or, with Docker: see `container/docker-compose.example.yml`.
   `scripts/keyshop-prices.mjs`) every 6 hours, and are skipped quietly until a gg.deals key is saved. A failed run is
   retried after a third of its interval. `SCHEDULER=off` turns it off. Checked in the image: first run a minute after
   start, once only across a restart. Tests: `container/scheduler_test.ts`.
-- **Known gaps from that pass:** the Settings version line reads
-  "v0.0" in the image (no git history in the build, Stage 6); the password-change endpoint doesn't re-ask for the current
-  password (the Settings form does, as hosted).
+- **Fixed after that pass:** a self-hosted password change now needs the current password unless the sign-in is under ten
+  minutes old (a reset link) or the account was told to choose a new password. The image shows its build in Settings when
+  given it: `docker build -f container/Dockerfile --build-arg ONDECK_BUILD=0.$(git rev-list --count HEAD) --build-arg
+  ONDECK_BUILD_DATE=$(git log -1 --format=%cs) --build-arg ONDECK_SHA=$(git rev-parse --short HEAD) -t on-deck .`;
+  without them it says "dev". Stage 6's release build will pass these.
 - **Still to do:** building and running the Docker image on the NAS (Intel/AMD, not just this Mac's ARM).

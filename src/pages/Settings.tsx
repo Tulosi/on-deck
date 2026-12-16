@@ -432,8 +432,12 @@ export function Settings() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-fg">Settings</h1>
-          <p className="mt-1 text-xs text-faint tabular-nums" title={`Build ${__APP_VERSION__.build}, ${__APP_VERSION__.sha}`}>
-            v{__APP_VERSION__.build}
+          <p
+            className="mt-1 text-xs text-faint tabular-nums"
+            title={`Build ${__APP_VERSION__.build}${__APP_VERSION__.sha ? `, ${__APP_VERSION__.sha}` : ''}`}
+          >
+            {/^\d/.test(__APP_VERSION__.build) ? 'v' : ''}
+            {__APP_VERSION__.build}
             {__APP_VERSION__.date && `, ${versionDate(__APP_VERSION__.date)}`}
           </p>
         </div>
